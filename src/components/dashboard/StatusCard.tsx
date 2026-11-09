@@ -1,4 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion"
+import { enterFromCorner } from "@/components/dashboard/enter.ts"
+import { HoverNote } from "@/components/dashboard/HoverNote.tsx"
 import type { CashFlowStatus } from "@/lib/dashboard.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -6,34 +8,37 @@ export function StatusCard({
   label,
   status,
   detail,
+  note,
   delay = 0,
 }: {
   label: string
   status: CashFlowStatus
   detail: string
+  note: string
   delay?: number
 }) {
   const reduce = useReducedMotion()
   const healthy = status === "Healthy"
   return (
-    <motion.article
-      className="kpi-accent ledger-card relative p-5"
-      initial={reduce ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay, ease: "easeOut" }}
-    >
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p
-        className={cn(
-          "mt-3 inline-flex h-8 items-center rounded-full px-3 text-sm font-medium",
-          healthy
-            ? "bg-positive/15 text-positive"
-            : "bg-negative/15 text-negative"
-        )}
+    <HoverNote label={label} note={note}>
+      <motion.article
+        tabIndex={0}
+        className="kpi-accent ledger-card ledger-hover relative h-full p-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        {...enterFromCorner(reduce, delay)}
       >
-        {status}
-      </p>
-      <p className="mt-4 text-sm text-muted-foreground">{detail}</p>
-    </motion.article>
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p
+          className={cn(
+            "mt-3 inline-flex h-8 items-center rounded-full px-3 text-sm font-medium",
+            healthy
+              ? "bg-positive/15 text-positive"
+              : "bg-negative/15 text-negative"
+          )}
+        >
+          {status}
+        </p>
+        <p className="mt-4 text-sm text-muted-foreground">{detail}</p>
+      </motion.article>
+    </HoverNote>
   )
 }

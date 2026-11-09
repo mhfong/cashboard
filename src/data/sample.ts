@@ -58,9 +58,10 @@ export const TOTAL_CASH = { amount: 186_400, prior: 184_921 }
 export const UNPAID_CARD_BILLS = [
   { id: "card-4242", name: "Sample card ···· 4242", amount: 6480 },
   { id: "card-1881", name: "Sample card ···· 1881", amount: 2120 },
+  { id: "card-3301", name: "Sample card ···· 3301", amount: 980 },
 ]
 
-export const PRIOR_CARD_LOAN = 8722
+export const PRIOR_CARD_LOAN = 9716
 
 export const MONTHLY_FLOW: MonthFlow[] = [
   { id: "2026-06", label: "Jun", income: 52000, expense: 28400 },
@@ -82,6 +83,13 @@ export const EXPENSE_CATEGORY_SHARES: CategoryShare[] = [
 
 export const CARD_TIMELINE: DatedEvent[] = [
   {
+    id: "stmt-3301-oct",
+    date: "2026-10-12",
+    title: "Statement closed",
+    detail: "Sample card ···· 3301",
+    kind: "statement",
+  },
+  {
     id: "stmt-4242-oct",
     date: "2026-10-15",
     title: "Statement closed",
@@ -96,11 +104,42 @@ export const CARD_TIMELINE: DatedEvent[] = [
     kind: "statement",
   },
   {
+    id: "due-4242-oct",
+    date: "2026-10-25",
+    title: "Card payment due",
+    detail: "Sample card ···· 4242",
+    kind: "due",
+    note: "Sample cycle already in the past month.",
+  },
+  {
     id: "due-1881-oct",
     date: "2026-10-28",
     title: "Card payment due",
     detail: "Sample card ···· 1881",
     kind: "due",
+    note: "Sample cycle already in the past month.",
+  },
+  {
+    id: "due-3301-nov",
+    date: "2026-11-02",
+    title: "Card payment due",
+    detail: "Sample card ···· 3301",
+    kind: "due",
+    note: "Sample cycle already in the past month.",
+  },
+  {
+    id: "stmt-3301-nov",
+    date: "2026-11-12",
+    title: "Statement date",
+    detail: "Sample card ···· 3301",
+    kind: "statement",
+  },
+  {
+    id: "stmt-1881-nov",
+    date: "2026-11-20",
+    title: "Statement date",
+    detail: "Sample card ···· 1881",
+    kind: "statement",
   },
   {
     id: "due-4242-nov",
@@ -108,6 +147,7 @@ export const CARD_TIMELINE: DatedEvent[] = [
     title: "Card payment due",
     detail: "Sample card ···· 4242",
     kind: "due",
+    note: "Unpaid sample HK$ 6,480.",
   },
   {
     id: "due-1881-dec",
@@ -115,6 +155,15 @@ export const CARD_TIMELINE: DatedEvent[] = [
     title: "Card payment due",
     detail: "Sample card ···· 1881",
     kind: "due",
+    note: "Unpaid sample HK$ 2,120.",
+  },
+  {
+    id: "due-3301-dec",
+    date: "2026-12-12",
+    title: "Card payment due",
+    detail: "Sample card ···· 3301",
+    kind: "due",
+    note: "Unpaid sample HK$ 980.",
   },
   {
     id: "stmt-4242-dec",

@@ -137,9 +137,21 @@
     @apply bg-background text-foreground antialiased;
     min-height: 100svh;
     background-image:
-      radial-gradient(900px 520px at 8% -8%, oklch(0.34 0.09 295 / 0.42), transparent 62%),
-      radial-gradient(720px 480px at 100% 0%, oklch(0.28 0.06 250 / 0.28), transparent 58%),
-      radial-gradient(860px 620px at 72% 115%, oklch(0.24 0.06 280 / 0.32), transparent 55%);
+      radial-gradient(
+        900px 520px at 8% -8%,
+        oklch(0.34 0.09 295 / 0.42),
+        transparent 62%
+      ),
+      radial-gradient(
+        720px 480px at 100% 0%,
+        oklch(0.28 0.06 250 / 0.28),
+        transparent 58%
+      ),
+      radial-gradient(
+        860px 620px at 72% 115%,
+        oklch(0.24 0.06 280 / 0.32),
+        transparent 55%
+      );
     background-attachment: fixed;
   }
   body::before {
@@ -189,7 +201,11 @@
     height: 2.75rem;
     border-radius: 1rem;
     border: 1px solid oklch(0.82 0.08 295 / 0.45);
-    background: linear-gradient(180deg, oklch(0.78 0.11 295), oklch(0.6 0.16 285));
+    background: linear-gradient(
+      180deg,
+      oklch(0.78 0.11 295),
+      oklch(0.6 0.16 285)
+    );
     color: white;
     box-shadow:
       0 0 0 1px oklch(0.8 0.1 295 / 0.12),
@@ -212,5 +228,72 @@
     width: 3px;
     border-radius: 0 999px 999px 0;
     background: var(--orange);
+  }
+  .ledger-hover {
+    transition:
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .ledger-hover:hover {
+    border-color: oklch(1 0 0 / 18%);
+    box-shadow:
+      0 18px 40px oklch(0 0 0 / 0.32),
+      0 0 24px oklch(0.7 0.12 292 / 0.16);
+  }
+  .ledger-pie-stage {
+    transform: perspective(540px) rotateX(14deg);
+    transform-origin: center 72%;
+    filter: drop-shadow(0 12px 8px oklch(0 0 0 / 40%));
+  }
+  .ledger-pie-expand {
+    transform-origin: 50% 55%;
+    animation: ledger-pie-expand 0.7s ease forwards;
+  }
+  .ledger-bar-grow {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: ledger-bar-grow 0.55s ease forwards;
+  }
+  .ledger-line-draw {
+    animation: ledger-line-draw 0.9s ease forwards;
+  }
+}
+
+@keyframes ledger-pie-expand {
+  from {
+    transform: scale(0.78);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ledger-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ledger-line-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-hover,
+  .ledger-pie-stage,
+  .ledger-pie-expand,
+  .ledger-bar-grow,
+  .ledger-line-draw {
+    animation: none;
+    transform: none;
+    filter: none;
+    transition: none;
   }
 }

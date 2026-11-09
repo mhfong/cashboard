@@ -24,9 +24,9 @@ describe("CashBoard shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Dashboard" })
     ).toBeInTheDocument()
-    expect(screen.getByText("HK$ 1,450,200")).toBeInTheDocument()
-    expect(screen.getByText("Total Cash")).toBeInTheDocument()
-    expect(screen.getByText("At Risk")).toBeInTheDocument()
+    expect(screen.getAllByText("HK$ 1,450,200").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Total Cash").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("At Risk").length).toBeGreaterThan(0)
   })
 
   it("shows the six dashboard metrics without the old side panels", () => {
@@ -39,7 +39,7 @@ describe("CashBoard shell", () => {
       "Average Expense",
       "Average Saving",
     ]) {
-      expect(screen.getByText(label)).toBeInTheDocument()
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
     expect(screen.queryByText("Next Card Payment")).not.toBeInTheDocument()
     expect(screen.queryByText("Recent Transactions")).not.toBeInTheDocument()

@@ -15,7 +15,7 @@ import {
   TOTAL_CASH,
   UNPAID_CARD_BILLS,
 } from "@/data/sample.ts"
-import { buildDashboardSummary, formatSignedPercent } from "@/lib/dashboard.ts"
+import { buildDashboardSummary } from "@/lib/dashboard.ts"
 import { formatHkd } from "@/lib/money.ts"
 
 const summary = buildDashboardSummary({
@@ -31,6 +31,7 @@ const summary = buildDashboardSummary({
 })
 
 export function DashboardPage() {
+  const latest = summary.months[summary.months.length - 1]
   const statusDetail =
     summary.cashFlow === "At Risk"
       ? `${summary.cashFlowMonth} expense is above income`
@@ -45,51 +46,60 @@ export function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <KpiCard
           label="Total Balance"
-          value={formatHkd(summary.balance.amount, { digits: 0 })}
+          amount={summary.balance.amount}
           change={summary.balance.change}
-          changeLabel={formatSignedPercent(summary.balance.change)}
+          note={`Prior sample balance ${formatHkd(TOTAL_BALANCE.prior, { digits: 0 })}.`}
         />
         <KpiCard
           label="Total Cash"
-          value={formatHkd(summary.cash.amount, { digits: 0 })}
+          amount={summary.cash.amount}
           change={summary.cash.change}
-          changeLabel={formatSignedPercent(summary.cash.change)}
-          delay={0.04}
+          note={`Saving-account cash only. Prior sample ${formatHkd(TOTAL_CASH.prior, { digits: 0 })}, investment excluded.`}
+          delay={0.05}
         />
         <KpiCard
           label="Total Loan"
-          value={formatHkd(summary.loan.amount, { digits: 0 })}
+          amount={summary.loan.amount}
           change={summary.loan.change}
-          changeLabel={formatSignedPercent(summary.loan.change)}
-          delay={0.08}
+          note="Sum of unpaid sample card bills: ···· 4242, ···· 1881, and ···· 3301."
+          delay={0.1}
         />
         <StatusCard
           label="Cash Flow Status"
           status={summary.cashFlow}
           detail={statusDetail}
-          delay={0.12}
+          note={
+            latest
+              ? `${summary.cashFlowMonth} income ${formatHkd(latest.income, { digits: 0 })}, expense ${formatHkd(latest.expense, { digits: 0 })}.`
+              : statusDetail
+          }
+          delay={0.15}
         />
         <KpiCard
           label="Average Expense"
-          value={formatHkd(summary.averageExpense.amount, { digits: 0 })}
+          amount={summary.averageExpense.amount}
           change={summary.averageExpense.change}
-          changeLabel={formatSignedPercent(summary.averageExpense.change)}
-          delay={0.16}
+          note="Mean expense across the last three sample months, compared with the three before."
+          delay={0.2}
         />
         <KpiCard
           label="Average Saving"
-          value={formatHkd(summary.averageSaving.amount, { digits: 0 })}
+          amount={summary.averageSaving.amount}
           change={summary.averageSaving.change}
-          changeLabel={formatSignedPercent(summary.averageSaving.change)}
-          delay={0.2}
+          note="Mean of income minus expense across the last three sample months."
+          delay={0.25}
         />
       </div>
       <div className="mt-6 grid gap-4 xl:grid-cols-2">
-        <IncomeExpenseChart months={summary.months} />
-        <ExpensePieChart categories={summary.categories} />
+        <IncomeExpenseChart months={summary.months} delay={0.3} />
+        <ExpensePieChart categories={summary.categories} delay={0.36} />
       </div>
       <div className="mt-6">
-        <CreditTimeline past={summary.past} upcoming={summary.upcoming} />
+        <CreditTimeline
+          past={summary.past}
+          upcoming={summary.upcoming}
+          delay={0.42}
+        />
       </div>
     </section>
   )

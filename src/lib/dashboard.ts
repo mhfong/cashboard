@@ -16,6 +16,7 @@ export type DatedEvent = {
   title: string
   detail: string
   kind: "statement" | "due"
+  note?: string
 }
 
 export type CashFlowStatus = "At Risk" | "Healthy"

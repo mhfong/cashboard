@@ -44,7 +44,7 @@ describe("dashboard summary", () => {
     expect(summary.balance.amount).toBe(1_450_200)
     expect(formatSignedPercent(summary.balance.change)).toBe("+2.4%")
     expect(summary.cash.amount).toBe(186_400)
-    expect(summary.loan.amount).toBe(8600)
+    expect(summary.loan.amount).toBe(9580)
     expect(formatSignedPercent(summary.loan.change)).toBe("−1.4%")
     expect(summary.cashFlow).toBe("At Risk")
     expect(summary.cashFlowMonth).toBe("Nov")
@@ -66,19 +66,37 @@ describe("dashboard summary", () => {
 
   it("keeps the past month and upcoming bill dates", () => {
     expect(summary.past.map((event) => event.date)).toEqual([
+      "2026-10-12",
       "2026-10-15",
       "2026-10-20",
+      "2026-10-25",
       "2026-10-28",
+      "2026-11-02",
     ])
     expect(summary.upcoming.map((event) => event.detail)).toEqual([
+      "Sample card ···· 3301",
       "Electricity",
+      "Sample card ···· 1881",
       "Mobile",
       "Sample card ···· 4242",
       "Rent",
       "Insurance",
       "Sample card ···· 1881",
+      "Sample card ···· 3301",
       "Sample card ···· 4242",
     ])
+    for (const card of ["4242", "1881", "3301"]) {
+      expect(
+        summary.past.some(
+          (event) => event.kind === "statement" && event.detail.includes(card)
+        )
+      ).toBe(true)
+      expect(
+        summary.upcoming.some(
+          (event) => event.kind === "due" && event.detail.includes(card)
+        )
+      ).toBe(true)
+    }
     expect(
       splitTimeline(
         [

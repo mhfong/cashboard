@@ -1,32 +1,45 @@
 import { motion, useReducedMotion } from "framer-motion"
+import { enterFromCorner } from "@/components/dashboard/enter.ts"
+import { HoverNote } from "@/components/dashboard/HoverNote.tsx"
+import { useCountUp } from "@/components/dashboard/use-count-up.ts"
 import { ChangePill } from "@/components/ledger/ChangePill.tsx"
+import { formatSignedPercent } from "@/lib/dashboard.ts"
+import { formatHkd } from "@/lib/money.ts"
 
 export function KpiCard({
   label,
-  value,
+  amount,
   change,
-  changeLabel,
+  note,
   delay = 0,
 }: {
   label: string
-  value: string
+  amount: number
   change: number
-  changeLabel: string
+  note: string
   delay?: number
 }) {
   const reduce = useReducedMotion()
+  const shownAmount = useCountUp(amount, reduce === false)
+  const shownChange = useCountUp(change, reduce === false)
+
   return (
-    <motion.article
-      className="kpi-accent ledger-card relative p-5"
-      initial={reduce ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay, ease: "easeOut" }}
-    >
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-3 text-[1.65rem] leading-none font-semibold tracking-tight text-white tabular-nums">
-        {value}
-      </p>
-      <ChangePill className="mt-4" value={change} label={changeLabel} />
-    </motion.article>
+    <HoverNote label={label} note={note}>
+      <motion.article
+        tabIndex={0}
+        className="kpi-accent ledger-card ledger-hover relative h-full p-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        {...enterFromCorner(reduce, delay)}
+      >
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="mt-3 text-[1.65rem] leading-none font-semibold tracking-tight text-white tabular-nums">
+          {formatHkd(shownAmount, { digits: 0 })}
+        </p>
+        <ChangePill
+          className="mt-4"
+          value={shownChange}
+          label={formatSignedPercent(shownChange)}
+        />
+      </motion.article>
+    </HoverNote>
   )
 }
