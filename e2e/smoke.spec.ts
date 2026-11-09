@@ -19,8 +19,10 @@ test("page load shows the login screen", async ({ page }) => {
   ).toBeVisible()
   await expect(page.getByLabel("Email")).toBeVisible()
   await expect(page.getByLabel("Password")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Enter Ledger" })).toBeVisible()
-  await expect(page.getByText("Ledger").first()).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Enter CashBoard" })
+  ).toBeVisible()
+  await expect(page.getByText("CashBoard").first()).toBeVisible()
 })
 
 test("public routes render without authentication", async ({ page }) => {
@@ -41,7 +43,7 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   page,
 }) => {
   await page.goto("/")
-  await page.getByRole("button", { name: "Enter Ledger" }).click()
+  await page.getByRole("button", { name: "Enter CashBoard" }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(
     page.getByRole("heading", { name: "Live Overview" })

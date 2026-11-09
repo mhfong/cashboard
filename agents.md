@@ -1,6 +1,6 @@
 # Agents
 
-Ledger is a static personal-finance preview. The git repository is `wallet`. The UI product name is Ledger. This increment is a visual shell with sample figures. It does not authenticate, store passwords, or move money.
+CashBoard is a static personal-finance preview. The git repository is `wallet`. The UI product name is CashBoard. This increment is a visual shell with sample figures. It does not authenticate, store passwords, or move money.
 
 Commands below work in a Cursor cloud VM with Node.js 22 and npm. No secrets are required.
 
@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 . The login screen is visual only. Choose **Enter Ledger** to open the sample dashboard. Nothing typed into the password field is read, stored, or sent.
+Open http://127.0.0.1:5173 . The login screen is visual only. Choose **Enter CashBoard** to open the sample dashboard. Nothing typed into the password field is read, stored, or sent.
 
 ## Production build
 

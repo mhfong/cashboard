@@ -12,7 +12,7 @@ function renderAt(path: string) {
   )
 }
 
-describe("Ledger shell", () => {
+describe("CashBoard shell", () => {
   it("shows the login screen and continues without credentials", async () => {
     const user = userEvent.setup()
     renderAt("/")
@@ -20,7 +20,7 @@ describe("Ledger shell", () => {
       screen.getByRole("heading", { name: "Welcome back" })
     ).toBeInTheDocument()
     expect(screen.getByLabelText("Password")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Enter Ledger" }))
+    await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
     expect(
       await screen.findByRole("heading", { name: "Live Overview" })
     ).toBeInTheDocument()

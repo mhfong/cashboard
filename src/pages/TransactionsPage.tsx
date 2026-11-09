@@ -17,7 +17,7 @@ export function TransactionsPage() {
     <section>
       <PageHeading
         title="Transactions"
-        detail="Sample ledger rows. Search stays in this browser tab."
+        detail="Sample rows. Search stays in this browser tab."
       />
       <div className="mb-4 max-w-sm">
         <Input

@@ -1,12 +1,12 @@
 ---
-description: Ledger constraints and the standing engineering convention for the wallet repo
+description: CashBoard constraints and the standing engineering convention for the wallet repo
 alwaysApply: true
 ---
 
-# Ledger
+# CashBoard
 
-- The UI is English. The product name in the interface is Ledger. The git repository name stays `wallet`.
-- Match the approved Quantix theme: deep navy-black canvas, large rounded dark cards, white prices, an orange left accent on KPI cards, green-up and red-down pills, soft lavender-blue and red sparklines, and a lavender glow on primary actions. The shell is a Studio Admin layout: left sidebar plus main content, as in the approved Ledger mock.
+- The UI is English. The product name in the interface is CashBoard. The git repository name stays `wallet`.
+- Match the approved Quantix theme: deep navy-black canvas, large rounded dark cards, white prices, an orange left accent on KPI cards, green-up and red-down pills, soft lavender-blue and red sparklines, and a lavender glow on primary actions. The shell is a Studio Admin layout: left sidebar plus main content, as in the approved mock.
 - Pages in this increment are visual shells with clearly fake sample data. Do not build billing charges, IBKR Flex, brokerage connections, or real money flows.
 - Login is a visual screen only. Do not implement real authentication or store passwords.
 - Host the frontend as a static Cloudflare Pages site (`npm run build` writes `dist`). Do not use Next.js as the production frontend. Do not add Cloudflare Pages Functions for auth or API.

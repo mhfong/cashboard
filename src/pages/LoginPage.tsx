@@ -31,7 +31,7 @@ export function LoginPage() {
             Welcome back
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Sign in to Ledger. This screen is visual only and does not
+            Sign in to CashBoard. This screen is visual only and does not
             authenticate.
           </p>
           <form className="mt-6 space-y-4" noValidate onSubmit={enterPreview}>
@@ -56,12 +56,11 @@ export function LoginPage() {
               />
             </div>
             <Button type="submit" className="ledger-glow mt-2 w-full">
-              Enter Ledger
+              Enter CashBoard
             </Button>
           </form>
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-            Nothing you type is stored or sent. Continue to browse the sample
-            ledger.
+            Nothing you type is stored or sent. Continue to browse the preview.
           </p>
         </div>
       </motion.div>
