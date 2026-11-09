@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test"
 const PUBLIC_ROUTES = [
   ["/", "Welcome back"],
   ["/login", "Welcome back"],
-  ["/dashboard", "Live Overview"],
+  ["/dashboard", "Dashboard"],
   ["/transactions", "Transactions"],
   ["/billing", "Billing"],
   ["/investment", "Investment"],
@@ -45,16 +45,13 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await page.goto("/")
   await page.getByRole("button", { name: "Enter CashBoard" }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
+  await expect(page.getByText("Total Cash")).toBeVisible()
+  await expect(page.getByText("Cash Flow Status")).toBeVisible()
   await expect(
-    page.getByRole("heading", { name: "Live Overview" })
+    page.getByRole("heading", { name: "Income and expense" })
   ).toBeVisible()
-
-  await page.getByRole("button", { name: "Transfer" }).click()
-  await page.getByLabel("Amount").fill("250")
-  await page.getByRole("button", { name: "Add Transaction" }).click()
-  await expect(
-    page.getByRole("cell", { name: "Transfer" }).first()
-  ).toBeVisible()
+  await expect(page.getByText("Next Card Payment")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Transactions" }).click()
   await expect(page).toHaveURL(/\/transactions$/)
@@ -68,6 +65,8 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
 
   await page.getByRole("link", { name: "Billing" }).click()
   await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible()
+  await expect(page.getByText("Next Card Payment")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Rent" })).toBeVisible()
   await page.getByRole("button", { name: "Preview statement" }).click()
   await expect(page.getByText(/does not move money/i)).toBeVisible()
 

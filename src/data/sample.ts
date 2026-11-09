@@ -1,4 +1,4 @@
-import type { Candle } from "@/lib/candles.ts"
+import type { CategoryShare, DatedEvent, MonthFlow } from "@/lib/dashboard.ts"
 import type { Transaction } from "@/lib/money.ts"
 
 export const CATEGORIES = [
@@ -50,25 +50,79 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   },
 ]
 
-export const KPI_SERIES = {
-  balance: [18, 22, 19, 28, 24, 21, 30, 27, 34, 31, 38, 36, 44],
-  spending: [30, 26, 32, 24, 28, 20, 25, 22, 27, 18, 23, 19, 16],
-  pnl: [10, 14, 12, 18, 15, 16, 22, 19, 24, 23, 28, 26, 32],
-}
+export const SAMPLE_AS_OF = "2026-11-09"
 
-export const SAMPLE_CANDLES: Candle[] = [
-  { open: 12, high: 16, low: 11, close: 15 },
-  { open: 15, high: 18, low: 14, close: 17 },
-  { open: 17, high: 19, low: 13, close: 14 },
-  { open: 14, high: 15, low: 10, close: 11 },
-  { open: 11, high: 16, low: 11, close: 15 },
-  { open: 15, high: 21, low: 14, close: 20 },
-  { open: 20, high: 22, low: 16, close: 17 },
-  { open: 17, high: 18, low: 12, close: 13 },
-  { open: 13, high: 19, low: 13, close: 18 },
-  { open: 18, high: 23, low: 17, close: 22 },
-  { open: 22, high: 24, low: 18, close: 19 },
-  { open: 19, high: 21, low: 15, close: 16 },
+export const TOTAL_BALANCE = { amount: 1_450_200, prior: 1_416_211 }
+export const TOTAL_CASH = { amount: 186_400, prior: 184_921 }
+
+export const UNPAID_CARD_BILLS = [
+  { id: "card-4242", name: "Sample card ···· 4242", amount: 6480 },
+  { id: "card-1881", name: "Sample card ···· 1881", amount: 2120 },
+]
+
+export const PRIOR_CARD_LOAN = 8722
+
+export const MONTHLY_FLOW: MonthFlow[] = [
+  { id: "2026-06", label: "Jun", income: 52000, expense: 28400 },
+  { id: "2026-07", label: "Jul", income: 51500, expense: 31200 },
+  { id: "2026-08", label: "Aug", income: 53000, expense: 29800 },
+  { id: "2026-09", label: "Sep", income: 50800, expense: 34100 },
+  { id: "2026-10", label: "Oct", income: 51450, expense: 27600 },
+  { id: "2026-11", label: "Nov", income: 42000, expense: 46800 },
+]
+
+export const EXPENSE_CATEGORY_SHARES: CategoryShare[] = [
+  { category: "Rent", share: 0.46 },
+  { category: "Groceries", share: 0.16 },
+  { category: "Food & Dining", share: 0.14 },
+  { category: "Transport", share: 0.08 },
+  { category: "Utilities", share: 0.06 },
+  { category: "Shopping", share: 0.1 },
+]
+
+export const CARD_TIMELINE: DatedEvent[] = [
+  {
+    id: "stmt-4242-oct",
+    date: "2026-10-15",
+    title: "Statement closed",
+    detail: "Sample card ···· 4242",
+    kind: "statement",
+  },
+  {
+    id: "stmt-1881-oct",
+    date: "2026-10-20",
+    title: "Statement closed",
+    detail: "Sample card ···· 1881",
+    kind: "statement",
+  },
+  {
+    id: "due-1881-oct",
+    date: "2026-10-28",
+    title: "Card payment due",
+    detail: "Sample card ···· 1881",
+    kind: "due",
+  },
+  {
+    id: "due-4242-nov",
+    date: "2026-11-28",
+    title: "Card payment due",
+    detail: "Sample card ···· 4242",
+    kind: "due",
+  },
+  {
+    id: "due-1881-dec",
+    date: "2026-12-08",
+    title: "Card payment due",
+    detail: "Sample card ···· 1881",
+    kind: "due",
+  },
+  {
+    id: "stmt-4242-dec",
+    date: "2026-12-15",
+    title: "Statement date",
+    detail: "Sample card ···· 4242",
+    kind: "statement",
+  },
 ]
 
 export type Holding = {
@@ -178,6 +232,7 @@ export const MARKET_ROWS: MarketRow[] = [
 export type Bill = {
   id: string
   name: string
+  dueOn: string
   due: string
   amount: string
   status: string
@@ -187,6 +242,7 @@ export const BILLS: Bill[] = [
   {
     id: "rent",
     name: "Rent",
+    dueOn: "2026-12-01",
     due: "1 Dec",
     amount: "HK$ 18,000",
     status: "Scheduled",
@@ -194,6 +250,7 @@ export const BILLS: Bill[] = [
   {
     id: "power",
     name: "Electricity",
+    dueOn: "2026-11-18",
     due: "18 Nov",
     amount: "HK$ 640",
     status: "Upcoming",
@@ -201,6 +258,7 @@ export const BILLS: Bill[] = [
   {
     id: "mobile",
     name: "Mobile",
+    dueOn: "2026-11-21",
     due: "21 Nov",
     amount: "HK$ 198",
     status: "Upcoming",
@@ -208,6 +266,7 @@ export const BILLS: Bill[] = [
   {
     id: "cover",
     name: "Insurance",
+    dueOn: "2026-12-02",
     due: "2 Dec",
     amount: "HK$ 1,250",
     status: "Scheduled",

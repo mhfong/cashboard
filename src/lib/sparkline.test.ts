@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import { candleTone } from "@/lib/candles.ts"
 import { scaleSeries, smoothPath } from "@/lib/sparkline.ts"
 
 describe("sparkline geometry", () => {
@@ -12,12 +11,5 @@ describe("sparkline geometry", () => {
     expect(last!.y).toBeLessThan(first!.y)
     expect(smoothPath(points)).toContain("M")
     expect(smoothPath([])).toBe("")
-  })
-})
-
-describe("candleTone", () => {
-  it("marks a rising candle up and a falling candle down", () => {
-    expect(candleTone({ open: 1, high: 3, low: 1, close: 2 })).toBe("up")
-    expect(candleTone({ open: 3, high: 3, low: 1, close: 1 })).toBe("down")
   })
 })

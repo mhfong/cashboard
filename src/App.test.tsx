@@ -22,18 +22,35 @@ describe("CashBoard shell", () => {
     expect(screen.getByLabelText("Password")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
     expect(
-      await screen.findByRole("heading", { name: "Live Overview" })
+      await screen.findByRole("heading", { name: "Dashboard" })
     ).toBeInTheDocument()
     expect(screen.getByText("HK$ 1,450,200")).toBeInTheDocument()
+    expect(screen.getByText("Total Cash")).toBeInTheDocument()
+    expect(screen.getByText("At Risk")).toBeInTheDocument()
   })
 
-  it("rejects an empty quick add and keeps the sample grocery row", async () => {
-    const user = userEvent.setup()
+  it("shows the six dashboard metrics without the old side panels", () => {
     renderAt("/dashboard")
-    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Enter an amount above zero."
-    )
-    expect(screen.getByText("Grocery Store")).toBeInTheDocument()
+    for (const label of [
+      "Total Balance",
+      "Total Cash",
+      "Total Loan",
+      "Cash Flow Status",
+      "Average Expense",
+      "Average Saving",
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+    expect(screen.queryByText("Next Card Payment")).not.toBeInTheDocument()
+    expect(screen.queryByText("Recent Transactions")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Income and expense" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Expense by category" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Credit timeline" })
+    ).toBeInTheDocument()
   })
 })
