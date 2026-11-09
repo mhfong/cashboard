@@ -1,81 +1,81 @@
+import { useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { Badge } from "@/components/ui/badge.tsx"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
-import { HoverNote } from "@/components/dashboard/HoverNote.tsx"
 import type { TimelineEvent } from "@/lib/dashboard.ts"
 import { cn } from "@/lib/utils.ts"
 
-function TimelineGroup({
-  title,
-  side,
-  events,
-  empty,
+type PlacedEvent = TimelineEvent & { side: "past" | "upcoming" }
+
+function markerClass(event: PlacedEvent) {
+  const color = event.kind === "due" ? "bg-[#e4c15a]" : "bg-[var(--positive)]"
+  return cn("relative z-10 size-3 shrink-0 rounded-full", color)
+}
+
+function EventMark({
+  event,
+  index,
+  onHover,
 }: {
-  title: string
-  side: "past" | "upcoming"
-  events: readonly TimelineEvent[]
-  empty: string
+  event: PlacedEvent
+  index: number
+  onHover: (event: PlacedEvent | null) => void
 }) {
   const reduce = useReducedMotion()
-  const upcoming = side === "upcoming"
+  const past = event.side === "past"
+  const due = event.kind === "due"
+  const note =
+    event.note ?? `${event.dateLabel} · ${event.title}. Sample date only.`
 
   return (
-    <div>
-      <h3 className="text-sm font-medium text-white">{title}</h3>
-      {events.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <ol className="relative mt-4 ml-2 border-l border-white/10">
-          {events.map((event, index) => (
-            <motion.li
-              key={event.id}
-              className="relative pb-5 pl-6 last:pb-0"
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: reduce ? 0 : 0.35,
-                delay: reduce ? 0 : 0.04 * index,
-              }}
-            >
-              <span
-                className={cn(
-                  "absolute top-1.5 -left-[5px] size-2.5 rounded-full",
-                  upcoming ? "bg-orange" : "bg-white/35"
-                )}
-              />
-              <HoverNote
-                label={event.detail}
-                note={
-                  event.note ??
-                  `${event.dateLabel} · ${event.title}. Sample date only.`
-                }
-              >
-                <div
-                  tabIndex={0}
-                  className="rounded-xl px-2 py-1 outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-primary/60"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm text-muted-foreground">
-                      {event.dateLabel}
-                    </span>
-                    <Badge variant="outline" className="border-white/10">
-                      {upcoming ? "Upcoming" : "Past"}
-                    </Badge>
-                    <Badge variant="outline" className="border-white/10">
-                      {event.kind === "statement" ? "Statement" : "Due"}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-white">{event.title}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {event.detail}
-                  </p>
-                </div>
-              </HoverNote>
-            </motion.li>
-          ))}
-        </ol>
+    <motion.li
+      className={cn(
+        "flex w-40 shrink-0 flex-col gap-2 pr-4",
+        past && "opacity-45"
       )}
-    </div>
+      initial={reduce ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: reduce ? 0 : 0.35,
+        delay: reduce ? 0 : 0.04 * index,
+      }}
+      onMouseEnter={() => onHover(event)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(event)}
+      onBlur={() => onHover(null)}
+    >
+      <span className={cn("text-xs", past ? "text-white/40" : "text-white/80")}>
+        {event.dateLabel}
+      </span>
+      <span className={markerClass(event)} />
+      <div
+        tabIndex={0}
+        className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+      >
+        <div className="flex flex-wrap gap-1">
+          <Badge variant="outline" className="border-white/10">
+            {past ? "Past" : "Upcoming"}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={
+              due
+                ? "border-[#e4c15a]/40 text-[#e4c15a]"
+                : "border-positive/40 text-positive"
+            }
+          >
+            {due ? "Due" : "Statement"}
+          </Badge>
+        </div>
+        <p
+          className={cn("mt-2 text-sm", past ? "text-white/55" : "text-white")}
+        >
+          {event.title}
+        </p>
+        <p className="text-sm text-muted-foreground">{event.detail}</p>
+        <p className="sr-only">{note}</p>
+      </div>
+    </motion.li>
   )
 }
 
@@ -89,6 +89,17 @@ export function CreditTimeline({
   delay?: number
 }) {
   const reduce = useReducedMotion()
+  const events: PlacedEvent[] = [
+    ...past.map((event) => ({ ...event, side: "past" as const })),
+    ...upcoming.map((event) => ({ ...event, side: "upcoming" as const })),
+  ]
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const active = events.find((event) => event.id === activeId)
+  const activeNote =
+    active?.note ??
+    (active
+      ? `${active.dateLabel} · ${active.title}. Sample date only.`
+      : "Hover an event for the sample detail.")
 
   return (
     <motion.section
@@ -97,22 +108,29 @@ export function CreditTimeline({
     >
       <h2 className="text-lg font-medium text-white">Credit timeline</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Past month and upcoming dues for every sample card, plus bill dates.
+        Past events are dimmed. Due dates are yellow. Statement dates are green.
       </p>
-      <div className="mt-5 grid gap-8">
-        <TimelineGroup
-          title="Past month"
-          side="past"
-          events={past}
-          empty="No sample events in the past month."
-        />
-        <TimelineGroup
-          title="Upcoming"
-          side="upcoming"
-          events={upcoming}
-          empty="No upcoming sample dues."
-        />
-      </div>
+      <p className="mt-2 min-h-5 text-xs text-muted-foreground" role="status">
+        {activeNote}
+      </p>
+      {events.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          No sample credit events.
+        </p>
+      ) : (
+        <div className="mt-4 overflow-x-auto pb-2">
+          <ol className="relative flex min-w-max pt-1 before:absolute before:top-[2.15rem] before:right-0 before:left-0 before:h-px before:bg-white/15">
+            {events.map((event, index) => (
+              <EventMark
+                key={event.id}
+                event={event}
+                index={index}
+                onHover={(next) => setActiveId(next?.id ?? null)}
+              />
+            ))}
+          </ol>
+        </div>
+      )}
     </motion.section>
   )
 }
