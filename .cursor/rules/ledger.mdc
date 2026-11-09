@@ -1,0 +1,15 @@
+---
+description: Ledger UI, hosting, and secrets constraints for the wallet repo
+alwaysApply: true
+---
+
+# Ledger
+
+- The UI is English. The product name in the interface is Ledger. The git repository name stays `wallet`.
+- Match the approved Quantix theme: deep navy-black canvas, large rounded dark cards, white prices, an orange left accent on KPI cards, green-up and red-down pills, soft lavender-blue and red sparklines, and a lavender glow on primary actions. The shell is a Studio Admin layout: left sidebar plus main content, as in the approved Ledger mock.
+- Pages in this increment are visual shells with clearly fake sample data. Do not build billing charges, IBKR Flex, brokerage connections, or real money flows.
+- Login is a visual screen only. Do not implement real authentication or store passwords.
+- Host the frontend as a static Cloudflare Pages site (`npm run build` writes `dist`). Do not use Next.js as the production frontend. Do not add Cloudflare Pages Functions for auth or API.
+- The future backend is Supabase Free: Postgres, Auth, and row level security with separate ledgers. Do not invent credentials or connect a Supabase project from the agent.
+- Never commit secrets, tokens, passwords, or populated env files. `.env.example` may contain empty placeholders and comments only. Real values belong in Cursor Secrets or the host secret store, not in the repo, CI config, or prompts.
+- Unattended tests and CI stay logged out. Do not put test passwords or tokens in the repo or workflows.
