@@ -1,5 +1,5 @@
 ---
-description: Ledger UI, hosting, and secrets constraints for the wallet repo
+description: Ledger constraints and the standing engineering convention for the wallet repo
 alwaysApply: true
 ---
 
@@ -13,3 +13,12 @@ alwaysApply: true
 - The future backend is Supabase Free: Postgres, Auth, and row level security with separate ledgers. Do not invent credentials or connect a Supabase project from the agent.
 - Never commit secrets, tokens, passwords, or populated env files. `.env.example` may contain empty placeholders and comments only. Real values belong in Cursor Secrets or the host secret store, not in the repo, CI config, or prompts.
 - Unattended tests and CI stay logged out. Do not put test passwords or tokens in the repo or workflows.
+
+# Engineering
+
+For all code we build or modify:
+
+- Prefer clean, minimal, and structured code.
+- Avoid unnecessary code and AI slop.
+- Prefer small, focused modules.
+- Make it easy to extend later.

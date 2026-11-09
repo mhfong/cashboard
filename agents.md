@@ -72,6 +72,17 @@ The intended backend is Supabase Free: Postgres, Auth, and row level security so
 
 When a project exists later, put the URL and anon key in the host secret store (Cursor Secrets, or the CI secret store). Copy the names from `.env.example`. Leave the example values empty.
 
+## Engineering
+
+For all code we build or modify:
+
+- Prefer clean, minimal, and structured code.
+- Avoid unnecessary code and AI slop.
+- Prefer small, focused modules.
+- Make it easy to extend later.
+
+The same convention is in `.cursor/rules/ledger.mdc`.
+
 ## Secrets
 
 Never commit secrets, passwords, tokens, or filled-in env files. `.env` and `.env.*` are gitignored except `.env.example`, which contains empty placeholders and comments. CI workflows do not receive secrets and do not log in.
