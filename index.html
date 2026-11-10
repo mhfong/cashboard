@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CashBoard — See your money clearly</title>
+    <meta
+      name="description"
+      content="CashBoard is a calm wallet for tracking cash flow, balances, and everyday spend."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Sora:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="mark" href="#top" aria-label="CashBoard home">CashBoard</a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="#board">Board</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <a class="btn btn-quiet" href="#board">Open board</a>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-brand">
+        <div class="hero-copy">
+          <p class="brand" id="hero-brand">CashBoard</p>
+          <h1>Your cash, laid out like a clear ledger.</h1>
+          <p class="lede">
+            Track balances, inflows, and everyday spend in one calm board — built for people who still think in cash.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#board">Try the live board</a>
+            <a class="btn btn-ghost" href="#how">See how it works</a>
+          </div>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="hero-wash"></div>
+          <div class="hero-ledger">
+            <div class="ledger-line ledger-head">
+              <span>Today</span>
+              <span>HKD</span>
+            </div>
+            <div class="ledger-line in">
+              <span>Payroll</span>
+              <span>+18,400</span>
+            </div>
+            <div class="ledger-line out">
+              <span>Groceries</span>
+              <span>−420</span>
+            </div>
+            <div class="ledger-line out">
+              <span>MTR &amp; lunch</span>
+              <span>−96</span>
+            </div>
+            <div class="ledger-balance">
+              <span>Available</span>
+              <strong>12,884</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="board-section" id="board" aria-labelledby="board-title">
+        <div class="section-intro">
+          <h2 id="board-title">Live cash board</h2>
+          <p>Sample data only — add, filter, and watch the balance update instantly.</p>
+        </div>
+
+        <div class="board" role="region" aria-label="Cash board">
+          <aside class="balance-pane">
+            <p class="eyebrow">Available cash</p>
+            <p class="balance" id="balance-display">HK$0</p>
+            <dl class="split">
+              <div>
+                <dt>In</dt>
+                <dd id="in-total">HK$0</dd>
+              </div>
+              <div>
+                <dt>Out</dt>
+                <dd id="out-total">HK$0</dd>
+              </div>
+            </dl>
+            <form class="entry-form" id="entry-form">
+              <label>
+                Description
+                <input name="label" type="text" placeholder="Coffee, rent, payday…" required maxlength="48" />
+              </label>
+              <div class="entry-row">
+                <label>
+                  Amount
+                  <input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required />
+                </label>
+                <label>
+                  Type
+                  <select name="type">
+                    <option value="out">Out</option>
+                    <option value="in">In</option>
+                  </select>
+                </label>
+              </div>
+              <button class="btn btn-primary" type="submit">Add to board</button>
+            </form>
+          </aside>
+
+          <div class="stream-pane">
+            <div class="stream-toolbar">
+              <div class="filters" role="group" aria-label="Filter entries">
+                <button type="button" class="chip is-active" data-filter="all">All</button>
+                <button type="button" class="chip" data-filter="in">In</button>
+                <button type="button" class="chip" data-filter="out">Out</button>
+              </div>
+              <button type="button" class="btn btn-quiet" id="reset-sample">Reset sample</button>
+            </div>
+            <ul class="stream" id="stream" aria-live="polite"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="how" id="how" aria-labelledby="how-title">
+        <div class="section-intro">
+          <h2 id="how-title">How CashBoard works</h2>
+          <p>Three moves. No clutter. Just the money that matters today.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Capture</h3>
+            <p>Log cash in and out the moment it moves — wallet, ATM, or envelope.</p>
+          </li>
+          <li>
+            <h3>See</h3>
+            <p>One balance and a clean stream so you always know what is left.</p>
+          </li>
+          <li>
+            <h3>Decide</h3>
+            <p>Filter by inflow or spend, then choose the next move with confidence.</p>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p><span class="mark">CashBoard</span> · Sample preview for your wallet</p>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>
