@@ -16,7 +16,7 @@ function NavLinks({ className }: { className?: string }) {
             className={({ isActive }) =>
               cn(
                 "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-white/5 hover:text-white",
-                isActive && "nav-active text-white"
+                isActive && "nav-active"
               )
             }
           >

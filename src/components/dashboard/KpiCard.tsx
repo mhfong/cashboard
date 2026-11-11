@@ -31,7 +31,7 @@ export function KpiCard({
         {...enterFromCorner(reduce, delay)}
       >
         <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="mt-3 text-[1.65rem] leading-none font-semibold tracking-tight text-white tabular-nums">
+        <p className="mt-3 text-[1.65rem] leading-none font-semibold tracking-tight text-foreground tabular-nums">
           {formatHkd(shownAmount, { digits: 0 })}
         </p>
         <ChangePill

@@ -13,9 +13,9 @@ function QuantixBackdrop() {
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       aria-hidden
     >
-      <div className="absolute -top-40 -left-24 size-[520px] rounded-full bg-[oklch(0.4_0.12_295/0.18)] blur-3xl" />
-      <div className="absolute top-1/3 -right-24 size-[420px] rounded-full bg-[oklch(0.35_0.08_250/0.16)] blur-3xl" />
-      <div className="absolute -bottom-32 left-1/3 size-[480px] rounded-full bg-[oklch(0.32_0.1_280/0.14)] blur-3xl" />
+      <div className="absolute -top-40 -left-24 size-[560px] rounded-full bg-[#1B1738] opacity-80 blur-3xl" />
+      <div className="absolute top-16 left-8 size-[360px] rounded-full bg-[#191633] opacity-70 blur-3xl" />
+      <div className="absolute -top-24 -right-16 size-[420px] rounded-full bg-[#071323] blur-3xl" />
     </div>
   )
 }

@@ -93,7 +93,7 @@ export function IncomeExpenseChart({
                 x={padL - 6}
                 y={yPos + 4}
                 textAnchor="end"
-                fill="oklch(0.74 0.02 270)"
+                fill="#6C707C"
                 fontSize="11"
               >
                 {axisLabel(value)}
@@ -125,7 +125,7 @@ export function IncomeExpenseChart({
                 x={center}
                 y={height - 8}
                 textAnchor="middle"
-                fill="oklch(0.74 0.02 270)"
+                fill="#6C707C"
                 fontSize="12"
               >
                 {month.label}
