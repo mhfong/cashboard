@@ -1,17 +1,9 @@
 import { useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
+import { categoryColor } from "@/lib/category-colors.ts"
 import { formatHkd } from "@/lib/money.ts"
 import { cn } from "@/lib/utils.ts"
-
-const SLICE_COLORS = [
-  "var(--orange)",
-  "var(--chart-up)",
-  "var(--positive)",
-  "var(--negative)",
-  "oklch(0.78 0.04 270)",
-  "oklch(0.62 0.08 250)",
-]
 
 function slicePath(
   cx: number,
@@ -39,16 +31,14 @@ function layoutSlices(
     color: string
   }[] = []
   let angle = -Math.PI / 2
-  for (let index = 0; index < categories.length; index += 1) {
-    const item = categories[index]
-    if (!item) continue
+  for (const item of categories) {
     const sweep = total === 0 ? 0 : (item.amount / total) * Math.PI * 2
     const end = angle + sweep
     slices.push({
       category: item.category,
       amount: item.amount,
       path: slicePath(100, 100, 78, angle, end),
-      color: SLICE_COLORS[index % SLICE_COLORS.length] ?? "var(--orange)",
+      color: categoryColor(item.category),
     })
     angle = end
   }
