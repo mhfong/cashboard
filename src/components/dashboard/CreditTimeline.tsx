@@ -117,8 +117,7 @@ export function CreditTimeline({
     const scroller = scrollerRef.current
     const today = todayRef.current
     if (!showTrack || !scroller || !today) return
-    const next =
-      today.offsetLeft - (scroller.clientWidth - today.offsetWidth) / 2
+    const next = today.offsetLeft - 28
     scroller.scrollLeft = Math.max(0, next)
   }, [showTrack, events.length])
 
@@ -145,9 +144,9 @@ export function CreditTimeline({
           </p>
           <div
             ref={scrollerRef}
-            className="mt-4 overflow-x-auto px-4 pb-2"
+            className="mt-4 overflow-x-auto px-6 pb-2"
           >
-            <ol className="relative flex min-w-max pt-1 before:pointer-events-none before:absolute before:top-[2.15rem] before:right-4 before:left-4 before:h-px before:bg-white/15">
+            <ol className="relative flex min-w-max pt-1 before:pointer-events-none before:absolute before:top-[2.15rem] before:right-6 before:left-6 before:h-px before:bg-white/15">
               {past.map((event, index) => (
                 <EventMark
                   key={event.id}
