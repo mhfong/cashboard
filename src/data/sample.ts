@@ -2,21 +2,20 @@ import type { CategoryShare, DatedEvent, MonthFlow } from "@/lib/dashboard.ts"
 import type { Transaction } from "@/lib/money.ts"
 
 export const CATEGORIES = [
-  "Utilities",
-  "Groceries",
-  "Food & Dining",
+  "Bills",
+  "Card Collecting",
+  "Food",
   "Transport",
   "Income",
-  "Rent",
-  "Healthcare",
-  "Shopping",
+  "Home",
+  "Travel",
 ] as const
 
 export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: "txn-grocery",
     description: "Grocery Store",
-    category: "Groceries",
+    category: "Card Collecting",
     date: "13 Oct",
     amount: -1280,
   },
@@ -30,7 +29,7 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   {
     id: "txn-dining",
     description: "Food & Dining",
-    category: "Food & Dining",
+    category: "Food",
     date: "15 Oct",
     amount: -860,
   },
@@ -73,12 +72,12 @@ export const MONTHLY_FLOW: MonthFlow[] = [
 ]
 
 export const EXPENSE_CATEGORY_SHARES: CategoryShare[] = [
-  { category: "Rent", share: 0.46 },
-  { category: "Groceries", share: 0.16 },
-  { category: "Food & Dining", share: 0.14 },
+  { category: "Home", share: 0.46 },
+  { category: "Card Collecting", share: 0.16 },
+  { category: "Food", share: 0.14 },
   { category: "Transport", share: 0.08 },
-  { category: "Utilities", share: 0.06 },
-  { category: "Shopping", share: 0.1 },
+  { category: "Bills", share: 0.06 },
+  { category: "Travel", share: 0.1 },
 ]
 
 export const CARD_TIMELINE: DatedEvent[] = [

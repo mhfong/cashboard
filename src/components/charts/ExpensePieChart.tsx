@@ -1,6 +1,11 @@
 import { useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
+import {
+  PanelEmpty,
+  PanelSkeleton,
+  type DashboardView,
+} from "@/components/dashboard/panel-state.tsx"
 import { categoryColor } from "@/lib/category-colors.ts"
 import { formatHkd } from "@/lib/money.ts"
 import { cn } from "@/lib/utils.ts"
@@ -47,9 +52,11 @@ function layoutSlices(
 
 export function ExpensePieChart({
   categories,
+  view = "ready",
   delay = 0,
 }: {
   categories: readonly { category: string; amount: number }[]
+  view?: DashboardView
   delay?: number
 }) {
   const reduce = useReducedMotion()
@@ -72,7 +79,15 @@ export function ExpensePieChart({
           ? `${active.category}: ${formatHkd(active.amount, { digits: 0 })} sample average.`
           : "Hover a slice for the sample amount."}
       </p>
-      <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
+      {view === "loading" ? <PanelSkeleton className="mt-4 h-48" /> : null}
+      {view === "empty" || (view === "ready" && categories.length === 0) ? (
+        <PanelEmpty
+          title="No data yet"
+          detail="Category totals will show here once this preview has sample expenses."
+        />
+      ) : null}
+      {view === "ready" && categories.length > 0 ? (
+      <div className="mt-4 flex flex-col items-center gap-5 md:flex-row">
         <div className={cn("shrink-0", !reduce && "ledger-pie-stage")}>
           <svg
             viewBox="0 0 200 200"
@@ -127,6 +142,7 @@ export function ExpensePieChart({
           ))}
         </ul>
       </div>
+      ) : null}
     </motion.section>
   )
 }

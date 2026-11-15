@@ -17,7 +17,7 @@ export function BillingPage() {
         {BILLS.map((bill) => (
           <article
             key={bill.id}
-            className="ledger-card flex items-center justify-between gap-4 px-5 py-4"
+            className="ledger-card flex min-w-0 items-center justify-between gap-3 px-4 py-4 sm:px-5"
           >
             <div>
               <h2 className="text-base font-medium text-white">{bill.name}</h2>

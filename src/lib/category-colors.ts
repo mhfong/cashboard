@@ -11,19 +11,22 @@ export const CATEGORY_REFERENCE_COLORS = {
   Tax: "#E9A15F",
 } as const
 
-/** Current sample categories mapped onto the reference palette. */
+/** Sample expense categories, each named to match its reference color. */
 export const SAMPLE_CATEGORY_COLORS = {
-  "Food & Dining": CATEGORY_REFERENCE_COLORS.Food,
+  Food: CATEGORY_REFERENCE_COLORS.Food,
   Transport: CATEGORY_REFERENCE_COLORS.Transport,
-  Rent: CATEGORY_REFERENCE_COLORS.Home,
-  Utilities: CATEGORY_REFERENCE_COLORS.Bills,
-  Groceries: CATEGORY_REFERENCE_COLORS["Card Collecting"],
-  Shopping: CATEGORY_REFERENCE_COLORS.Tax,
+  Home: CATEGORY_REFERENCE_COLORS.Home,
+  Bills: CATEGORY_REFERENCE_COLORS.Bills,
+  "Card Collecting": CATEGORY_REFERENCE_COLORS["Card Collecting"],
+  Travel: CATEGORY_REFERENCE_COLORS.Travel,
 } as const
 
 export function categoryColor(name: string): string {
   if (name in SAMPLE_CATEGORY_COLORS) {
     return SAMPLE_CATEGORY_COLORS[name as keyof typeof SAMPLE_CATEGORY_COLORS]
+  }
+  if (name in CATEGORY_REFERENCE_COLORS) {
+    return CATEGORY_REFERENCE_COLORS[name as keyof typeof CATEGORY_REFERENCE_COLORS]
   }
   return CATEGORY_REFERENCE_COLORS.Other
 }

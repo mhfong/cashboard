@@ -32,12 +32,12 @@ describe("CashBoard shell", () => {
   it("shows the six dashboard metrics without the old side panels", () => {
     renderAt("/dashboard")
     for (const label of [
+      "Net Cash Flow",
+      "Cash Flow Status",
       "Total Balance",
       "Total Cash",
       "Total Loan",
-      "Cash Flow Status",
       "Average Expense",
-      "Average Saving",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
@@ -52,5 +52,14 @@ describe("CashBoard shell", () => {
     expect(
       screen.getByRole("heading", { name: "Credit timeline" })
     ).toBeInTheDocument()
+    expect(screen.getByText("Today")).toBeInTheDocument()
+  })
+
+  it("shows empty and loading dashboard states from the view query", () => {
+    const { unmount } = renderAt("/dashboard?view=empty")
+    expect(screen.getAllByText("No data yet").length).toBeGreaterThan(0)
+    unmount()
+    renderAt("/dashboard?view=loading")
+    expect(screen.getAllByTestId("dashboard-skeleton").length).toBeGreaterThan(0)
   })
 })

@@ -4,7 +4,13 @@ import { useLedger } from "@/components/ledger/ledger-state.tsx"
 import { NAV_ITEMS } from "@/components/layout/nav.ts"
 import { cn } from "@/lib/utils.ts"
 
-function NavLinks({ className }: { className?: string }) {
+function NavLinks({
+  className,
+  compact = false,
+}: {
+  className?: string
+  compact?: boolean
+}) {
   return (
     <div className={className}>
       {NAV_ITEMS.map((item) => {
@@ -15,12 +21,15 @@ function NavLinks({ className }: { className?: string }) {
             to={item.to}
             className={({ isActive }) =>
               cn(
-                "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-white/5 hover:text-white",
+                "text-muted-foreground transition-colors hover:bg-white/5 hover:text-white",
+                compact
+                  ? "flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center text-[10px] leading-none"
+                  : "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm",
                 isActive && "nav-active"
               )
             }
           >
-            <Icon className="size-[18px]" />
+            <Icon className={compact ? "size-4" : "size-[18px]"} />
             {item.label}
           </NavLink>
         )
@@ -53,14 +62,17 @@ export function MobileNav() {
   const greeting = displayName.trim() || "Jason"
 
   return (
-    <div className="border-b border-white/6 px-4 py-3 lg:hidden">
-      <div className="flex items-center justify-between">
+    <>
+      <div className="flex items-center justify-between border-b border-[#191C2F] px-4 py-3 lg:hidden">
         <Logo />
         <p className="text-sm text-muted-foreground">{greeting}</p>
       </div>
-      <nav aria-label="Primary" className="mt-3">
-        <NavLinks className="flex gap-1 overflow-x-auto pb-1" />
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#191C2F] bg-[#070B17] px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+      >
+        <NavLinks compact className="grid grid-cols-5" />
       </nav>
-    </div>
+    </>
   )
 }

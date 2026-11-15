@@ -1,8 +1,13 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { Badge } from "@/components/ui/badge.tsx"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
-import type { TimelineEvent } from "@/lib/dashboard.ts"
+import {
+  PanelEmpty,
+  PanelSkeleton,
+  type DashboardView,
+} from "@/components/dashboard/panel-state.tsx"
+import { formatDayMonth, type TimelineEvent } from "@/lib/dashboard.ts"
 import { cn } from "@/lib/utils.ts"
 
 type PlacedEvent = TimelineEvent & { side: "past" | "upcoming" }
@@ -82,13 +87,19 @@ function EventMark({
 export function CreditTimeline({
   past,
   upcoming,
+  asOf,
+  view = "ready",
   delay = 0,
 }: {
   past: readonly TimelineEvent[]
   upcoming: readonly TimelineEvent[]
+  asOf: string
+  view?: DashboardView
   delay?: number
 }) {
   const reduce = useReducedMotion()
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const todayRef = useRef<HTMLLIElement>(null)
   const events: PlacedEvent[] = [
     ...past.map((event) => ({ ...event, side: "past" as const })),
     ...upcoming.map((event) => ({ ...event, side: "upcoming" as const })),
@@ -100,6 +111,16 @@ export function CreditTimeline({
     (active
       ? `${active.dateLabel} · ${active.title}. Sample date only.`
       : "Hover an event for the sample detail.")
+  const showTrack = view === "ready" && events.length > 0
+
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    const today = todayRef.current
+    if (!showTrack || !scroller || !today) return
+    const next =
+      today.offsetLeft - (scroller.clientWidth - today.offsetWidth) / 2
+    scroller.scrollLeft = Math.max(0, next)
+  }, [showTrack, events.length])
 
   return (
     <motion.section
@@ -110,27 +131,58 @@ export function CreditTimeline({
       <p className="mt-1 text-sm text-muted-foreground">
         Past events are dimmed. Due dates are yellow. Statement dates are green.
       </p>
-      <p className="mt-2 min-h-5 text-xs text-muted-foreground" role="status">
-        {activeNote}
-      </p>
-      {events.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          No sample credit events.
-        </p>
-      ) : (
-        <div className="mt-4 overflow-x-auto pb-2">
-          <ol className="relative flex min-w-max pt-1 before:absolute before:top-[2.15rem] before:right-0 before:left-0 before:h-px before:bg-white/15">
-            {events.map((event, index) => (
-              <EventMark
-                key={event.id}
-                event={event}
-                index={index}
-                onHover={(next) => setActiveId(next?.id ?? null)}
-              />
-            ))}
-          </ol>
-        </div>
-      )}
+      {view === "loading" ? <PanelSkeleton className="mt-4 h-36" /> : null}
+      {view === "empty" || (view === "ready" && events.length === 0) ? (
+        <PanelEmpty
+          title="No data yet"
+          detail="Card dues and statement dates will line up here once this preview has them."
+        />
+      ) : null}
+      {showTrack ? (
+        <>
+          <p className="mt-2 min-h-5 text-xs text-muted-foreground" role="status">
+            {activeNote}
+          </p>
+          <div
+            ref={scrollerRef}
+            className="mt-4 overflow-x-auto px-4 pb-2"
+          >
+            <ol className="relative flex min-w-max pt-1 before:pointer-events-none before:absolute before:top-[2.15rem] before:right-4 before:left-4 before:h-px before:bg-white/15">
+              {past.map((event, index) => (
+                <EventMark
+                  key={event.id}
+                  event={{ ...event, side: "past" }}
+                  index={index}
+                  onHover={(next) => setActiveId(next?.id ?? null)}
+                />
+              ))}
+              <li
+                ref={todayRef}
+                className="relative flex w-14 shrink-0 flex-col items-center px-1"
+              >
+                <span className="h-4 text-[10px] font-medium tracking-wide text-[#A49CEC]">
+                  Today
+                </span>
+                <span className="relative z-10 flex h-4 items-center">
+                  <span className="absolute top-1/2 h-28 w-px -translate-y-1 bg-[#A49CEC]/80" />
+                  <span className="size-2 rounded-full bg-[#A49CEC]" />
+                </span>
+                <span className="mt-2 text-[10px] text-muted-foreground">
+                  {formatDayMonth(asOf)}
+                </span>
+              </li>
+              {upcoming.map((event, index) => (
+                <EventMark
+                  key={event.id}
+                  event={{ ...event, side: "upcoming" }}
+                  index={past.length + index}
+                  onHover={(next) => setActiveId(next?.id ?? null)}
+                />
+              ))}
+            </ol>
+          </div>
+        </>
+      ) : null}
     </motion.section>
   )
 }

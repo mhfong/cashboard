@@ -9,11 +9,11 @@ export function AppShell() {
 
   return (
     <LedgerProvider>
-      <div className="mx-auto flex min-h-svh w-full max-w-[1500px]">
+      <div className="mx-auto flex min-h-svh w-full max-w-[1500px] overflow-x-hidden">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileNav />
-          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-8">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}

@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
-import type { MonthFlow } from "@/lib/dashboard.ts"
+import { PanelEmpty, PanelSkeleton, type DashboardView } from "@/components/dashboard/panel-state.tsx"
+import { periodAverages, type MonthFlow } from "@/lib/dashboard.ts"
 import { formatHkd } from "@/lib/money.ts"
 
 function axisLabel(value: number): string {
@@ -25,13 +26,16 @@ function incomePath(
 
 export function IncomeExpenseChart({
   months,
+  view = "ready",
   delay = 0,
 }: {
   months: readonly MonthFlow[]
+  view?: DashboardView
   delay?: number
 }) {
   const reduce = useReducedMotion()
   const [activeId, setActiveId] = useState<string | null>(null)
+  const showChart = view === "ready" && months.length > 0
   const width = 640
   const height = 260
   const padL = 36
@@ -40,8 +44,10 @@ export function IncomeExpenseChart({
   const padB = 28
   const innerW = width - padL - padR
   const innerH = height - padT - padB
+  const averageExpense = months.length ? periodAverages(months).expense : 0
   const max = Math.max(
     1,
+    averageExpense,
     ...months.flatMap((month) => [month.income, month.expense])
   )
   const y = (value: number) => padT + innerH - (value / max) * innerH
@@ -64,11 +70,24 @@ export function IncomeExpenseChart({
             <span className="h-2.5 w-2.5 rounded-sm bg-negative" />
             Expense
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0 w-4 border-t border-dashed border-[#C8C8D4]" />
+            3-mo avg
+          </span>
         </div>
       </div>
+      {view === "loading" ? <PanelSkeleton className="mt-4 h-64" /> : null}
+      {view === "empty" || (view === "ready" && months.length === 0) ? (
+        <PanelEmpty
+          title="No data yet"
+          detail="Income and expense will show here once this preview has sample months."
+        />
+      ) : null}
+      {showChart ? (
+      <>
       <p className="mt-2 min-h-5 text-xs text-muted-foreground" role="status">
         {active
-          ? `${active.label} sample: income ${formatHkd(active.income, { digits: 0 })}, expense ${formatHkd(active.expense, { digits: 0 })}.`
+          ? `${active.label} sample: income ${formatHkd(active.income, { digits: 0 })}, expense ${formatHkd(active.expense, { digits: 0 })}, net ${formatHkd(active.income - active.expense, { signed: true, digits: 0 })}.`
           : "Hover a month for the sample amounts."}
       </p>
       <svg
@@ -77,6 +96,15 @@ export function IncomeExpenseChart({
         role="img"
         aria-label="Monthly income as a line and expense as bars"
       >
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={y(averageExpense)}
+          y2={y(averageExpense)}
+          stroke="#C8C8D4"
+          strokeDasharray="5 4"
+          strokeWidth="1.25"
+        />
         {[0, 0.5, 1].map((step) => {
           const value = max * step
           const yPos = y(value)
@@ -174,6 +202,8 @@ export function IncomeExpenseChart({
           />
         ))}
       </svg>
+      </>
+      ) : null}
     </motion.section>
   )
 }
