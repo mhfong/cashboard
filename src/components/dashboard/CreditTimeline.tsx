@@ -117,8 +117,7 @@ export function CreditTimeline({
     const scroller = scrollerRef.current
     const today = todayRef.current
     if (!showTrack || !scroller || !today) return
-    const next = today.offsetLeft - 28
-    scroller.scrollLeft = Math.max(0, next)
+    scroller.scrollLeft = Math.max(0, today.offsetLeft)
   }, [showTrack, events.length])
 
   return (
@@ -157,7 +156,7 @@ export function CreditTimeline({
               ))}
               <li
                 ref={todayRef}
-                className="relative flex w-14 shrink-0 flex-col items-center px-1"
+                className="relative flex w-16 shrink-0 flex-col items-center px-3"
               >
                 <span className="h-4 text-[10px] font-medium tracking-wide text-[#A49CEC]">
                   Today
