@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState, type MouseEvent } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { enterFromCorner } from "@/components/dashboard/enter.ts"
 import {
@@ -10,44 +10,69 @@ import { categoryColor } from "@/lib/category-colors.ts"
 import { formatHkd } from "@/lib/money.ts"
 import { cn } from "@/lib/utils.ts"
 
-function slicePath(
-  cx: number,
-  cy: number,
-  radius: number,
-  start: number,
-  end: number
-): string {
-  const large = end - start > Math.PI ? 1 : 0
-  const x1 = cx + radius * Math.cos(start)
-  const y1 = cy + radius * Math.sin(start)
-  const x2 = cx + radius * Math.cos(end)
-  const y2 = cy + radius * Math.sin(end)
-  return `M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2} Z`
+type ChartMode = "donut" | "pie"
+
+type Slice = {
+  category: string
+  amount: number
+  color: string
+  active: boolean
+  percent: number
+  path: string
+}
+
+function polar(radius: number, angle: number): [number, number] {
+  const rad = (angle * Math.PI) / 180
+  return [50 + radius * Math.cos(rad), 50 + radius * Math.sin(rad)]
+}
+
+function slicePath(start: number, end: number, mode: ChartMode): string {
+  const radius = 38
+  const inner = mode === "donut" ? 24 : 0
+  const sweep = end - start
+  if (sweep >= 359.9) {
+    if (mode === "pie") {
+      return `M 50 50 m -${radius} 0 a ${radius} ${radius} 0 1 1 ${radius * 2} 0 a ${radius} ${radius} 0 1 1 -${radius * 2} 0`
+    }
+    return `M ${50 + radius} 50 A ${radius} ${radius} 0 1 1 ${50 - radius} 50 A ${radius} ${radius} 0 1 1 ${50 + radius} 50 M ${50 + inner} 50 A ${inner} ${inner} 0 1 0 ${50 - inner} 50 A ${inner} ${inner} 0 1 0 ${50 + inner} 50 Z`
+  }
+  const large = sweep > 180 ? 1 : 0
+  const [x1, y1] = polar(radius, start)
+  const [x2, y2] = polar(radius, end)
+  if (mode === "pie") {
+    return `M 50 50 L ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2} Z`
+  }
+  const [ix1, iy1] = polar(inner, start)
+  const [ix2, iy2] = polar(inner, end)
+  return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${inner} ${inner} 0 ${large} 0 ${ix1} ${iy1} Z`
 }
 
 function layoutSlices(
   categories: readonly { category: string; amount: number }[],
-  total: number
-) {
-  const slices: {
-    category: string
-    amount: number
-    path: string
-    color: string
-  }[] = []
-  let angle = -Math.PI / 2
-  for (const item of categories) {
-    const sweep = total === 0 ? 0 : (item.amount / total) * Math.PI * 2
-    const end = angle + sweep
-    slices.push({
+  hidden: ReadonlySet<string>,
+  mode: ChartMode
+): { slices: Slice[]; activeTotal: number } {
+  const activeTotal = categories.reduce(
+    (sum, item) => (hidden.has(item.category) ? sum : sum + item.amount),
+    0
+  )
+  let cursor = 0
+  const slices = categories.map((item) => {
+    const active = !hidden.has(item.category) && activeTotal > 0
+    const share = active ? item.amount / activeTotal : 0
+    const start = cursor
+    const end = cursor + share * 360
+    if (active) cursor = end
+    return {
       category: item.category,
       amount: item.amount,
-      path: slicePath(100, 100, 78, angle, end),
       color: categoryColor(item.category),
-    })
-    angle = end
-  }
-  return slices
+      active,
+      percent: active ? Math.round(share * 100) : 0,
+      path: active ? slicePath(start, end, mode) : "",
+    }
+  })
+  return { slices, activeTotal }
 }
 
 export function ExpensePieChart({
@@ -60,79 +85,147 @@ export function ExpensePieChart({
   delay?: number
 }) {
   const reduce = useReducedMotion()
-  const [activeName, setActiveName] = useState<string | null>(null)
-  const total = categories.reduce((sum, item) => sum + item.amount, 0)
-  const slices = layoutSlices(categories, total)
-  const active = slices.find((slice) => slice.category === activeName)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
+  const [mode, setMode] = useState<ChartMode>("donut")
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
+  const [hovered, setHovered] = useState<string | null>(null)
+  const showChart = view === "ready" && categories.length > 0
+  const { slices, activeTotal } = layoutSlices(categories, hidden, mode)
+  const drawn = [
+    ...slices.filter((slice) => slice.category !== hovered),
+    ...slices.filter((slice) => slice.category === hovered),
+  ]
+
+  function toggle(category: string) {
+    setHidden((current) => {
+      const next = new Set(current)
+      if (next.has(category)) {
+        next.delete(category)
+        return next
+      }
+      const visible = categories.filter((item) => !next.has(item.category))
+      if (visible.length <= 1) return current
+      next.add(category)
+      return next
+    })
+  }
+
+  function showTip(
+    event: MouseEvent<SVGPathElement>,
+    slice: Slice
+  ) {
+    const wrap = wrapRef.current
+    const tip = tipRef.current
+    if (!wrap || !tip) return
+    const rect = wrap.getBoundingClientRect()
+    tip.style.left = `${event.clientX - rect.left + 12}px`
+    tip.style.top = `${event.clientY - rect.top - 28}px`
+    tip.style.opacity = "1"
+    tip.replaceChildren(
+      Object.assign(document.createElement("strong"), {
+        textContent: slice.category,
+      }),
+      document.createElement("br"),
+      Object.assign(document.createElement("span"), {
+        textContent: `${formatHkd(slice.amount, { digits: 0 })} (${slice.percent}%)`,
+      })
+    )
+    setHovered(slice.category)
+  }
+
+  function hideTip() {
+    const tip = tipRef.current
+    if (tip) tip.style.opacity = "0"
+    setHovered(null)
+  }
 
   return (
     <motion.section
-      className="ledger-card ledger-hover p-5"
+      className="category-chart ledger-card ledger-hover p-6"
       {...enterFromCorner(reduce, delay)}
     >
-      <h2 className="text-lg font-medium text-white">Expense by category</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Average of the last 3 months. Sample split only.
-      </p>
-      <p className="mt-2 min-h-5 text-xs text-muted-foreground" role="status">
-        {active
-          ? `${active.category}: ${formatHkd(active.amount, { digits: 0 })} sample average.`
-          : "Hover a slice for the sample amount."}
-      </p>
-      {view === "loading" ? <PanelSkeleton className="mt-4 h-48" /> : null}
+      <div className="category-chart-header">
+        <h2 className="category-chart-title">Expense by category</h2>
+        <div className="category-pill-group" role="group" aria-label="Chart shape">
+          {(["donut", "pie"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={cn("category-pill", mode === option && "active")}
+              aria-pressed={mode === option}
+              onClick={() => setMode(option)}
+            >
+              {option === "donut" ? "Donut" : "Pie"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === "loading" ? <PanelSkeleton className="h-48" /> : null}
       {view === "empty" || (view === "ready" && categories.length === 0) ? (
         <PanelEmpty
           title="No data yet"
           detail="Category totals will show here once this preview has sample expenses."
         />
       ) : null}
-      {view === "ready" && categories.length > 0 ? (
-      <div className="mt-4 flex flex-col items-center gap-5">
-        <div className="shrink-0">
-          <svg
-            viewBox="0 0 200 200"
-            className={cn("h-44 w-44", !reduce && "ledger-pie-expand")}
-            role="img"
-            aria-label="Donut chart of average expense by category"
+      {showChart ? (
+        <div className="category-chart-grid">
+          <div
+            ref={wrapRef}
+            className="category-svg-wrap"
+            onMouseLeave={hideTip}
           >
-            {slices.map((slice) => (
-              <path
-                key={slice.category}
-                d={slice.path}
-                fill={slice.color}
-                stroke="#1b1e26"
-                strokeWidth="2"
-                onMouseEnter={() => setActiveName(slice.category)}
-                onMouseLeave={() => setActiveName(null)}
-              />
-            ))}
-            <circle cx="100" cy="100" r="46" fill="#1b1e26" />
-          </svg>
-        </div>
-        <ul className="grid w-full gap-2 text-sm">
-          {slices.map((slice) => (
-            <li
-              key={slice.category}
-              className="flex items-center justify-between gap-3 rounded-lg px-1 py-0.5 hover:bg-white/5"
-              onMouseEnter={() => setActiveName(slice.category)}
-              onMouseLeave={() => setActiveName(null)}
+            <svg
+              className="category-pie-svg"
+              viewBox="0 0 100 100"
+              role="img"
+              aria-label="Average expense by category"
+              data-mode={mode}
             >
-              <span className="inline-flex items-center gap-2 text-muted-foreground">
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: slice.color }}
-                />
-                {slice.category}
-              </span>
-              <span className="font-mono-num text-[#e2e8f0]">
-                {total === 0
-                  ? "0%"
-                  : `${Math.round((slice.amount / total) * 100)}%`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+              {drawn.map((slice) =>
+                slice.active ? (
+                  <path
+                    key={slice.category}
+                    className="category-slice"
+                    d={slice.path}
+                    fill={slice.color}
+                    stroke="#1b1e26"
+                    strokeWidth="1.5"
+                    onMouseMove={(event) => showTip(event, slice)}
+                    onMouseLeave={hideTip}
+                  />
+                ) : null
+              )}
+            </svg>
+            <div className={cn("category-center", mode === "pie" && "is-pie")}>
+              <div className="category-center-label">Avg expense</div>
+              <div className="category-center-value" data-testid="category-total">
+                {formatHkd(activeTotal, { digits: 0 })}
+              </div>
+            </div>
+            <div className="category-tooltip" ref={tipRef} role="tooltip" />
+          </div>
+          <div className="category-legend">
+            {slices.map((slice) => (
+              <button
+                key={slice.category}
+                type="button"
+                className={cn("category-legend-item", !slice.active && "disabled")}
+                aria-pressed={slice.active}
+                onClick={() => toggle(slice.category)}
+              >
+                <span className="category-legend-left">
+                  <span
+                    className="category-legend-dot"
+                    style={{ background: slice.color }}
+                  />
+                  <span className="category-legend-label">{slice.category}</span>
+                </span>
+                <span className="category-legend-val">{slice.percent}%</span>
+              </button>
+            ))}
+          </div>
+        </div>
       ) : null}
     </motion.section>
   )

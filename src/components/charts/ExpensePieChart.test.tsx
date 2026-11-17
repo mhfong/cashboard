@@ -1,0 +1,33 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it } from "vitest"
+import { ExpensePieChart } from "@/components/charts/ExpensePieChart.tsx"
+
+const categories = [
+  { category: "Food", amount: 250 },
+  { category: "Home", amount: 750 },
+]
+
+describe("ExpensePieChart", () => {
+  it("recalculates the visible total and percents when a legend row is toggled", async () => {
+    const user = userEvent.setup()
+    render(<ExpensePieChart categories={categories} />)
+    expect(screen.getByTestId("category-total")).toHaveTextContent("HK$ 1,000")
+    expect(screen.getByRole("button", { name: /Food/ })).toHaveTextContent("25%")
+    await user.click(screen.getByRole("button", { name: /Food/ }))
+    expect(screen.getByTestId("category-total")).toHaveTextContent("HK$ 750")
+    expect(screen.getByRole("button", { name: /Home/ })).toHaveTextContent("100%")
+    expect(screen.getByRole("button", { name: /Food/ })).toHaveTextContent("0%")
+    await user.click(screen.getByRole("button", { name: /Home/ }))
+    expect(screen.getByTestId("category-total")).toHaveTextContent("HK$ 750")
+  })
+
+  it("starts as a donut and can switch to a pie", async () => {
+    const user = userEvent.setup()
+    render(<ExpensePieChart categories={categories} />)
+    const chart = screen.getByRole("img", { name: "Average expense by category" })
+    expect(chart).toHaveAttribute("data-mode", "donut")
+    await user.click(screen.getByRole("button", { name: "Pie" }))
+    expect(chart).toHaveAttribute("data-mode", "pie")
+  })
+})

@@ -139,10 +139,10 @@ export function DashboardPage() {
         </div>
       ) : null}
       <div className="mt-6 grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-7">
           <IncomeExpenseChart months={months} view={view} delay={0.3} />
         </div>
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-5">
           <ExpensePieChart categories={categories} view={view} delay={0.36} />
         </div>
       </div>
