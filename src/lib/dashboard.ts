@@ -110,15 +110,19 @@ function average(values: readonly number[]): number {
 export function periodAverages(months: readonly MonthFlow[], window = 3) {
   const current = months.slice(-window)
   const previous = months.slice(-window * 2, -window)
+  const income = average(current.map((month) => month.income))
   const expense = average(current.map((month) => month.expense))
   const saving = average(current.map((month) => month.income - month.expense))
+  const previousIncome = average(previous.map((month) => month.income))
   const previousExpense = average(previous.map((month) => month.expense))
   const previousSaving = average(
     previous.map((month) => month.income - month.expense)
   )
   return {
+    income,
     expense,
     saving,
+    incomeChange: percentChange(income, previousIncome),
     expenseChange: percentChange(expense, previousExpense),
     savingChange: percentChange(saving, previousSaving),
   }

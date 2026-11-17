@@ -87,35 +87,26 @@ export function ExpensePieChart({
         />
       ) : null}
       {view === "ready" && categories.length > 0 ? (
-      <div className="mt-4 flex flex-col items-center gap-5 md:flex-row">
-        <div className={cn("shrink-0", !reduce && "ledger-pie-stage")}>
+      <div className="mt-4 flex flex-col items-center gap-5">
+        <div className="shrink-0">
           <svg
             viewBox="0 0 200 200"
-            className={cn("h-48 w-48", !reduce && "ledger-pie-expand")}
+            className={cn("h-44 w-44", !reduce && "ledger-pie-expand")}
             role="img"
-            aria-label="Pie chart of average expense by category"
+            aria-label="Donut chart of average expense by category"
           >
-            {!reduce
-              ? slices.map((slice) => (
-                  <path
-                    key={`${slice.category}-depth`}
-                    d={slice.path}
-                    transform="translate(0 5)"
-                    fill="oklch(0.1 0.02 275)"
-                  />
-                ))
-              : null}
             {slices.map((slice) => (
               <path
                 key={slice.category}
                 d={slice.path}
                 fill={slice.color}
-                stroke="oklch(0.185 0.02 275)"
+                stroke="#1b1e26"
                 strokeWidth="2"
                 onMouseEnter={() => setActiveName(slice.category)}
                 onMouseLeave={() => setActiveName(null)}
               />
             ))}
+            <circle cx="100" cy="100" r="46" fill="#1b1e26" />
           </svg>
         </div>
         <ul className="grid w-full gap-2 text-sm">
@@ -133,7 +124,7 @@ export function ExpensePieChart({
                 />
                 {slice.category}
               </span>
-              <span className="text-white tabular-nums">
+              <span className="font-mono-num text-[#e2e8f0]">
                 {total === 0
                   ? "0%"
                   : `${Math.round((slice.amount / total) * 100)}%`}

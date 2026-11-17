@@ -6,12 +6,12 @@ import {
 
 describe("categoryColor", () => {
   it("uses the reference name and hex for each sample category", () => {
-    expect(categoryColor("Food")).toBe("#ED7470")
-    expect(categoryColor("Transport")).toBe("#7DB4F9")
-    expect(categoryColor("Home")).toBe("#6CA963")
-    expect(categoryColor("Bills")).toBe("#BE923D")
-    expect(categoryColor("Card Collecting")).toBe("#D7BEF7")
-    expect(categoryColor("Travel")).toBe("#458EF7")
+    expect(categoryColor("Food")).toBe("#f07178")
+    expect(categoryColor("Transport")).toBe("#76b9f0")
+    expect(categoryColor("Home")).toBe("#68d391")
+    expect(categoryColor("Bills")).toBe("#ecc46b")
+    expect(categoryColor("Card Collecting")).toBe("#a78bfa")
+    expect(categoryColor("Travel")).toBe("#56d4c8")
     expect(categoryColor("Gambling")).toBe(CATEGORY_REFERENCE_COLORS.Gambling)
     expect(categoryColor("Unknown")).toBe(CATEGORY_REFERENCE_COLORS.Other)
   })

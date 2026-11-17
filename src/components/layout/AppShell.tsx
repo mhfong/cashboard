@@ -1,26 +1,56 @@
+import { useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Outlet, useLocation } from "react-router"
 import { LedgerProvider } from "@/components/ledger/ledger-state.tsx"
-import { MobileNav, Sidebar } from "@/components/layout/Sidebar.tsx"
+import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
+import { Sidebar } from "@/components/layout/Sidebar.tsx"
 
 export function AppShell() {
   const location = useLocation()
   const reduce = useReducedMotion()
+  const [menuOpen, setMenuOpen] = useState(false)
 
   return (
     <LedgerProvider>
-      <div className="mx-auto flex min-h-svh w-full max-w-[1500px] overflow-x-hidden">
-        <Sidebar />
+      <div className="flex min-h-svh overflow-x-hidden bg-[#16181d] text-[#e2e8f0]">
+        <Sidebar className="hidden lg:flex" />
+        <AnimatePresence>
+          {menuOpen ? (
+            <div className="fixed inset-0 z-40 lg:hidden">
+              <motion.button
+                type="button"
+                aria-label="Close navigation"
+                className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setMenuOpen(false)}
+              />
+              <motion.div
+                className="absolute inset-y-0 left-0"
+                initial={{ x: -240 }}
+                animate={{ x: 0 }}
+                exit={{ x: -240 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
+                <Sidebar
+                  className="relative"
+                  onNavigate={() => setMenuOpen(false)}
+                />
+              </motion.div>
+            </div>
+          ) : null}
+        </AnimatePresence>
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileNav />
-          <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-8">
+          <ShellHeader onMenu={() => setMenuOpen(true)} />
+          <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-6 lg:px-8">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
-                initial={reduce ? false : { opacity: 0, y: 10 }}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={reduce ? undefined : { opacity: 0, y: -8 }}
-                transition={{ duration: 0.28, ease: "easeOut" }}
+                exit={reduce ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.25, ease: "easeOut" }}
               >
                 <Outlet />
               </motion.div>

@@ -1,14 +1,14 @@
 /** Reference category tones. Hex values are measured, not approximated. */
 export const CATEGORY_REFERENCE_COLORS = {
-  "Card Collecting": "#D7BEF7",
-  Food: "#ED7470",
-  Travel: "#458EF7",
-  Other: "#78838F",
-  Home: "#6CA963",
-  Bills: "#BE923D",
-  Transport: "#7DB4F9",
-  Gambling: "#9270DB",
-  Tax: "#E9A15F",
+  "Card Collecting": "#a78bfa",
+  Food: "#f07178",
+  Travel: "#56d4c8",
+  Other: "#64748b",
+  Home: "#68d391",
+  Bills: "#ecc46b",
+  Transport: "#76b9f0",
+  Gambling: "#a78bfa",
+  Tax: "#e59960",
 } as const
 
 /** Sample expense categories, each named to match its reference color. */

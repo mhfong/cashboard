@@ -1,4 +1,6 @@
+import { useState } from "react"
 import { useSearchParams } from "react-router"
+import { Activity, TrendingDown, TrendingUp, Wallet } from "lucide-react"
 import { ExpensePieChart } from "@/components/charts/ExpensePieChart.tsx"
 import { IncomeExpenseChart } from "@/components/charts/IncomeExpenseChart.tsx"
 import { CreditTimeline } from "@/components/dashboard/CreditTimeline.tsx"
@@ -21,7 +23,7 @@ import {
   TOTAL_CASH,
   UNPAID_CARD_BILLS,
 } from "@/data/sample.ts"
-import { buildDashboardSummary } from "@/lib/dashboard.ts"
+import { buildDashboardSummary, periodAverages } from "@/lib/dashboard.ts"
 import { formatHkd } from "@/lib/money.ts"
 
 const summary = buildDashboardSummary({
@@ -38,8 +40,13 @@ const summary = buildDashboardSummary({
 
 export function DashboardPage() {
   const [params] = useSearchParams()
+  const [alertOpen, setAlertOpen] = useState(true)
   const view = readDashboardView(params.get("view"))
   const latest = summary.months[summary.months.length - 1]
+  const averages = periodAverages(summary.months)
+  const netSeries = summary.months.map((month) => month.income - month.expense)
+  const incomeSeries = summary.months.map((month) => month.income)
+  const expenseSeries = summary.months.map((month) => month.expense)
   const statusDetail =
     summary.cashFlow === "At Risk"
       ? `${summary.cashFlowMonth} expense is above income`
@@ -56,13 +63,11 @@ export function DashboardPage() {
         detail="Sample figures for layout only. Nothing here moves money."
       />
       {view === "loading" ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <PanelSkeleton className="col-span-2 h-36" />
-          <PanelSkeleton className="col-span-2 h-36" />
-          <PanelSkeleton className="h-28" />
-          <PanelSkeleton className="h-28" />
-          <PanelSkeleton className="h-28" />
-          <PanelSkeleton className="h-28" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <PanelSkeleton className="h-40" />
+          <PanelSkeleton className="h-40" />
+          <PanelSkeleton className="h-40" />
+          <PanelSkeleton className="h-40" />
         </div>
       ) : null}
       {view === "empty" ? (
@@ -73,64 +78,73 @@ export function DashboardPage() {
           />
         </div>
       ) : null}
+      {view === "ready" && summary.cashFlow === "At Risk" && alertOpen ? (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-[#ecc46b]/30 bg-[#ecc46b]/10 px-4 py-3 text-sm text-[#ecc46b]">
+          <p>
+            Cash flow is At Risk. {summary.cashFlowMonth} expense is above income.
+            Sample only.
+          </p>
+          <button type="button" className="shrink-0 text-xs" onClick={() => setAlertOpen(false)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       {view === "ready" ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-          <div className="col-span-2">
-            <KpiCard
-              emphasis
-              label="Net Cash Flow"
-              amount={summary.averageSaving.amount}
-              change={summary.averageSaving.change}
-              note="Three-month average of income minus expense, compared with the three months before."
-            />
-          </div>
-          <div className="col-span-2">
-            <StatusCard
-              emphasis
-              label="Cash Flow Status"
-              status={summary.cashFlow}
-              detail={statusDetail}
-              note={
-                latest
-                  ? `${summary.cashFlowMonth} income ${formatHkd(latest.income, { digits: 0 })}, expense ${formatHkd(latest.expense, { digits: 0 })}.`
-                  : statusDetail
-              }
-              delay={0.05}
-            />
-          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
-            label="Total Balance"
-            amount={summary.balance.amount}
-            change={summary.balance.change}
-            note={`Prior sample balance ${formatHkd(TOTAL_BALANCE.prior, { digits: 0 })}.`}
-            delay={0.1}
+            label="Net Cash Flow"
+            amount={summary.averageSaving.amount}
+            change={summary.averageSaving.change}
+            note={`3-month average of income minus expense. Total cash ${formatHkd(summary.cash.amount, { digits: 0 })}. Balance ${formatHkd(summary.balance.amount, { digits: 0 })}.`}
+            icon={<Wallet className="size-3.5" />}
+            accent="#68d391"
+            series={netSeries}
+            detail="Last 3 months"
           />
           <KpiCard
-            label="Total Cash"
-            amount={summary.cash.amount}
-            change={summary.cash.change}
-            note={`Saving-account cash only. Prior sample ${formatHkd(TOTAL_CASH.prior, { digits: 0 })}, investment excluded.`}
-            delay={0.14}
-          />
-          <KpiCard
-            label="Total Loan"
-            amount={summary.loan.amount}
-            change={summary.loan.change}
-            note="Sum of unpaid sample card bills: ···· 4242, ···· 1881, and ···· 3301."
-            delay={0.18}
+            label="Average Income"
+            amount={Math.round(averages.income)}
+            change={averages.incomeChange}
+            note="Mean income across the last three sample months."
+            icon={<TrendingUp className="size-3.5" />}
+            accent="#56d4c8"
+            series={incomeSeries}
+            detail="Last 3 months"
+            delay={0.04}
           />
           <KpiCard
             label="Average Expense"
             amount={summary.averageExpense.amount}
             change={summary.averageExpense.change}
-            note="Mean expense across the last three sample months, compared with the three before."
-            delay={0.22}
+            note={`Mean expense across the last three sample months. Loan ${formatHkd(summary.loan.amount, { digits: 0 })}.`}
+            icon={<TrendingDown className="size-3.5" />}
+            accent="#e59960"
+            series={expenseSeries}
+            detail="Last 3 months"
+            delay={0.08}
+          />
+          <StatusCard
+            label="Cash Flow Status"
+            status={summary.cashFlow}
+            detail={statusDetail}
+            note={
+              latest
+                ? `${summary.cashFlowMonth} income ${formatHkd(latest.income, { digits: 0 })}, expense ${formatHkd(latest.expense, { digits: 0 })}.`
+                : statusDetail
+            }
+            icon={<Activity className="size-3.5" />}
+            series={netSeries}
+            delay={0.12}
           />
         </div>
       ) : null}
-      <div className="mt-6 grid gap-4 xl:grid-cols-2">
-        <IncomeExpenseChart months={months} view={view} delay={0.3} />
-        <ExpensePieChart categories={categories} view={view} delay={0.36} />
+      <div className="mt-6 grid gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <IncomeExpenseChart months={months} view={view} delay={0.3} />
+        </div>
+        <div className="lg:col-span-4">
+          <ExpensePieChart categories={categories} view={view} delay={0.36} />
+        </div>
       </div>
       <div className="mt-6">
         <CreditTimeline

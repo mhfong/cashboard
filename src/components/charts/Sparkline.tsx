@@ -4,11 +4,13 @@ import { areaPath, scaleSeries, smoothPath } from "@/lib/sparkline.ts"
 export function Sparkline({
   values,
   tone,
+  color,
   endLabel,
   className,
 }: {
   values: readonly number[]
-  tone: "up" | "down"
+  tone?: "up" | "down"
+  color?: string
   endLabel?: string
   className?: string
 }) {
@@ -20,7 +22,7 @@ export function Sparkline({
   const last = points[points.length - 1]
   const rawId = useId().replace(/:/g, "")
   const gradientId = `spark-${rawId}`
-  const color = tone === "up" ? "var(--chart-up)" : "var(--chart-down)"
+  const stroke = color ?? (tone === "down" ? "var(--chart-down)" : "var(--chart-up)")
 
   return (
     <svg
@@ -32,8 +34,8 @@ export function Sparkline({
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.38" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.38" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0" />
         </linearGradient>
       </defs>
       {area ? <path d={area} fill={`url(#${gradientId})`} /> : null}
@@ -41,13 +43,13 @@ export function Sparkline({
         <path
           d={line}
           fill="none"
-          stroke={color}
+          stroke={stroke}
           strokeWidth="2.4"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
       ) : null}
-      {last ? <circle cx={last.x} cy={last.y} r="3.5" fill={color} /> : null}
+      {last ? <circle cx={last.x} cy={last.y} r="3.5" fill={stroke} /> : null}
       {endLabel && last ? (
         <text
           x={Math.max(0, last.x - 52)}

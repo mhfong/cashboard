@@ -24,8 +24,8 @@ describe("CashBoard shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Dashboard" })
     ).toBeInTheDocument()
-    expect(screen.getAllByText("HK$ 1,450,200").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Total Cash").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Net Cash Flow").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Average Income").length).toBeGreaterThan(0)
     expect(screen.getAllByText("At Risk").length).toBeGreaterThan(0)
   })
 
@@ -33,11 +33,9 @@ describe("CashBoard shell", () => {
     renderAt("/dashboard")
     for (const label of [
       "Net Cash Flow",
-      "Cash Flow Status",
-      "Total Balance",
-      "Total Cash",
-      "Total Loan",
+      "Average Income",
       "Average Expense",
+      "Cash Flow Status",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }

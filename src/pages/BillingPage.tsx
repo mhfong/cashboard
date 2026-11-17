@@ -26,10 +26,13 @@ export function BillingPage() {
               </p>
             </div>
             <div className="text-right">
-              <p className="font-medium text-white tabular-nums">
+              <p className="font-mono-num font-medium text-[#e2e8f0]">
                 {bill.amount}
               </p>
-              <Badge variant="outline" className="mt-1 border-white/10">
+              <Badge
+                variant="outline"
+                className="mt-1 border-[#76b9f0]/30 bg-[#76b9f0]/10 text-[#76b9f0]"
+              >
                 {bill.status}
               </Badge>
             </div>

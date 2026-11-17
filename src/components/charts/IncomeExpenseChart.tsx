@@ -67,11 +67,11 @@ export function IncomeExpenseChart({
             Income
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-negative" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#e59960]" />
             Expense
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0 w-4 border-t border-dashed border-[#C8C8D4]" />
+            <span className="h-0 w-4 border-t border-dashed border-[#ecc46b]" />
             3-mo avg
           </span>
         </div>
@@ -101,7 +101,7 @@ export function IncomeExpenseChart({
           x2={width - padR}
           y1={y(averageExpense)}
           y2={y(averageExpense)}
-          stroke="#C8C8D4"
+          stroke="#ecc46b"
           strokeDasharray="5 4"
           strokeWidth="1.25"
         />
@@ -115,14 +115,15 @@ export function IncomeExpenseChart({
                 x2={width - padR}
                 y1={yPos}
                 y2={yPos}
-                stroke="oklch(1 0 0 / 8%)"
+                stroke="#282c37"
               />
               <text
                 x={padL - 6}
                 y={yPos + 4}
                 textAnchor="end"
-                fill="#6C707C"
+                fill="#64748b"
                 fontSize="11"
+                fontFamily="JetBrains Mono Variable, ui-monospace, monospace"
               >
                 {axisLabel(value)}
               </text>
@@ -142,7 +143,7 @@ export function IncomeExpenseChart({
                 width={barWidth}
                 height={Math.max(0, bottom - top)}
                 rx="3"
-                fill="var(--negative)"
+                fill="#e59960"
                 opacity="0.9"
                 className={reduce ? undefined : "ledger-bar-grow"}
                 style={
@@ -153,8 +154,9 @@ export function IncomeExpenseChart({
                 x={center}
                 y={height - 8}
                 textAnchor="middle"
-                fill="#6C707C"
+                fill="#64748b"
                 fontSize="12"
+                fontFamily="JetBrains Mono Variable, ui-monospace, monospace"
               >
                 {month.label}
               </text>

@@ -1,78 +1,95 @@
 import { NavLink } from "react-router"
 import { Logo } from "@/components/brand/Logo.tsx"
-import { useLedger } from "@/components/ledger/ledger-state.tsx"
-import { NAV_ITEMS } from "@/components/layout/nav.ts"
+import { NAV_GROUPS } from "@/components/layout/nav.ts"
+import { MONTHLY_FLOW } from "@/data/sample.ts"
 import { cn } from "@/lib/utils.ts"
 
-function NavLinks({
+const latestMonth = MONTHLY_FLOW[MONTHLY_FLOW.length - 1]
+const monthSpendShare = latestMonth
+  ? Math.min(100, Math.round((latestMonth.expense / latestMonth.income) * 100))
+  : 0
+
+export function Sidebar({
+  onNavigate,
   className,
-  compact = false,
 }: {
+  onNavigate?: () => void
   className?: string
-  compact?: boolean
 }) {
   return (
-    <div className={className}>
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              cn(
-                "text-muted-foreground transition-colors hover:bg-white/5 hover:text-white",
-                compact
-                  ? "flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center text-[10px] leading-none"
-                  : "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm",
-                isActive && "nav-active"
-              )
-            }
-          >
-            <Icon className={compact ? "size-4" : "size-[18px]"} />
-            {item.label}
-          </NavLink>
-        )
-      })}
-    </div>
-  )
-}
-
-export function Sidebar() {
-  const { displayName } = useLedger()
-  const greeting = displayName.trim() || "Jason"
-
-  return (
-    <aside className="hidden w-[272px] shrink-0 flex-col px-5 py-8 lg:flex">
-      <Logo />
-      <p className="mt-10 text-[1.7rem] leading-[1.15] font-medium tracking-tight text-white">
-        Welcome
-        <br />
-        Back, {greeting}
-      </p>
-      <nav aria-label="Primary" className="mt-8">
-        <NavLinks className="flex flex-col gap-1" />
-      </nav>
-    </aside>
-  )
-}
-
-export function MobileNav() {
-  const { displayName } = useLedger()
-  const greeting = displayName.trim() || "Jason"
-
-  return (
-    <>
-      <div className="flex items-center justify-between border-b border-[#191C2F] px-4 py-3 lg:hidden">
+    <aside
+      className={cn(
+        "sticky top-0 flex h-svh w-[240px] shrink-0 flex-col border-r border-[#282c37] bg-[#13151a]",
+        className
+      )}
+    >
+      <div className="flex items-center gap-2 px-4 pt-4">
         <Logo />
-        <p className="text-sm text-muted-foreground">{greeting}</p>
+        <span className="font-mono-num rounded-full border border-[#282c37] px-1.5 py-0.5 text-[10px] text-[#64748b]">
+          v0.1
+        </span>
       </div>
-      <nav
-        aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#191C2F] bg-[#070B17] px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
-      >
-        <NavLinks compact className="grid grid-cols-5" />
+      <div className="mx-3 mt-4 rounded-lg border border-[#282c37] bg-[#1b1e26] px-3 py-2">
+        <p className="text-[13px] font-medium text-[#e2e8f0]">CashBoard</p>
+        <p className="text-[11px] text-[#64748b]">Personal</p>
+      </div>
+      <nav aria-label="Primary" className="mt-4 flex-1 space-y-4 overflow-y-auto px-2">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label}>
+            <p className="px-2 pb-1 text-[10px] font-medium tracking-wide text-[#64748b] uppercase">
+              {group.label}
+            </p>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        "flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-[#94a3b8] hover:bg-[#1b1e26] hover:text-[#e2e8f0]",
+                        isActive && "nav-active"
+                      )
+                    }
+                  >
+                    <Icon className="size-4" />
+                    {item.label}
+                  </NavLink>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
-    </>
+      <div className="border-t border-[#282c37] p-3">
+        {latestMonth ? (
+          <div className="mb-3">
+            <div className="mb-1 flex items-center justify-between text-[10px] text-[#64748b]">
+              <span>{latestMonth.label} spend</span>
+              <span className="font-mono-num">{monthSpendShare}%</span>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-[#282c37]">
+              <div
+                className="h-full rounded-full bg-[#e59960]"
+                style={{ width: `${monthSpendShare}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-[#e59960] to-[#a78bfa] p-px">
+            <span className="flex size-full items-center justify-center rounded-full bg-[#13151a] text-xs font-medium text-[#e2e8f0]">
+              J
+            </span>
+          </span>
+          <span>
+            <span className="block text-[13px] font-medium text-[#e2e8f0]">Jason</span>
+            <span className="block text-[11px] text-[#64748b]">Sample profile</span>
+          </span>
+        </div>
+      </div>
+    </aside>
   )
 }
