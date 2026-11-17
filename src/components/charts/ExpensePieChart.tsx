@@ -6,7 +6,6 @@ import {
   PanelSkeleton,
   type DashboardView,
 } from "@/components/dashboard/panel-state.tsx"
-import { categoryColor } from "@/lib/category-colors.ts"
 import { formatHkd } from "@/lib/money.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -47,17 +46,38 @@ function slicePath(start: number, end: number, mode: ChartMode): string {
   return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${inner} ${inner} 0 ${large} 0 ${ix1} ${iy1} Z`
 }
 
+/** Smallest slice is red; the largest is purple. Steps follow the hue wheel. */
+const RED_TO_PURPLE = [
+  "#f07178",
+  "#ecc46b",
+  "#68d391",
+  "#56d4c8",
+  "#76b9f0",
+  "#a78bfa",
+] as const
+
+function redToPurple(index: number, count: number): string {
+  if (count <= 1) return RED_TO_PURPLE[0]
+  const slot = Math.round(
+    (index / (count - 1)) * (RED_TO_PURPLE.length - 1)
+  )
+  return RED_TO_PURPLE[slot] ?? RED_TO_PURPLE[RED_TO_PURPLE.length - 1]
+}
+
 function layoutSlices(
   categories: readonly { category: string; amount: number }[],
   hidden: ReadonlySet<string>,
   mode: ChartMode
 ): { slices: Slice[]; activeTotal: number } {
-  const activeTotal = categories.reduce(
+  const ordered = [...categories].sort(
+    (a, b) => a.amount - b.amount || a.category.localeCompare(b.category)
+  )
+  const activeTotal = ordered.reduce(
     (sum, item) => (hidden.has(item.category) ? sum : sum + item.amount),
     0
   )
   let cursor = 0
-  const slices = categories.map((item) => {
+  const slices = ordered.map((item, index) => {
     const active = !hidden.has(item.category) && activeTotal > 0
     const share = active ? item.amount / activeTotal : 0
     const start = cursor
@@ -66,7 +86,7 @@ function layoutSlices(
     return {
       category: item.category,
       amount: item.amount,
-      color: categoryColor(item.category),
+      color: redToPurple(index, ordered.length),
       active,
       percent: active ? Math.round(share * 100) : 0,
       path: active ? slicePath(start, end, mode) : "",
