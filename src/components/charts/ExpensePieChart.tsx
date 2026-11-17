@@ -46,7 +46,7 @@ function slicePath(start: number, end: number, mode: ChartMode): string {
   return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${inner} ${inner} 0 ${large} 0 ${ix1} ${iy1} Z`
 }
 
-/** Smallest slice is red; the largest is purple. Steps follow the hue wheel. */
+/** Largest slice is red; the smallest is purple. Steps follow the hue wheel. */
 const RED_TO_PURPLE = [
   "#f07178",
   "#ecc46b",
@@ -57,11 +57,11 @@ const RED_TO_PURPLE = [
 ] as const
 
 function redToPurple(index: number, count: number): string {
-  if (count <= 1) return RED_TO_PURPLE[0]
+  const fromLargest = count <= 1 ? 0 : count - 1 - index
   const slot = Math.round(
-    (index / (count - 1)) * (RED_TO_PURPLE.length - 1)
+    (fromLargest / Math.max(count - 1, 1)) * (RED_TO_PURPLE.length - 1)
   )
-  return RED_TO_PURPLE[slot] ?? RED_TO_PURPLE[RED_TO_PURPLE.length - 1]
+  return RED_TO_PURPLE[slot] ?? RED_TO_PURPLE[0]
 }
 
 function layoutSlices(

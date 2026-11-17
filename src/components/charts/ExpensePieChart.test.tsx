@@ -9,7 +9,7 @@ const categories = [
 ]
 
 describe("ExpensePieChart", () => {
-  it("orders slices clockwise from smallest to largest, red through purple", () => {
+  it("orders slices clockwise from smallest to largest, purple through red", () => {
     render(<ExpensePieChart categories={categories} />)
     const rows = screen
       .getAllByRole("button")
@@ -17,8 +17,8 @@ describe("ExpensePieChart", () => {
       .filter((text) => text?.includes("%"))
     expect(rows).toEqual(["Food25%", "Home75%"])
     const dots = document.querySelectorAll(".category-legend-dot")
-    expect(dots[0]).toHaveStyle({ backgroundColor: "#f07178" })
-    expect(dots[1]).toHaveStyle({ backgroundColor: "#a78bfa" })
+    expect(dots[0]).toHaveStyle({ backgroundColor: "#a78bfa" })
+    expect(dots[1]).toHaveStyle({ backgroundColor: "#f07178" })
   })
 
   it("recalculates the visible total and percents when a legend row is toggled", async () => {

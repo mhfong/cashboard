@@ -67,7 +67,7 @@ export function IncomeExpenseChart({
             Income
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#e59960]" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#f07178]" />
             Expense
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -143,7 +143,7 @@ export function IncomeExpenseChart({
                 width={barWidth}
                 height={Math.max(0, bottom - top)}
                 rx="3"
-                fill="#e59960"
+                fill="#f07178"
                 opacity="0.9"
                 className={reduce ? undefined : "ledger-bar-grow"}
                 style={
