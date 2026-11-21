@@ -26,7 +26,7 @@ describe("CashBoard shell", () => {
     ).toBeInTheDocument()
     expect(screen.getAllByText("Net Cash Flow").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Average Income").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("At Risk").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
   })
 
   it("shows the six dashboard metrics without the old side panels", () => {
@@ -35,7 +35,7 @@ describe("CashBoard shell", () => {
       "Net Cash Flow",
       "Average Income",
       "Average Expense",
-      "Cash Flow Status",
+      "Total Assets",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
@@ -50,7 +50,8 @@ describe("CashBoard shell", () => {
     expect(
       screen.getByRole("heading", { name: "Credit timeline" })
     ).toBeInTheDocument()
-    expect(screen.getByText("Today")).toBeInTheDocument()
+    expect(screen.getByText("NOW")).toBeInTheDocument()
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
   })
 
   it("shows empty and loading dashboard states from the view query", () => {

@@ -79,13 +79,11 @@ export function Sidebar({
           </div>
         ) : null}
         <div className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-[#e59960] to-[#a78bfa] p-px">
-            <span className="flex size-full items-center justify-center rounded-full bg-[#13151a] text-xs font-medium text-[#e2e8f0]">
-              J
-            </span>
+          <span className="user-avatar-ring" aria-hidden>
+            <span>MF</span>
           </span>
           <span>
-            <span className="block text-[13px] font-medium text-[#e2e8f0]">Jason</span>
+            <span className="block text-[13px] font-medium text-[#e2e8f0]">Personal</span>
             <span className="block text-[11px] text-[#64748b]">Sample profile</span>
           </span>
         </div>

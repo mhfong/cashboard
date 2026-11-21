@@ -4,6 +4,7 @@ import { Outlet, useLocation } from "react-router"
 import { LedgerProvider } from "@/components/ledger/ledger-state.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
 import { Sidebar } from "@/components/layout/Sidebar.tsx"
+import { ObsidianProvider } from "@/obsidian/state.tsx"
 
 export function AppShell() {
   const location = useLocation()
@@ -12,6 +13,7 @@ export function AppShell() {
 
   return (
     <LedgerProvider>
+      <ObsidianProvider>
       <div className="flex min-h-svh overflow-x-hidden bg-[#16181d] text-[#e2e8f0]">
         <Sidebar className="hidden lg:flex" />
         <AnimatePresence>
@@ -43,7 +45,7 @@ export function AppShell() {
         </AnimatePresence>
         <div className="flex min-w-0 flex-1 flex-col">
           <ShellHeader onMenu={() => setMenuOpen(true)} />
-          <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-6 lg:px-8">
+          <main className="mx-auto min-w-0 w-full max-w-[1440px] flex-1 overflow-x-hidden px-7 pt-6 pb-12">
             <AnimatePresence mode="wait">
               <motion.div
                 key={location.pathname}
@@ -58,6 +60,7 @@ export function AppShell() {
           </main>
         </div>
       </div>
+      </ObsidianProvider>
     </LedgerProvider>
   )
 }

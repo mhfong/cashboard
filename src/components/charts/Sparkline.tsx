@@ -47,6 +47,7 @@ export function Sparkline({
           strokeWidth="2.4"
           strokeLinejoin="round"
           strokeLinecap="round"
+          className="spark-line"
         />
       ) : null}
       {last ? <circle cx={last.x} cy={last.y} r="3.5" fill={stroke} /> : null}

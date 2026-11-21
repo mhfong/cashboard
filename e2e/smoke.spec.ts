@@ -47,7 +47,7 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   await expect(page.getByText("Net Cash Flow")).toBeVisible()
-  await expect(page.getByText("Cash Flow Status")).toBeVisible()
+  await expect(page.getByText("Critical").first()).toBeVisible()
   await expect(
     page.getByRole("heading", { name: "Income and expense" })
   ).toBeVisible()
