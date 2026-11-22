@@ -11,6 +11,17 @@ export default defineConfig({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
+  server: {
+    host: "0.0.0.0",
+    port: 5173,
+    strictPort: true,
+    allowedHosts: true,
+    hmr: {
+      host: "127.0.0.1",
+      port: 5173,
+      clientPort: 5173,
+    },
+  },
   build: {
     chunkSizeWarningLimit: 700,
   },
