@@ -1,51 +1,32 @@
-import {
-  ArrowLeftRight,
-  ChartNoAxesCombined,
-  CreditCard,
-  House,
-  Settings,
-  type LucideIcon,
-} from "lucide-react"
+export type NavTone = "purple" | "blue" | "amber" | "green" | "slate"
 
 export type NavItem = {
   to: string
   label: string
-  icon: LucideIcon
+  tone: NavTone
+  hint?: string
 }
 
-export type NavGroup = {
-  label: string
-  items: NavItem[]
-}
-
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    label: "Overview",
-    items: [{ to: "/dashboard", label: "Dashboard", icon: House }],
-  },
-  {
-    label: "Money",
-    items: [
-      { to: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-      { to: "/billing", label: "Billing", icon: CreditCard },
-    ],
-  },
-  {
-    label: "Portfolio",
-    items: [{ to: "/investment", label: "Investment", icon: ChartNoAxesCombined }],
-  },
-  {
-    label: "Account",
-    items: [{ to: "/settings", label: "Settings", icon: Settings }],
-  },
+export const NAV_ITEMS: NavItem[] = [
+  { to: "/dashboard", label: "Dashboard", tone: "purple", hint: "G D" },
+  { to: "/transactions", label: "Transactions", tone: "blue" },
+  { to: "/billing", label: "Billing", tone: "amber" },
+  { to: "/investment", label: "Investment", tone: "green" },
+  { to: "/settings", label: "Settings", tone: "slate" },
 ]
 
-export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items)
+export const PAGE_TITLES: Record<string, string> = {
+  "/dashboard": "Dashboard",
+  "/transactions": "Transactions",
+  "/billing": "Billing",
+  "/investment": "Investment",
+  "/settings": "Settings",
+}
 
-export const PAGE_CRUMBS: Record<string, [string, string]> = {
-  "/dashboard": ["Overview", "Dashboard"],
-  "/transactions": ["Money", "Transactions"],
-  "/billing": ["Money", "Billing"],
-  "/investment": ["Portfolio", "Investment"],
-  "/settings": ["Account", "Settings"],
+export const TONE_CLASS: Record<NavTone, string> = {
+  purple: "text-accent-purple bg-accent-purple",
+  blue: "text-accent-blue bg-accent-blue",
+  amber: "text-accent-amber bg-accent-amber",
+  green: "text-accent-green bg-accent-green",
+  slate: "text-[#94a3b8] bg-[#94a3b8]",
 }

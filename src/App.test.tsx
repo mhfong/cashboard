@@ -19,46 +19,40 @@ describe("CashBoard shell", () => {
     expect(
       screen.getByRole("heading", { name: "Welcome back" })
     ).toBeInTheDocument()
-    expect(screen.getByLabelText("Password")).toBeInTheDocument()
+    expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
     expect(
       await screen.findByRole("heading", { name: "Dashboard" })
     ).toBeInTheDocument()
-    expect(screen.getAllByText("Net Cash Flow").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Average Income").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Monthly Saving").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Healthy").length).toBeGreaterThan(0)
   })
 
   it("shows the six dashboard metrics without the old side panels", () => {
     renderAt("/dashboard")
     for (const label of [
-      "Net Cash Flow",
-      "Average Income",
-      "Average Expense",
-      "Total Assets",
+      "Net Balance",
+      "Cash Flow",
+      "Monthly Loan",
+      "Investment Balance",
+      "Monthly Saving",
+      "Monthly Expense",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
     expect(screen.queryByText("Next Card Payment")).not.toBeInTheDocument()
     expect(screen.queryByText("Recent Transactions")).not.toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Income and expense" })
+      screen.getByRole("heading", { name: "Monthly Income vs. Expense" })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Expense by category" })
+      screen.getByRole("heading", { name: "Category Breakdown & Expense Thresholds" })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Credit timeline" })
+      screen.getByRole("heading", { name: "Financial Calendar" })
     ).toBeInTheDocument()
-    expect(screen.getByText("NOW")).toBeInTheDocument()
-    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
-  })
-
-  it("shows empty and loading dashboard states from the view query", () => {
-    const { unmount } = renderAt("/dashboard?view=empty")
-    expect(screen.getAllByText("No data yet").length).toBeGreaterThan(0)
-    unmount()
-    renderAt("/dashboard?view=loading")
-    expect(screen.getAllByTestId("dashboard-skeleton").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Healthy").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Critical")).not.toBeInTheDocument()
   })
 })

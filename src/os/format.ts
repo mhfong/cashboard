@@ -1,0 +1,90 @@
+export function formatHkdInt(value: number): string {
+  const num = Math.round(Number(value) || 0)
+  return `HK$ ${Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+}
+
+export function formatSignedHkdInt(value: number): string {
+  const num = Math.round(Number(value) || 0)
+  const abs = Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })
+  if (num > 0) return `+HK$ ${abs}`
+  if (num < 0) return `-HK$ ${abs}`
+  return `HK$ ${abs}`
+}
+
+export function formatHkdDec(value: number): string {
+  const num = Number(value) || 0
+  const abs = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return `HK$ ${abs}`
+}
+
+export function formatSignedHkdDec(value: number): string {
+  const num = Number(value) || 0
+  const abs = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  if (num > 0) return `+HK$ ${abs}`
+  if (num < 0) return `-HK$ ${abs}`
+  return `HK$ ${abs}`
+}
+
+export function computeInitials(name: string): string {
+  const parts = String(name || "Owen Pang")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!parts.length) return "OP"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  const first = parts[0][0] ?? "O"
+  const last = parts[parts.length - 1][0] ?? "P"
+  return (first + last).toUpperCase()
+}
+
+export function parseIsoDate(iso: string): Date {
+  const parts = String(iso || "").split("-")
+  const y = Number.parseInt(parts[0] ?? "2026", 10) || 2026
+  const m = (Number.parseInt(parts[1] ?? "1", 10) || 1) - 1
+  const d = Number.parseInt(parts[2] ?? "1", 10) || 1
+  return new Date(y, m, d)
+}
+
+export function toIsoDate(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+export function addDaysIso(iso: string, days: number): string {
+  const dt = parseIsoDate(iso)
+  dt.setDate(dt.getDate() + (Number(days) || 0))
+  return toIsoDate(dt)
+}
+
+export function daysBetweenIso(isoA: string, isoB: string): number {
+  const a = parseIsoDate(isoA)
+  const b = parseIsoDate(isoB)
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
+  return Math.round((utcB - utcA) / 86400000)
+}
+
+export function formatLongDate(iso: string): string {
+  return parseIsoDate(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "Asia/Hong_Kong",
+  })
+}
+
+export function formatMonthYear(year: number, monthIndex: number): string {
+  return new Date(year, monthIndex, 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Hong_Kong",
+  })
+}

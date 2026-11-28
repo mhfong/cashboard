@@ -1,0 +1,181 @@
+export type LoginMode = "dev" | "prod"
+export type HealthOverride = "healthy" | "risk" | null
+export type ComboRange = "6M" | "YTD" | "ALL"
+export type Timeframe = "1M" | "6M" | "1Y" | "ALL"
+export type PieView = "expense" | "assets"
+export type PieShape = "donut" | "treemap"
+export type PieDirection = "cw" | "ccw"
+export type TxRange = "7D" | "30D" | "ALL"
+export type TxFlow = "All" | "Expense" | "Income"
+export type IbPerfRange = "1M" | "3M" | "YTD" | "1Y"
+export type IbMarket = "All" | "US" | "HK" | "ETF"
+export type BillStatus = "Due Soon" | "Scheduled" | "Paid"
+
+export type Thresholds = {
+  minCash: number
+  maxExpense: number
+  maxUtil: number
+  minSavings: number
+}
+
+export type Guardrail = {
+  id: string
+  key: keyof Thresholds
+  title: string
+  descPrefix: string
+  enabled: boolean
+  color: string
+  badge: string
+}
+
+export type CashAccount = { id: string; name: string; balance: number }
+export type InvestmentAccount = { id: string; name: string; balance: number }
+
+export type CreditCard = {
+  id: string
+  name: string
+  last4: string
+  creditLimit: number
+  statementBalance: number
+  postStatementSpent: number
+  unpaidBalance: number
+  statementDate: string
+  dueDate: string
+  maxBorrowCredit: number
+  paidThisCycle: boolean
+  borrowScheduled: boolean
+  borrowedThisCycle: boolean
+}
+
+export type Bill = {
+  id: string
+  name: string
+  dueDate: string
+  amount: number
+  status: BillStatus
+  category: string
+}
+
+export type ExpenseCategory = {
+  id: string
+  name: string
+  categoryKey: string
+  spent: number
+  baseSpent: number
+  monthlyAvg: number
+}
+
+export type MonthHistory = {
+  key: string
+  label: string
+  spentById: Record<string, number>
+}
+
+export type MonthlyPoint = { label: string; income: number; expense: number }
+
+export type Transaction = {
+  id: string
+  date: string
+  description: string
+  category: string
+  status: string
+  amount: number
+  source: string
+}
+
+export type TimelineAction = {
+  title: string
+  dueDate: string
+  amount: number
+  lane: string
+}
+
+export type HealthResult = {
+  isAtRisk: boolean
+  reasons: string[]
+  nextAction: TimelineAction
+}
+
+export type KpiId =
+  | "net-balance"
+  | "cash-flow"
+  | "monthly-loan"
+  | "investment-balance"
+  | "monthly-saving"
+  | "monthly-expense"
+
+export type KpiValues = {
+  netBalance: number
+  cashFlow: number
+  monthlyLoan: number
+  investmentBalance: number
+  monthlySaving: number
+  monthlyExpense: number
+  totalCash: number
+}
+
+export type IbPoint = { date: string; ret: number; pnl: number; nlv: number }
+
+export type IbPosition = {
+  symbol: string
+  name: string
+  market: string
+  ccy: string
+  qty: number
+  avgPrice: number
+  lastPrice: number
+  marketValueHKD: number
+  dailyPnlHKD: number
+  unrealizedPnlHKD: number
+}
+
+export type IbTrade = {
+  symbol: string
+  side: "BUY" | "SELL"
+  qty: number
+  price: string
+  pnl: number
+  time: string
+}
+
+export type IbPortfolio = {
+  nlv: number
+  deposit: number
+  totalPnl: number
+  winRate: number
+  perfRanges: Record<IbPerfRange, { label: string; points: IbPoint[] }>
+  positions: IbPosition[]
+  tradesByDate: Record<string, IbTrade[]>
+}
+
+export type Milestone = { id: string; date: string; title: string }
+
+export type Toast = {
+  id: number
+  title: string
+  message: string
+  badge: string
+}
+
+export type TxDraft = {
+  id: string | null
+  flow: "expense" | "income"
+  date: string
+  amount: string
+  description: string
+  category: string
+  status: string
+  source: string
+}
+
+export type CardDraft = {
+  id: string | null
+  name: string
+  last4: string
+  creditLimit: string
+  maxBorrowCredit: string
+  statementBalance: string
+  postStatementSpent: string
+  statementDate: string
+  dueDate: string
+}

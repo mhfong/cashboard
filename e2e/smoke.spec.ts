@@ -46,10 +46,10 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await page.getByRole("button", { name: "Enter CashBoard" }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
-  await expect(page.getByText("Net Cash Flow")).toBeVisible()
-  await expect(page.getByText("Critical").first()).toBeVisible()
+  await expect(page.getByText("Net Balance")).toBeVisible()
+  await expect(page.getByText("Healthy").first()).toBeVisible()
   await expect(
-    page.getByRole("heading", { name: "Income and expense" })
+    page.getByRole("heading", { name: "Monthly Income vs. Expense" })
   ).toBeVisible()
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
 
@@ -57,26 +57,28 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page).toHaveURL(/\/transactions$/)
   await page
     .getByRole("searchbox", { name: "Search transactions" })
-    .fill("grocery")
-  await expect(page.getByRole("cell", { name: "Grocery Store" })).toBeVisible()
-  await expect(page.getByRole("cell", { name: "Salary Deposit" })).toHaveCount(
-    0
-  )
+    .fill("deliveroo")
+  await expect(
+    page.locator("table").getByText("Deliveroo & Specialty Coffee")
+  ).toBeVisible()
+  await expect(page.getByText("October Salary Direct Credit")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Billing" }).click()
   await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible()
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "Rent" })).toBeVisible()
-  await page.getByRole("button", { name: "Preview statement" }).click()
-  await expect(page.getByText(/does not move money/i)).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Credit Cards" })).toBeVisible()
+  await expect(page.getByText("CLP Power & Towngas Utilities")).toBeVisible()
+  await page.getByRole("button", { name: "Pay Statement" }).first().click()
+  await expect(page.getByText(/does not move money|no funds moved|no external bank/i).first()).toBeVisible()
 
   await page.getByRole("link", { name: "Investment" }).click()
-  await expect(page.getByText("Global Equity").first()).toBeVisible()
-  await page.getByRole("button", { name: "Cash" }).click()
-  await expect(page.getByRole("cell", { name: /HKD Cash/ })).toBeVisible()
+  await expect(page.getByText("Net Liq Value")).toBeVisible()
+  await expect(page.getByRole("cell", { name: "VOO" })).toBeVisible()
+  await page.getByRole("button", { name: "ETF" }).click()
+  await expect(page.getByRole("cell", { name: "VOO" })).toBeVisible()
 
   await page.getByRole("link", { name: "Settings" }).click()
   await page.getByRole("switch", { name: "Email summaries" }).click()
   await page.getByRole("button", { name: "Save preferences" }).click()
-  await expect(page.getByText(/preview session only/i)).toBeVisible()
+  await expect(page.getByText(/preview session only/i).first()).toBeVisible()
 })

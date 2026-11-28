@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router"
 import { AppShell } from "@/components/layout/AppShell.tsx"
+import { OsProvider } from "@/os/store.tsx"
 import { BillingPage } from "@/pages/BillingPage.tsx"
 import { DashboardPage } from "@/pages/DashboardPage.tsx"
 import { InvestmentPage } from "@/pages/InvestmentPage.tsx"
@@ -7,21 +8,9 @@ import { LoginPage } from "@/pages/LoginPage.tsx"
 import { SettingsPage } from "@/pages/SettingsPage.tsx"
 import { TransactionsPage } from "@/pages/TransactionsPage.tsx"
 
-function QuantixBackdrop() {
-  return (
-    <div
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-      aria-hidden
-    >
-      <div className="absolute inset-0 bg-[#16181d]" />
-    </div>
-  )
-}
-
 export function App() {
   return (
-    <>
-      <QuantixBackdrop />
+    <OsProvider>
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -34,6 +23,6 @@ export function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </>
+    </OsProvider>
   )
 }

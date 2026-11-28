@@ -1,92 +1,112 @@
-import { useEffect } from "react"
-import { Menu, Search } from "lucide-react"
-import { useLocation } from "react-router"
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
-import { PAGE_CRUMBS } from "@/components/layout/nav.ts"
-import { CommandPalette } from "@/obsidian/palette.tsx"
-import { riskPill } from "@/obsidian/model.ts"
-import { useObsidian, type Timeframe } from "@/obsidian/state.tsx"
+import { Link, useLocation } from "react-router"
+import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
+import { PAGE_TITLES } from "@/components/layout/nav.ts"
+import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
-const FRAMES: Timeframe[] = ["1M", "6M", "1Y", "ALL"]
+const TIMEFRAMES = ["1M", "6M", "1Y", "ALL"] as const
 
 export function ShellHeader({ onMenu }: { onMenu: () => void }) {
   const location = useLocation()
-  const dash = location.pathname === "/dashboard"
-  const crumb = PAGE_CRUMBS[location.pathname] ?? ["CashBoard", "Preview"]
-  const { setPaletteOpen, timeframe, setTimeframe, replayInit, health } = useObsidian()
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault()
-        setPaletteOpen(true)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [setPaletteOpen])
+  const {
+    health,
+    toggleHealth,
+    layoutLocked,
+    toggleLayoutLock,
+    timeframe,
+    setTimeframe,
+    setPaletteOpen,
+    initials,
+  } = useOs()
+  const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
+  const isRisk = health.isAtRisk
+  const onDashboard = location.pathname === "/dashboard"
 
   return (
-    <header className="saas-header px-4">
-      <PageTitle title={crumb[1]} />
-      <button
-        type="button"
-        className="rounded-md p-2 text-[#94a3b8] hover:bg-[#1b1e26] hover:text-[#e2e8f0] lg:hidden"
-        aria-label="Open navigation"
-        onClick={onMenu}
-      >
-        <Menu className="size-4" />
-      </button>
-      {dash ? (
-        <h1 className="truncate text-sm font-medium text-[#e2e8f0]">Dashboard</h1>
-      ) : (
-        <p className="min-w-0 truncate text-[13px] text-[#94a3b8]">
-          {crumb[0]}
-          <span className="px-1.5 text-[#64748b]">/</span>
-          <span className="text-[#e2e8f0]">{crumb[1]}</span>
-        </p>
-      )}
-      <div className="ml-auto flex items-center gap-2">
-        {dash ? (
-          <>
-            <span className={cn("obs-badge hidden md:inline-flex", health.level === "critical" ? "is-red" : health.level === "warning" ? "is-amber" : "is-green")}>
-              {riskPill(health.level, health.count)}
-            </span>
-            <div className="category-pill-group hidden sm:flex">
-              {FRAMES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={cn("category-pill", timeframe === item && "active")}
-                  aria-pressed={timeframe === item}
-                  onClick={() => setTimeframe(item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="obs-ghost hidden lg:inline-flex" onClick={replayInit}>
-              Replay Init
-            </button>
-          </>
+    <header className="glass-header sticky top-0 z-30 flex h-[62px] items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          className="cursor-pointer rounded-lg border border-subtle bg-surface p-2 text-[#94a3b8] hover:text-white lg:hidden"
+          aria-label="Open Navigation Drawer"
+          onClick={onMenu}
+        >
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <Link to="/dashboard" className="h-7 w-7 shrink-0 overflow-hidden rounded-md lg:hidden" aria-label="CashBoard Home">
+          <BrandMark />
+        </Link>
+        <h1 className="truncate text-sm font-semibold tracking-tight text-white sm:text-[15px]">{title}</h1>
+        <button
+          type="button"
+          title="Click to toggle Healthy / At Risk state"
+          className={cn(
+            "hidden shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors sm:inline-flex",
+            isRisk ? "badge-red" : "badge-green"
+          )}
+          onClick={toggleHealth}
+        >
+          <span className="relative flex h-2 w-2">
+            <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isRisk ? "bg-accent-red" : "bg-accent-green")} />
+            <span className={cn("relative inline-flex h-2 w-2 rounded-full", isRisk ? "bg-accent-red" : "bg-accent-green")} />
+          </span>
+          <span>{isRisk ? "At Risk" : "Healthy"}</span>
+        </button>
+      </div>
+      <div className="flex items-center gap-2 sm:gap-2.5">
+        {onDashboard ? (
+          <div className="hidden items-center rounded-lg border border-subtle bg-surface p-0.5 font-mono text-xs xl:flex">
+            {TIMEFRAMES.map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                className={cn(
+                  "cursor-pointer rounded-md px-2.5 py-1",
+                  timeframe === tf ? "bg-elevated font-semibold text-white" : "text-[#64748b] hover:text-white"
+                )}
+                onClick={() => setTimeframe(tf)}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
         ) : null}
         <button
           type="button"
-          className="flex h-9 w-[180px] max-w-[34vw] items-center gap-2 rounded-lg border border-[#282c37] bg-[#1b1e26] px-3 text-left text-[13px] text-[#64748b]"
+          className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-subtle bg-surface px-2.5 py-1.5 text-xs text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated sm:w-40"
           onClick={() => setPaletteOpen(true)}
         >
-          <Search className="size-3.5" />
-          <span className="flex-1 truncate">Quick actions…</span>
-          <kbd className="font-mono-num hidden text-[10px] sm:inline">⌘K</kbd>
-        </button>
-        {dash ? (
-          <span className="user-avatar-ring sm" aria-hidden>
-            <span>MF</span>
+          <span className="flex items-center gap-1.5 truncate">
+            <svg className="h-3.5 w-3.5 shrink-0 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span className="hidden truncate sm:inline">Search...</span>
           </span>
-        ) : null}
+          <kbd className="rounded border border-subtle bg-chrome px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">⌘K</kbd>
+        </button>
+        <button
+          type="button"
+          aria-pressed={layoutLocked}
+          aria-label={layoutLocked ? "Unlock dashboard layout" : "Lock dashboard layout"}
+          title={layoutLocked ? "Unlock dashboard cards to enable drag-and-drop repositioning" : "Lock dashboard layout to prevent accidental drag-and-drop"}
+          className={cn(
+            "inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-xs transition-colors",
+            layoutLocked ? "badge-amber hover:opacity-90" : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+          )}
+          onClick={toggleLayoutLock}
+        >
+          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            {layoutLocked ? <path d="M7 11V7a5 5 0 0 1 10 0v4" /> : <path d="M7 11V7a5 5 0 0 1 9.9-1" />}
+          </svg>
+        </button>
+        <Link to="/settings" className="cursor-pointer" title="Account & Settings">
+          <GradientAvatar initials={initials} sizeClass="h-8 w-8" textClass="text-[11px]" />
+        </Link>
       </div>
-      <CommandPalette />
     </header>
   )
 }
