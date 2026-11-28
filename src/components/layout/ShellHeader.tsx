@@ -19,7 +19,7 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
     initials,
   } = useOs()
   const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
-  const isRisk = health.isAtRisk
+  const isCritical = health.isCritical
   const onDashboard = location.pathname === "/dashboard"
 
   return (
@@ -44,15 +44,15 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           title="Click to toggle Healthy / At Risk state"
           className={cn(
             "hidden shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors sm:inline-flex",
-            isRisk ? "badge-red" : "badge-green"
+            isCritical ? "badge-red" : "badge-green"
           )}
           onClick={toggleHealth}
         >
           <span className="relative flex h-2 w-2">
-            <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isRisk ? "bg-accent-red" : "bg-accent-green")} />
-            <span className={cn("relative inline-flex h-2 w-2 rounded-full", isRisk ? "bg-accent-red" : "bg-accent-green")} />
+            <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isCritical ? "bg-accent-red" : "bg-accent-green")} />
+            <span className={cn("relative inline-flex h-2 w-2 rounded-full", isCritical ? "bg-accent-red" : "bg-accent-green")} />
           </span>
-          <span>{isRisk ? "At Risk" : "Healthy"}</span>
+          <span>{isCritical ? "Critical" : "Normal"}</span>
         </button>
       </div>
       <div className="flex items-center gap-2 sm:gap-2.5">

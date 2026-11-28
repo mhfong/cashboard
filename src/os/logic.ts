@@ -4,12 +4,10 @@ import type {
   Bill,
   CreditCard,
   ExpenseCategory,
-  Guardrail,
   HealthOverride,
   HealthResult,
   KpiValues,
   MonthlyPoint,
-  Thresholds,
   TimelineAction,
   Transaction,
   TxFlow,
@@ -92,67 +90,72 @@ export function getNextUpcomingAction(
   )
 }
 
+export function dueCountdownLabel(daysToDue: number): string {
+  if (daysToDue < 0) {
+    const overdue = Math.abs(daysToDue)
+    return `${overdue}${overdue === 1 ? " day overdue" : " days overdue"}`
+  }
+  if (daysToDue === 0) return "Due today"
+  return `${daysToDue}${daysToDue === 1 ? " day left" : " days left"}`
+}
+
 export function evaluateFinancialHealth(input: {
   cashAccounts: { balance: number }[]
   creditCards: CreditCard[]
-  monthlySeries: MonthlyPoint[]
-  guardrails: Guardrail[]
-  thresholds: Thresholds
   healthSimOverride: HealthOverride
   bills: Bill[]
+  todayISO: string
 }): HealthResult {
   const totalCash = input.cashAccounts.reduce((sum, account) => sum + account.balance, 0)
-  const totalLimit = input.creditCards.reduce(
-    (sum, card) => sum + (Number(card.creditLimit) || 0),
-    0
-  )
-  const totalSpent = input.creditCards.reduce((sum, card) => sum + getCardTotalSpent(card), 0)
-  const utilPct = totalLimit > 0 ? (totalSpent / totalLimit) * 100 : 0
-  const latest = input.monthlySeries[input.monthlySeries.length - 1] ?? {
-    income: 58000,
-    expense: 31200,
+  const unpaidCards = input.creditCards
+    .filter((card) => getCardStatementDue(card) > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  const nextCard = unpaidCards[0] ?? null
+  const dueAmt = nextCard ? getCardStatementDue(nextCard) : 0
+  const totalUnpaidDue = unpaidCards.reduce((sum, card) => sum + getCardStatementDue(card), 0)
+  const daysToDue = nextCard ? daysBetweenIso(input.todayISO, nextCard.dueDate) : null
+  const isUrgentDue = Boolean(nextCard && daysToDue !== null && daysToDue <= 3)
+  const enoughTotal = totalCash >= dueAmt
+  const enoughForAllDue = totalCash >= totalUnpaidDue
+  const shortfall = Math.max(0, dueAmt - totalCash)
+
+  let isCritical = !enoughTotal || isUrgentDue
+  if (input.healthSimOverride === "risk") {
+    isCritical = true
+  } else if (input.healthSimOverride === "healthy") {
+    isCritical = false
   }
-  const savingsPct =
-    latest.income > 0 ? ((latest.income - latest.expense) / latest.income) * 100 : 0
-  const isArmed = (id: string) =>
-    input.guardrails.find((guardrail) => guardrail.id === id)?.enabled ?? false
+
+  let statusLabel = "Normal · Cash Ready"
+  if (isCritical) {
+    if (!enoughTotal) statusLabel = "Critical · Cash Shortfall"
+    else if (isUrgentDue) statusLabel = "Critical · Due Soon"
+    else statusLabel = "Critical · Risk Preview"
+  } else if (!nextCard) {
+    statusLabel = "Normal · Clear"
+  }
 
   const reasons: string[] = []
-  if (isArmed("gr-cash") && totalCash < input.thresholds.minCash) {
-    reasons.push(
-      `Liquid cash (${formatHkdInt(totalCash)}) is below floor (${formatHkdInt(input.thresholds.minCash)})`
-    )
-  }
-  if (isArmed("gr-exp") && latest.expense > input.thresholds.maxExpense) {
-    reasons.push(
-      `Monthly expense (${formatHkdInt(latest.expense)}) exceeds cap (${formatHkdInt(input.thresholds.maxExpense)})`
-    )
-  }
-  if (isArmed("gr-util") && utilPct > input.thresholds.maxUtil) {
-    reasons.push(
-      `Card utilization (${utilPct.toFixed(1)}%) exceeds ${input.thresholds.maxUtil}% cap`
-    )
-  }
-  if (isArmed("gr-sav") && savingsPct < input.thresholds.minSavings) {
-    reasons.push(
-      `Savings rate (${savingsPct.toFixed(1)}%) is below ${input.thresholds.minSavings}% target`
-    )
-  }
-
-  let isAtRisk = reasons.length > 0
-  if (input.healthSimOverride === "risk") {
-    isAtRisk = true
-    if (!reasons.length) {
-      reasons.push(
-        "Simulated liquidity checkpoint breach ahead of upcoming statement due date"
-      )
-    }
-  } else if (input.healthSimOverride === "healthy") {
-    isAtRisk = false
+  if (isCritical) {
+    if (!enoughTotal) reasons.push(`Short ${formatHkdInt(shortfall)} for latest due`)
+    else if (isUrgentDue && nextCard) reasons.push(`${nextCard.name} due ${dueCountdownLabel(daysToDue ?? 0)}`)
+    else reasons.push("Simulated critical status preview")
   }
 
   return {
-    isAtRisk,
+    isAtRisk: isCritical,
+    isCritical,
+    statusLabel,
+    unpaidCards,
+    nextCard,
+    dueAmt,
+    totalUnpaidDue,
+    totalCash,
+    daysToDue,
+    isUrgentDue,
+    enoughTotal,
+    enoughForAllDue,
+    shortfall,
     reasons,
     nextAction: getNextUpcomingAction(input.bills, input.creditCards),
   }

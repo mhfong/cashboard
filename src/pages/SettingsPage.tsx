@@ -5,9 +5,9 @@ import { formatHkdInt } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
-function Switch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+function Switch({ on, onClick, label, onClass = "bg-accent-green" }: { on: boolean; onClick: () => void; label: string; onClass?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors", on ? "bg-accent-green" : "bg-elevated")} onClick={onClick}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors", on ? onClass : "bg-elevated")} onClick={onClick}>
       <span className={cn("pointer-events-none inline-block h-4 w-4 transform rounded-full bg-chrome transition", on ? "translate-x-4" : "translate-x-0")} />
     </button>
   )
@@ -54,18 +54,22 @@ export function SettingsPage() {
             <span className="shrink-0 rounded badge-green px-2 py-0.5 font-mono text-[10px]">Live Sync</span>
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs sm:gap-4 lg:grid-cols-4">
-            <label className="block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Cash (HK$)
-              <input type="number" step="500" min="0" value={os.thresholds.minCash} onChange={(e) => os.setThresholds({ ...os.thresholds, minCash: Number(e.target.value) || 0 })} className="mt-1.5 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums" />
-            </label>
-            <label className="block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Max Expense (HK$)
-              <input type="number" step="500" min="0" value={os.thresholds.maxExpense} onChange={(e) => os.setThresholds({ ...os.thresholds, maxExpense: Number(e.target.value) || 0 })} className="mt-1.5 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums" />
-            </label>
-            <label className="block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Card Util Cap (%)
-              <input type="number" min="5" max="100" value={os.thresholds.maxUtil} onChange={(e) => os.setThresholds({ ...os.thresholds, maxUtil: Number(e.target.value) || 0 })} className="mt-1.5 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums" />
-            </label>
-            <label className="block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Savings (%)
-              <input type="number" min="5" max="90" value={os.thresholds.minSavings} onChange={(e) => os.setThresholds({ ...os.thresholds, minSavings: Number(e.target.value) || 0 })} className="mt-1.5 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums" />
-            </label>
+            <div>
+              <label htmlFor="thresh-min-cash" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Cash (HK$)</label>
+              <input id="thresh-min-cash" type="number" step="500" min="0" value={os.thresholds.minCash} onChange={(e) => os.setThresholds({ ...os.thresholds, minCash: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
+            </div>
+            <div>
+              <label htmlFor="thresh-max-expense" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Max Expense (HK$)</label>
+              <input id="thresh-max-expense" type="number" step="500" min="0" value={os.thresholds.maxExpense} onChange={(e) => os.setThresholds({ ...os.thresholds, maxExpense: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
+            </div>
+            <div>
+              <label htmlFor="thresh-max-util" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Card Util Cap (%)</label>
+              <input id="thresh-max-util" type="number" min="5" max="100" value={os.thresholds.maxUtil} onChange={(e) => os.setThresholds({ ...os.thresholds, maxUtil: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
+            </div>
+            <div>
+              <label htmlFor="thresh-min-savings" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Savings (%)</label>
+              <input id="thresh-min-savings" type="number" min="5" max="90" value={os.thresholds.minSavings} onChange={(e) => os.setThresholds({ ...os.thresholds, minSavings: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
+            </div>
           </div>
         </section>
 
@@ -78,15 +82,29 @@ export function SettingsPage() {
             <span className="shrink-0 rounded badge-purple px-2 py-0.5 font-mono text-[10px]">Policy Switches</span>
           </div>
           <div className="divide-y divide-subtle/70">
-            {os.guardrails.map((g) => (
-              <div key={g.id} className="flex items-center justify-between gap-3 py-3">
-                <div>
-                  <div className="text-xs font-medium text-white">{g.title}</div>
-                  <div className="text-[11px] text-[#64748b]">{g.descPrefix} {g.key === "maxUtil" || g.key === "minSavings" ? `${os.thresholds[g.key]}%` : formatHkdInt(os.thresholds[g.key])}</div>
+            {os.guardrails.map((g) => {
+              const valStr = g.key === "minCash" || g.key === "maxExpense" ? formatHkdInt(os.thresholds[g.key]) : `${os.thresholds[g.key]}%`
+              return (
+                <div key={g.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-xs font-medium text-white">{g.title}</span>
+                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]", g.badge)}>{valStr}</span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#64748b]">{g.descPrefix} {valStr}</div>
+                  </div>
+                  <Switch
+                    on={g.enabled}
+                    label={g.title}
+                    onClass={g.color}
+                    onClick={() => {
+                      os.setGuardrails((prev) => prev.map((item) => item.id === g.id ? { ...item, enabled: !item.enabled } : item))
+                      os.setHealthSimOverride(null)
+                    }}
+                  />
                 </div>
-                <Switch on={g.enabled} label={g.title} onClick={() => os.setGuardrails((prev) => prev.map((item) => item.id === g.id ? { ...item, enabled: !item.enabled } : item))} />
-              </div>
-            ))}
+              )
+            })}
           </div>
           <div className="flex items-center justify-between border-t border-subtle pt-3 text-[11px] text-[#64748b]">
             <span>Checkpoint: <strong className="font-mono text-white">dueDate − 2d</strong></span>

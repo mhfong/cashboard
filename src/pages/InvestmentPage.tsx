@@ -16,12 +16,39 @@ export function InvestmentPage() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 680, h: 220 })
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
-  const positions = data.positions.filter((p) => {
-    if (os.ibPosMarket !== "All" && p.market !== os.ibPosMarket) return false
-    const q = os.ibPosSearch.trim().toLowerCase()
-    if (q && !`${p.symbol} ${p.name}`.toLowerCase().includes(q)) return false
-    return true
-  })
+  const [sortKey, setSortKey] = useState<"symbol" | "marketValueHKD" | "dailyPnlHKD" | "unrealizedPnlHKD" | "totalPct">("marketValueHKD")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const totalMV = data.positions.reduce((sum, p) => sum + p.marketValueHKD, 0)
+  const positions = data.positions
+    .map((p) => ({ ...p, totalPct: totalMV > 0 ? (p.marketValueHKD / totalMV) * 100 : 0 }))
+    .filter((p) => {
+      if (os.ibPosMarket !== "All" && p.market !== os.ibPosMarket) return false
+      const q = os.ibPosSearch.trim().toLowerCase()
+      if (q && !p.symbol.toLowerCase().includes(q) && !p.name.toLowerCase().includes(q)) return false
+      return true
+    })
+    .sort((a, b) => {
+      const dir = sortDir === "asc" ? 1 : -1
+      if (sortKey === "symbol") return a.symbol.localeCompare(b.symbol) * dir
+      return ((Number(a[sortKey]) || 0) - (Number(b[sortKey]) || 0)) * dir
+    })
+  const sumMV = positions.reduce((sum, p) => sum + p.marketValueHKD, 0)
+  const sumDay = positions.reduce((sum, p) => sum + p.dailyPnlHKD, 0)
+  const sumUnr = positions.reduce((sum, p) => sum + p.unrealizedPnlHKD, 0)
+  const sumPct = positions.reduce((sum, p) => sum + p.totalPct, 0)
+
+  function toggleSort(key: typeof sortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+    else {
+      setSortKey(key)
+      setSortDir(key === "symbol" ? "asc" : "desc")
+    }
+  }
+
+  function sortMark(key: typeof sortKey) {
+    if (sortKey !== key) return ""
+    return sortDir === "desc" ? "↓" : "↑"
+  }
 
   useEffect(() => {
     const el = wrapRef.current
@@ -210,61 +237,139 @@ export function InvestmentPage() {
 
       <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.14s" }}>
         <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
-          <h2 className="text-base font-semibold text-white">My Positions</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-white">My Positions</h2>
+              <span className="rounded badge-blue px-2 py-0.5 font-mono text-[10px]">{positions.length} Holdings</span>
+            </div>
+            <p className="mt-0.5 hidden text-xs text-[#64748b] sm:block">Live holdings valuation, daily movement, average cost & unrealized performance (click headers to sort)</p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
+            <div className="relative w-full sm:w-52">
+              <svg className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-white placeholder-[#64748b] focus:border-strong focus:outline-none" />
+            </div>
+            <div className="grid w-full grid-cols-4 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px] sm:inline-flex sm:w-auto">
               {(["All", "US", "HK", "ETF"] as IbMarket[]).map((m) => (
-                <button key={m} type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.ibPosMarket === m ? "bg-elevated text-white" : "text-[#64748b]")} onClick={() => os.setIbPosMarket(m)}>{m}</button>
+                <button key={m} type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1 text-center", os.ibPosMarket === m ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => os.setIbPosMarket(m)}>{m}</button>
               ))}
             </div>
-            <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Search symbol" className="rounded-lg border border-subtle bg-canvas px-3 py-1.5 text-xs text-white focus:border-strong focus:outline-none" />
           </div>
         </div>
-        <div className="space-y-2 md:hidden">
-          {positions.map((p) => (
-            <div key={p.symbol} className="rounded-xl border border-subtle bg-canvas p-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-mono text-sm font-semibold text-white">{p.symbol}</div>
-                  <div className="text-[11px] text-[#64748b]">{p.name}</div>
+        <div className="space-y-3 md:hidden">
+          <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+            <span className="text-[#64748b]">Tap any holding for details</span>
+            <select aria-label="Sort positions" value={sortKey} onChange={(e) => setSortKey(e.target.value as typeof sortKey)} className="rounded-lg border border-subtle bg-canvas px-2 py-1 text-[11px] text-[#e2e8f0] focus:outline-none">
+              <option value="marketValueHKD">Sort: Market Value</option>
+              <option value="dailyPnlHKD">Sort: Daily PnL</option>
+              <option value="unrealizedPnlHKD">Sort: Unrealized PnL</option>
+              <option value="totalPct">Sort: Total %</option>
+              <option value="symbol">Sort: Symbol</option>
+            </select>
+          </div>
+          {positions.map((p) => {
+            const pfx = p.ccy === "USD" ? "$" : "HK$"
+            return (
+              <div key={p.symbol} className="space-y-2.5 rounded-xl border border-subtle bg-canvas p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-sm font-semibold text-white">{p.symbol}</span>
+                      <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+                    </div>
+                    <div className="truncate text-[11px] text-[#64748b]">{p.name}</div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono tabular-nums">
+                    <div className="text-sm font-semibold text-white">{formatHkdInt(p.marketValueHKD)}</div>
+                    <div className="text-[10px] text-[#94a3b8]">{p.totalPct.toFixed(1)}% of port</div>
+                  </div>
                 </div>
-                <span className={cn("font-mono text-xs", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</span>
+                <div className="grid grid-cols-3 gap-2 border-t border-subtle/70 pt-2 font-mono text-[11px] tabular-nums">
+                  <div><div className="text-[10px] text-[#64748b]">Qty / Last</div><div className="text-white">{p.qty} · {pfx}{p.lastPrice.toFixed(2)}</div></div>
+                  <div className="text-center"><div className="text-[10px] text-[#64748b]">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
+                  <div className="text-right"><div className="text-[10px] text-[#64748b]">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
+                </div>
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px] text-[#94a3b8]">
-                <span>Qty {p.qty}</span>
-                <span className="text-right">{formatHkdInt(p.marketValueHKD)}</span>
-              </div>
-            </div>
-          ))}
+            )
+          })}
+          <div className="flex items-center justify-between rounded-xl border border-strong bg-surface p-3 font-mono text-xs tabular-nums">
+            <span className="font-semibold text-[#94a3b8]">Totals ({positions.length})</span>
+            <span className="font-bold text-white">{formatHkdInt(sumMV)}</span>
+            <span className={cn("font-bold", sumUnr >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumUnr)}</span>
+          </div>
         </div>
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-subtle text-[11px] tracking-wider text-[#64748b] uppercase">
-                <th className="py-2 pl-3">Symbol</th><th className="px-3">Name</th><th className="px-3">Mkt</th><th className="px-3 text-right">Qty</th><th className="px-3 text-right">Last</th><th className="px-3 text-right">Mkt Value</th><th className="px-3 text-right">Daily PnL</th><th className="px-3 text-right">Unrlzd</th>
+              <tr className="border-b border-subtle text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
+                <th className="py-2.5 pr-3 pl-3">
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("symbol")}>Symbol <span className="font-mono text-[10px]">{sortMark("symbol")}</span></button>
+                </th>
+                <th className="px-3 py-2.5 text-right">Qty</th>
+                <th className="px-3 py-2.5 text-right">Avg Price</th>
+                <th className="px-3 py-2.5 text-right">Last Price</th>
+                <th className="px-3 py-2.5 text-right">
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("marketValueHKD")}>Market Value <span className="font-mono text-[10px]">{sortMark("marketValueHKD")}</span></button>
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("dailyPnlHKD")}>Daily PnL <span className="font-mono text-[10px]">{sortMark("dailyPnlHKD")}</span></button>
+                </th>
+                <th className="px-3 py-2.5 text-right">
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("unrealizedPnlHKD")}>Unrealized PnL <span className="font-mono text-[10px]">{sortMark("unrealizedPnlHKD")}</span></button>
+                </th>
+                <th className="py-2.5 pr-2 pl-3 text-right">
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("totalPct")}>Total % <span className="font-mono text-[10px]">{sortMark("totalPct")}</span></button>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-subtle/60">
-              {positions.map((p) => (
-                <tr key={p.symbol}>
-                  <td className="py-2.5 pl-3 font-mono font-semibold text-white">{p.symbol}</td>
-                  <td className="px-3 text-[#94a3b8]">{p.name}</td>
-                  <td className="px-3">{p.market}</td>
-                  <td className="px-3 text-right font-mono">{p.qty}</td>
-                  <td className="px-3 text-right font-mono">{p.lastPrice.toFixed(2)}</td>
-                  <td className="px-3 text-right font-mono">{formatHkdInt(p.marketValueHKD)}</td>
-                  <td className={cn("px-3 text-right font-mono", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
-                  <td className={cn("px-3 text-right font-mono", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-subtle/60 text-xs">
+              {positions.map((p) => {
+                const pfx = p.ccy === "USD" ? "$" : "HK$"
+                return (
+                  <tr key={p.symbol} className="transition-colors hover:bg-elevated/50">
+                    <td className="py-3 pr-3 pl-3">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-white">{p.symbol}</span>
+                        <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+                      </div>
+                      <div className="max-w-[200px] truncate text-[11px] text-[#64748b]">{p.name}</div>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono text-[#e2e8f0] tabular-nums">{p.qty.toLocaleString()}</td>
+                    <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{pfx}{p.avgPrice.toFixed(2)}</td>
+                    <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{pfx}{p.lastPrice.toFixed(2)}</td>
+                    <td className="px-3 py-3 text-right font-mono font-semibold text-white tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
+                    <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
+                    <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>
+                    <td className="py-3 pr-2 pl-3 text-right font-mono text-[#94a3b8] tabular-nums">{p.totalPct.toFixed(1)}%</td>
+                  </tr>
+                )
+              })}
             </tbody>
+            <tfoot className="border-t border-strong bg-canvas/70 font-mono text-xs">
+              <tr>
+                <td colSpan={4} className="py-2.5 pr-3 pl-3 font-semibold text-[#94a3b8]">Filtered Totals</td>
+                <td className="px-3 py-2.5 text-right font-bold text-white tabular-nums">{formatHkdInt(sumMV)}</td>
+                <td className={cn("px-3 py-2.5 text-right font-bold tabular-nums", sumDay >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumDay)}</td>
+                <td className={cn("px-3 py-2.5 text-right font-bold tabular-nums", sumUnr >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumUnr)}</td>
+                <td className="py-2.5 pr-2 pl-3 text-right font-bold text-white tabular-nums">{sumPct.toFixed(1)}%</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </section>
 
       <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.22s" }}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle pb-3">
-          <h2 className="text-sm font-semibold text-white">Trading Calendar</h2>
+        <div className="flex flex-col justify-between gap-2.5 border-b border-subtle pb-3.5 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-white">Trading Calendar</h2>
+              <span className="rounded badge-purple px-2 py-0.5 font-mono text-[10px]">Daily Realized PnL</span>
+            </div>
+            <p className="mt-0.5 hidden text-xs text-[#64748b] sm:block">Select any trading day to inspect executed fills and review monthly performance below</p>
+          </div>
           <div className="flex items-center gap-1.5 font-mono text-xs">
             <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1" onClick={() => { const d = new Date(os.ibCalYear, os.ibCalMonth - 1, 1); os.setIbCalYear(d.getFullYear()); os.setIbCalMonth(d.getMonth()) }}>‹</button>
             <span className="min-w-[116px] text-center font-semibold text-white">{formatMonthYear(os.ibCalYear, os.ibCalMonth)}</span>

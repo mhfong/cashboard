@@ -183,13 +183,11 @@ function useOsState() {
       evaluateFinancialHealth({
         cashAccounts,
         creditCards,
-        monthlySeries: MONTHLY_SERIES,
-        guardrails,
-        thresholds,
         healthSimOverride,
         bills,
+        todayISO,
       }),
-    [cashAccounts, creditCards, guardrails, thresholds, healthSimOverride, bills]
+    [cashAccounts, creditCards, healthSimOverride, bills, todayISO]
   )
   const dueCount = billingDueCount(bills, creditCards)
 
@@ -264,12 +262,18 @@ function useOsState() {
   }, [])
 
   const toggleHealth = useCallback(() => {
-    setHealthSimOverride((prev) => {
-      const currentlyRisk =
-        prev === "risk" || (prev === null && health.isAtRisk)
-      return currentlyRisk ? "healthy" : "risk"
-    })
-  }, [health.isAtRisk])
+    const currentlyCritical =
+      healthSimOverride === "risk" || (healthSimOverride === null && health.isCritical)
+    const next = currentlyCritical ? "healthy" : "risk"
+    setHealthSimOverride(next)
+    toast(
+      next === "risk" ? "Critical Status Preview" : "Normal Status Preview",
+      next === "risk"
+        ? "Aligned across Dashboard, Billing & Top Bar"
+        : "All payment & liquidity checks normal",
+      next === "risk" ? "badge-red" : "badge-green"
+    )
+  }, [health.isCritical, healthSimOverride, toast])
 
   const replayInit = useCallback(() => {
     setInitKey((key) => key + 1)
@@ -328,6 +332,7 @@ function useOsState() {
     setShowComboLine,
     health,
     toggleHealth,
+    setHealthSimOverride,
     pieView,
     setPieView,
     pieShape,

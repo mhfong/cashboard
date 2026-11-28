@@ -1,13 +1,11 @@
 import { useState } from "react"
-import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
 import { ComboChart } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { KPI_DELTAS } from "@/os/dummy.ts"
-import { formatHkdInt } from "@/os/format.ts"
-import { dueHint } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { KpiId, KpiValues } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -30,72 +28,14 @@ function Grip() {
 }
 
 export function DashboardPage() {
-  const navigate = useNavigate()
   const os = useOs()
   const [dragId, setDragId] = useState<KpiId | null>(null)
   const [overId, setOverId] = useState<KpiId | null>(null)
-  const isRisk = os.health.isAtRisk
-  const next = os.health.nextAction
-  const hint = dueHint(os.todayISO, next.dueDate)
 
   return (
     <main className={cn("mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6", os.layoutLocked && "layout-locked")}>
       <PageTitle />
-      <section className={cn("init-reveal rounded-xl border p-4 transition-colors duration-300 sm:p-5", isRisk ? "border-[#f07178]/35 bg-[#f07178]/10" : "border-[#68d391]/30 bg-[#68d391]/10")} style={{ animationDelay: "0.04s" }}>
-        <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-          <div className="flex items-start gap-3.5 sm:items-center">
-            <button
-              type="button"
-              title="Click status icon to switch Healthy / At Risk (Preview)"
-              aria-label="Switch Healthy or At Risk status"
-              className={cn("relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-transform hover:scale-105 active:scale-95", isRisk ? "badge-red" : "badge-green")}
-              onClick={os.toggleHealth}
-            >
-              <span className={cn("risk-ping absolute inset-0 rounded-xl border", isRisk ? "border-accent-red" : "border-accent-green")} />
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                {isRisk ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                )}
-              </svg>
-            </button>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("rounded px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase", isRisk ? "badge-red" : "badge-green")}>
-                  {isRisk ? "AT RISK · GUARDRAIL ALERT" : "HEALTHY · NEXT ACTION"}
-                </span>
-                <span className="font-mono text-[11px] text-[#94a3b8]">
-                  Timeline Due: <strong className="text-white">{next.dueDate}</strong> ({hint})
-                </span>
-                <span className="hidden font-mono text-[10px] text-[#64748b] sm:inline">· Click icon to preview status</span>
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#e2e8f0] sm:text-[13px]">
-                {isRisk ? (
-                  <>
-                    Alert: <strong className="font-semibold text-accent-red">{os.health.reasons[0] || "Liquidity buffer check required"}</strong> · Next due: <strong className="text-white">{next.title}</strong> (<strong className="font-mono text-accent-red">{formatHkdInt(-Math.abs(next.amount))}</strong>).
-                  </>
-                ) : (
-                  <>
-                    Next Action: <strong className="font-semibold text-white">{next.title}</strong>
-                    {next.amount > 0 ? (
-                      <> (<strong className="font-mono text-accent-red">{formatHkdInt(-next.amount)}</strong>)</>
-                    ) : null}{" "}
-                    due <strong className="font-mono text-white">{next.dueDate}</strong> on the {next.lane} lane.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className={cn("shrink-0 cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition-colors hover:opacity-90", isRisk ? "badge-red" : "badge-green")}
-            onClick={() => navigate("/billing")}
-          >
-            Inspect on Timeline ↓
-          </button>
-        </div>
-      </section>
+      <AlignedReminderBanner variant="dashboard" animationDelay="0.04s" />
 
       <section className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3" aria-label="Reorderable KPI Cards">
         {os.kpiOrder.map((id, index) => {

@@ -92,6 +92,18 @@ export type TimelineAction = {
 
 export type HealthResult = {
   isAtRisk: boolean
+  isCritical: boolean
+  statusLabel: string
+  unpaidCards: CreditCard[]
+  nextCard: CreditCard | null
+  dueAmt: number
+  totalUnpaidDue: number
+  totalCash: number
+  daysToDue: number | null
+  isUrgentDue: boolean
+  enoughTotal: boolean
+  enoughForAllDue: boolean
+  shortfall: number
   reasons: string[]
   nextAction: TimelineAction
 }

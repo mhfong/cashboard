@@ -26,7 +26,8 @@ describe("CashBoard shell", () => {
     ).toBeInTheDocument()
     expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Monthly Saving").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Healthy").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
+    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
   })
 
   it("shows the six dashboard metrics without the old side panels", () => {
@@ -52,7 +53,9 @@ describe("CashBoard shell", () => {
     expect(
       screen.getByRole("heading", { name: "Financial Calendar" })
     ).toBeInTheDocument()
-    expect(screen.getAllByText("Healthy").length).toBeGreaterThan(0)
-    expect(screen.queryByText("Critical")).not.toBeInTheDocument()
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
+    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
+    expect(screen.queryByText("Healthy")).not.toBeInTheDocument()
+    expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
   })
 })

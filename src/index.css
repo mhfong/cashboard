@@ -783,6 +783,15 @@
 }
 .threshold-row-warn { animation: warnRowBreathing 2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
 .threshold-row-crit { animation: critRowBreathing 1s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.init-reveal.threshold-row-warn {
+  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, warnRowBreathing 2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.init-reveal.threshold-row-crit {
+  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, critRowBreathing 1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.tl-focus-ring {
+  box-shadow: 0 0 0 1px rgba(118, 185, 240, 0.55), 0 0 28px rgba(118, 185, 240, 0.28);
+}
 @keyframes warnGlowPulse {
   0%, 100% { box-shadow: 0 0 6px rgba(236, 196, 107, 0.24); }
   50% { box-shadow: 0 0 11px rgba(236, 196, 107, 0.50); }
@@ -909,6 +918,7 @@
 .card-expand-wrap.is-expanded { grid-template-rows: 1fr; opacity: 1; margin-top: 0.75rem; }
 .card-expand-inner { overflow: hidden; }
 .billing-card-item {
+  user-select: text;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.22s ease;
 }
 .billing-card-item:hover {
@@ -916,13 +926,17 @@
   background-color: rgba(35, 39, 50, 0.72);
   box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
-.billing-card-item:active { transform: translateY(0) scale(0.992); }
+.billing-card-text {
+  user-select: text;
+  cursor: text;
+}
 .billing-card-edit-hint {
   opacity: 0;
   transform: translateX(-4px);
   transition: opacity 0.18s ease, transform 0.2s ease;
 }
-.billing-card-item:hover .billing-card-edit-hint {
+.billing-card-item:hover .billing-card-edit-hint,
+.billing-card-edit-hint:focus-visible {
   opacity: 1;
   transform: translateX(0);
 }

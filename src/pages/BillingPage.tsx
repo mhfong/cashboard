@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useMemo, useRef } from "react"
+import { useLocation } from "react-router"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { addDaysIso, daysBetweenIso, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
-import { getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
+import { dueCountdownLabel, getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -9,7 +11,8 @@ import { cn } from "@/lib/utils.ts"
 const TL_START = "2026-11-10"
 const TL_DAYS = 36
 const TL_COL = 86
-const TL_LABEL = 124
+const TL_LABEL = 140
+const TL_INCOME = "2026-11-28"
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 export function BillingPage() {
@@ -76,12 +79,6 @@ export function BillingPage() {
       ...prev,
     ])
     os.toast("Borrow Completed", `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`, "badge-purple")
-  }
-
-  function runBorrowAutomation() {
-    const eligible = os.creditCards.filter((c) => c.maxBorrowCredit > 0)
-    os.setCreditCards((prev) => prev.map((c) => (c.maxBorrowCredit > 0 ? { ...c, borrowScheduled: true } : c)))
-    os.toast("Borrow Automation Armed", `${eligible.length} card borrow dates synchronized (statement + 1d)`, "badge-green")
   }
 
   function saveCard() {
@@ -156,111 +153,33 @@ export function BillingPage() {
         </div>
       ) : null}
 
-      <BillingDueReminder onPay={payCard} />
+      <AlignedReminderBanner variant="billing" animationDelay="0.02s" onPay={payCard} />
 
       <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.05s" }}>
-        <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
-          <div>
+        <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-white">Credit Cards</h2>
               <span className="rounded badge-cyan px-2 py-0.5 font-mono text-[10px]">{os.creditCards.length} Active</span>
             </div>
             <p className="mt-0.5 text-xs text-[#64748b]">Statement & Due Date edits sync across Timeline & Calendar</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="cursor-pointer rounded-lg badge-purple px-3 py-1.5 text-xs font-semibold hover:opacity-90" onClick={runBorrowAutomation}>Run Borrow Date Automation</button>
-            <button type="button" className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-orange px-3.5 py-1.5 text-xs font-semibold text-[#13151a] hover:bg-[#eda772]" onClick={() => os.setCardModal({ id: null, name: "", last4: "", creditLimit: "80000", maxBorrowCredit: "12000", statementBalance: "0", postStatementSpent: "0", statementDate: "2026-11-25", dueDate: "2026-12-10" })}>
-              <span>+</span><span>Add New Card</span>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-orange px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[#13151a] transition-colors hover:bg-[#eda772] sm:px-3.5"
+              onClick={() => os.setCardModal({ id: null, name: "", last4: "", creditLimit: "80000", maxBorrowCredit: "12000", statementBalance: "0", postStatementSpent: "0", statementDate: "2026-11-25", dueDate: "2026-12-10" })}
+            >
+              <span>+</span>
+              <span className="sm:hidden">Add Card</span>
+              <span className="hidden sm:inline">Add New Card</span>
             </button>
           </div>
         </div>
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-          {os.creditCards.map((card) => {
-            const stmtDue = getCardStatementDue(card)
-            const postSpent = getCardPostSpent(card)
-            const totalSpent = stmtDue + postSpent
-            const limit = Math.max(1, Number(card.creditLimit) || 1)
-            const beforePct = Math.min(100, (stmtDue / limit) * 100)
-            const afterPct = Math.min(Math.max(0, 100 - beforePct), (postSpent / limit) * 100)
-            const utilPct = ((totalSpent / limit) * 100).toFixed(1)
-            const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
-            const canBorrow = maxBorrow > 0 && !card.borrowedThisCycle
-            const daysToDue = daysBetweenIso(os.todayISO, card.dueDate)
-            const isCriticalDue = stmtDue > 0 && daysToDue <= 3
-            const dueCountdown = daysToDue < 0 ? `${Math.abs(daysToDue)}d overdue` : daysToDue === 0 ? "Due today" : `${daysToDue}d left`
-            const borrowLabel = card.borrowedThisCycle ? "Borrowed" : maxBorrow > 0 ? "Borrow" : "No Borrow"
-            return (
-              <div
-                key={card.id}
-                title="Click card to edit details"
-                className={cn(
-                  "billing-card-item cursor-pointer rounded-xl border bg-canvas p-4",
-                  isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60"
-                )}
-                onClick={() => openEdit(card)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-white">{card.name}</span>
-                      <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 font-mono text-[10px] text-[#94a3b8]">•••• {card.last4}</span>
-                      <span className="billing-card-edit-hint inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-accent-orange">
-                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-                        <span>Edit</span>
-                      </span>
-                    </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[#64748b] tabular-nums">Limit {formatHkdInt(limit)} · Util {utilPct}%</div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : card.borrowedThisCycle ? "Already borrowed this month" : "No borrow limit set"}
-                      disabled={!canBorrow}
-                      className={cn("btn-borrow-card rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-purple cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
-                      onClick={(e) => { e.stopPropagation(); borrowCard(card) }}
-                    >
-                      {borrowLabel}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={stmtDue <= 0}
-                      className={cn("btn-pay-card rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", stmtDue > 0 ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
-                      onClick={(e) => { e.stopPropagation(); payCard(card) }}
-                    >
-                      {stmtDue > 0 ? "Pay Due" : "Paid"}
-                    </button>
-                  </div>
-                </div>
-                <div className="mt-3.5 space-y-2 font-mono text-[11px] tabular-nums">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={cn("inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px]", isCriticalDue ? "badge-red font-semibold" : "border border-subtle bg-surface text-[#94a3b8]")}>
-                      {isCriticalDue ? (
-                        <svg className="h-3.5 w-3.5 shrink-0 text-accent-red" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                      ) : null}
-                      <span>Due {card.dueDate}{stmtDue > 0 ? ` · ${dueCountdown}` : " · Settled"}</span>
-                    </span>
-                    <span className="font-semibold text-white">{formatHkdInt(totalSpent)} <span className="font-normal text-[#64748b]">/ {formatHkdInt(limit)}</span></span>
-                  </div>
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-elevated">
-                    {beforePct > 0 ? <div title={`Before Statement: ${formatHkdInt(stmtDue)}`} className={cn("h-full transition-all duration-300", isCriticalDue ? "threshold-bar-crit" : "bg-accent-red")} style={{ width: `${beforePct.toFixed(2)}%` }} /> : null}
-                    {afterPct > 0 ? <div title={`After Statement: ${formatHkdInt(postSpent)}`} className="h-full bg-accent-blue transition-all duration-300" style={{ width: `${afterPct.toFixed(2)}%` }} /> : null}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px]">
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-red" />
-                      <span className={isCriticalDue ? "font-semibold text-accent-red" : "text-[#94a3b8]"}>Before</span>
-                      <span className={cn("font-semibold", isCriticalDue ? "text-accent-red" : "text-white")}>{formatHkdInt(stmtDue)}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-blue" />
-                      <span className="text-[#94a3b8]">After (Cut {card.statementDate.slice(5)})</span>
-                      <span className="font-semibold text-white">{formatHkdInt(postSpent)}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+          {os.creditCards.map((card) => (
+            <BillingCardItem key={card.id} card={card} onEdit={() => openEdit(card)} onBorrow={() => borrowCard(card)} onPay={() => payCard(card)} todayISO={os.todayISO} />
+          ))}
         </div>
       </section>
 
@@ -354,120 +273,188 @@ export function BillingPage() {
   )
 }
 
-function BillingDueReminder({ onPay }: { onPay: (card: CreditCard) => void }) {
-  const os = useOs()
-  const unpaidCards = os.creditCards
-    .filter((c) => getCardStatementDue(c) > 0)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  const checkingAcc = os.cashAccounts[0] || { name: "Checking", balance: 0 }
-  const checkingCash = Math.max(0, Number(checkingAcc.balance) || 0)
-  const totalCash = os.cashAccounts.reduce((sum, account) => sum + Math.max(0, Number(account.balance) || 0), 0)
+function BillingCardItem({
+  card,
+  onEdit,
+  onBorrow,
+  onPay,
+  todayISO,
+}: {
+  card: CreditCard
+  onEdit: () => void
+  onBorrow: () => void
+  onPay: () => void
+  todayISO: string
+}) {
+  const down = useRef({ x: 0, y: 0, hadSelection: false })
+  const editTimer = useRef<number | null>(null)
 
-  if (!unpaidCards.length) {
-    return (
-      <section className="init-reveal rounded-xl border border-[#68d391]/30 bg-[#68d391]/10 p-4 transition-colors duration-300 sm:p-5" style={{ animationDelay: "0.02s" }}>
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3.5 sm:items-center">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl badge-green">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded badge-green px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase">ALL CARDS SETTLED</span>
-                <span className="font-mono text-[11px] text-[#94a3b8]">Available Cash: <strong className="text-white tabular-nums">{formatHkdInt(totalCash)}</strong></span>
-              </div>
-              <p className="mt-1 text-xs text-[#e2e8f0] sm:text-[13px]">No credit card statements currently due. Your checking and savings accounts are clear for the next billing cycle.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-    )
-  }
+  useEffect(() => () => {
+    if (editTimer.current) window.clearTimeout(editTimer.current)
+  }, [])
 
-  const nextCard = unpaidCards[0]!
-  const dueAmt = getCardStatementDue(nextCard)
-  const daysToDue = daysBetweenIso(os.todayISO, nextCard.dueDate)
-  const isUrgent = daysToDue <= 3
-  const dueCountdown =
-    daysToDue < 0 ? `${Math.abs(daysToDue)}d overdue` : daysToDue === 0 ? "Due today" : `in ${daysToDue} day${daysToDue === 1 ? "" : "s"}`
-  const enoughChecking = checkingCash >= dueAmt
-  const enoughTotal = totalCash >= dueAmt
-  const surplusAfterPay = checkingCash - dueAmt
-  const shortfall = Math.max(0, dueAmt - totalCash)
+  const stmtDue = getCardStatementDue(card)
+  const postSpent = getCardPostSpent(card)
+  const totalSpent = stmtDue + postSpent
+  const limit = Math.max(1, Number(card.creditLimit) || 1)
+  const beforePct = Math.min(100, (stmtDue / limit) * 100)
+  const afterPct = Math.min(Math.max(0, 100 - beforePct), (postSpent / limit) * 100)
+  const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
+  const canBorrow = maxBorrow > 0 && !card.borrowedThisCycle
+  const daysToDue = daysBetweenIso(todayISO, card.dueDate)
+  const isCriticalDue = stmtDue > 0 && daysToDue <= 3
+  const isSoonDue = stmtDue > 0 && daysToDue > 3 && daysToDue <= 7
+  const dueCountdown = dueCountdownLabel(daysToDue)
+  const duePillClass =
+    stmtDue <= 0
+      ? "badge-green"
+      : isCriticalDue
+        ? "badge-red shadow-[0_0_10px_rgba(240,113,120,0.28)]"
+        : isSoonDue
+          ? "badge-amber shadow-[0_0_10px_rgba(236,196,107,0.2)]"
+          : "badge-green"
+  const borrowLabel = card.borrowedThisCycle ? "Borrowed" : maxBorrow > 0 ? "Borrow" : "No Borrow"
 
-  let shellCls = "bg-[#68d391]/10 border-[#68d391]/30"
-  let iconCls = "badge-green"
-  let statusBadgeCls = "badge-green"
-  let statusLabel = "NEXT DUE · SUFFICIENT CASH"
-  let coverage: ReactNode = (
-    <>Sufficient cash in <strong className="text-white">{checkingAcc.name}</strong> (<strong className="font-mono text-accent-green tabular-nums">{formatHkdInt(checkingCash)}</strong>) — <strong className="font-mono text-white tabular-nums">{formatHkdInt(surplusAfterPay)}</strong> remaining after payment.</>
-  )
-  let iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-
-  if (!enoughTotal) {
-    shellCls = "border-[#f07178]/45 bg-[#f07178]/12 threshold-row-crit"
-    iconCls = "badge-red"
-    statusBadgeCls = "badge-red"
-    statusLabel = "INSUFFICIENT CASH · SHORTFALL"
-    coverage = <>Total liquid cash (<strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(totalCash)}</strong>) is <strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(shortfall)}</strong> short of settling <strong className="text-white">{nextCard.name}</strong>.</>
-    iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-  } else if (!enoughChecking) {
-    shellCls = "border-[#ecc46b]/35 bg-[#ecc46b]/10"
-    iconCls = "badge-amber"
-    statusBadgeCls = "badge-amber"
-    statusLabel = "TRANSFER NEEDED FROM SAVINGS"
-    coverage = <>{checkingAcc.name} (<strong className="font-mono text-accent-amber tabular-nums">{formatHkdInt(checkingCash)}</strong>) needs <strong className="font-mono text-white tabular-nums">{formatHkdInt(dueAmt - checkingCash)}</strong> from savings (Total Cash: <strong className="font-mono text-accent-green tabular-nums">{formatHkdInt(totalCash)}</strong>).</>
-    iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-  } else if (isUrgent) {
-    shellCls = "border-[#ecc46b]/35 bg-[#ecc46b]/10"
-    iconCls = "badge-amber"
-    statusBadgeCls = "badge-amber"
-    statusLabel = "DUE SOON · CASH READY"
+  function clearEditTimer() {
+    if (editTimer.current) {
+      window.clearTimeout(editTimer.current)
+      editTimer.current = null
+    }
   }
 
   return (
-    <section className={cn("init-reveal rounded-xl border p-4 transition-colors duration-300 sm:p-5", shellCls)} style={{ animationDelay: "0.02s" }}>
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-        <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
-          <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", iconCls)}>
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">{iconSvg}</svg>
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={cn("rounded px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase", statusBadgeCls)}>{statusLabel}</span>
-              <span className="font-mono text-[11px] text-[#94a3b8]">
-                Most Upcoming: <strong className="text-white">{nextCard.name}</strong> · Due <strong className={isUrgent ? "text-accent-red" : "text-white"}>{nextCard.dueDate}</strong> ({dueCountdown})
-              </span>
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#e2e8f0] sm:text-[13px]">
-              Statement Due: <strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(dueAmt)}</strong> · {coverage}
-            </p>
+    <div
+      title="Click card to edit details"
+      className={cn(
+        "billing-card-item cursor-pointer space-y-3.5 rounded-xl border bg-canvas p-4 sm:p-5",
+        isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60"
+      )}
+      onPointerDown={(e) => {
+        const sel = window.getSelection()
+        down.current = {
+          x: e.clientX,
+          y: e.clientY,
+          hadSelection: Boolean(sel && sel.toString().trim().length > 0),
+        }
+      }}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button")) return
+        const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 4
+        const sel = window.getSelection()
+        const hasSelection = Boolean(sel && sel.toString().trim().length > 0)
+        if (moved || hasSelection || down.current.hadSelection || e.shiftKey || e.detail > 1) {
+          clearEditTimer()
+          return
+        }
+        if ((e.target as HTMLElement).closest(".billing-card-text")) {
+          clearEditTimer()
+          return
+        }
+        clearEditTimer()
+        editTimer.current = window.setTimeout(() => {
+          editTimer.current = null
+          const currentSel = window.getSelection()
+          if (currentSel && currentSel.toString().trim().length > 0) return
+          onEdit()
+        }, 180)
+      }}
+    >
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-white">{card.name}</span>
+            <span className="billing-card-text shrink-0 font-mono text-[11px] text-[#64748b]">•••• {card.last4}</span>
+            <button
+              type="button"
+              title="Edit card details"
+              className="billing-card-edit-hint inline-flex shrink-0 cursor-pointer items-center gap-1 font-mono text-[10px] text-accent-orange hover:underline"
+              onClick={(e) => { e.stopPropagation(); onEdit() }}
+            >
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+              <span>Edit</span>
+            </button>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            className={cn("cursor-pointer rounded-lg px-3.5 py-2 font-mono text-xs font-semibold transition-opacity hover:opacity-90", enoughTotal ? "badge-green" : "badge-red")}
-            onClick={() => onPay(nextCard)}
+            title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : card.borrowedThisCycle ? "Already borrowed this month" : "No borrow limit set"}
+            disabled={!canBorrow}
+            className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-red cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+            onClick={(e) => { e.stopPropagation(); onBorrow() }}
           >
-            Pay {nextCard.name} ({formatHkdInt(dueAmt)})
+            {borrowLabel}
+          </button>
+          <button
+            type="button"
+            disabled={stmtDue <= 0}
+            className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", stmtDue > 0 ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+            onClick={(e) => { e.stopPropagation(); onPay() }}
+          >
+            {stmtDue > 0 ? "Pay Due" : "Paid"}
           </button>
         </div>
       </div>
-    </section>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums">
+          <div className="flex items-center gap-2">
+            <span className={cn("billing-card-text inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold", duePillClass)}>
+              {stmtDue > 0 ? (
+                isCriticalDue ? (
+                  <svg className="h-3.5 w-3.5 shrink-0 text-accent-red" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                ) : (
+                  <svg className="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+                )
+              ) : null}
+              <span>{stmtDue > 0 ? dueCountdown : "Settled"}</span>
+            </span>
+            <span className="billing-card-text text-[11px] text-[#94a3b8]">Due {card.dueDate}</span>
+          </div>
+          <div className="billing-card-text text-[11px] font-semibold text-white">
+            {formatHkdInt(totalSpent)}
+            <span className="font-normal text-[#64748b]"> / {formatHkdInt(limit)}</span>
+          </div>
+        </div>
+        <div className={cn("flex h-2 w-full overflow-hidden rounded-full bg-elevated", beforePct > 0 && afterPct > 0 && "gap-0.5")}>
+          {beforePct > 0 ? <div title={`Before Statement: ${formatHkdInt(stmtDue)}`} className={cn("h-full transition-all duration-300", isCriticalDue ? "threshold-bar-crit" : "bg-accent-red")} style={{ width: `${beforePct.toFixed(2)}%` }} /> : null}
+          {afterPct > 0 ? <div title={`After Statement: ${formatHkdInt(postSpent)}`} className="h-full bg-accent-blue transition-all duration-300" style={{ width: `${afterPct.toFixed(2)}%` }} /> : null}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 divide-x divide-subtle/80 rounded-lg border border-subtle/75 bg-surface/70 font-mono tabular-nums">
+        <div className="px-3 py-2">
+          <div className={cn("billing-card-text flex items-center gap-1.5 text-[10px]", isCriticalDue ? "font-semibold text-accent-red" : "text-[#94a3b8]")}>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
+            <span className="truncate">Before Statement</span>
+          </div>
+          <div className={cn("billing-card-text mt-0.5 text-xs font-semibold sm:text-[13px]", isCriticalDue ? "text-accent-red" : "text-white")}>{formatHkdInt(stmtDue)}</div>
+        </div>
+        <div className="px-3 py-2">
+          <div className="billing-card-text flex items-center gap-1.5 text-[10px] text-[#94a3b8]">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
+            <span className="truncate">After · Cut {card.statementDate.slice(5)}</span>
+          </div>
+          <div className="billing-card-text mt-0.5 text-xs font-semibold text-white sm:text-[13px]">{formatHkdInt(postSpent)}</div>
+        </div>
+      </div>
+    </div>
   )
 }
 
 function TimelineSection() {
   const os = useOs()
+  const location = useLocation()
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
   const todayIdx = daysBetweenIso(TL_START, os.todayISO)
+  const incomeIdx = daysBetweenIso(TL_START, TL_INCOME)
   const totalW = TL_LABEL + TL_DAYS * TL_COL
   const todayLineLeft = TL_LABEL + todayIdx * TL_COL + Math.floor(TL_COL / 2)
+  const incomeLineLeft = TL_LABEL + incomeIdx * TL_COL + Math.floor(TL_COL / 2)
 
   const lanes = useMemo(() => {
-    const cardLanes = os.creditCards.map((c) => {
+    return os.creditCards.map((c) => {
       const events: { date: string; label: string; amtStr: string; fullTitle: string; badge: string }[] = []
       const dueAmt = getCardStatementDue(c)
       if (dueAmt > 0 && (os.tlFilter === "all" || os.tlFilter === "due")) {
@@ -489,22 +476,13 @@ function TimelineSection() {
           badge: "badge-green",
         })
       }
-      return { name: c.name, sub: `•••• ${c.last4}`, events }
+      return {
+        name: c.name,
+        sub: `•••• ${c.last4} · Cut ${c.statementDate.slice(5)}`,
+        statementDate: c.statementDate,
+        events,
+      }
     })
-    if (os.tlFilter === "all") {
-      cardLanes.push({
-        name: "Income",
-        sub: "28th Monthly",
-        events: [{
-          date: "2026-11-28",
-          label: "Salary",
-          amtStr: "+$58,000",
-          fullTitle: "Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)",
-          badge: "badge-blue",
-        }],
-      })
-    }
-    return cardLanes
   }, [os.creditCards, os.tlFilter])
 
   useEffect(() => {
@@ -513,10 +491,43 @@ function TimelineSection() {
     vp.scrollLeft = Math.max(0, todayLineLeft - vp.clientWidth / 2)
   }, [os.tlRecenter, todayLineLeft])
 
+  useEffect(() => {
+    const state = location.state as { focusTimeline?: number } | null
+    if (!state?.focusTimeline) return
+    const timer = window.setTimeout(() => {
+      const tl = document.getElementById("timeline-section")
+      if (!tl) return
+      tl.scrollIntoView({ behavior: "smooth", block: "center" })
+      tl.classList.add("tl-focus-ring")
+      window.setTimeout(() => tl.classList.remove("tl-focus-ring"), 1800)
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [location.state])
+
   return (
     <section id="timeline-section" className="init-reveal saas-card p-5" style={{ animationDelay: "0.14s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
-        <h2 className="text-base font-semibold text-white">Credit Card Due, Borrow & Income Timeline</h2>
+        <div>
+          <h2 className="text-base font-semibold text-white">Credit Card Due, Borrow & Income Timeline</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-3 rounded-[2px] border border-[#f07178]/45 bg-[#f07178]/20" />
+              <span>Before Statement</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-3 rounded-[2px] border border-[#76b9f0]/45 bg-[#76b9f0]/20" />
+              <span>After Statement</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
+              <span>Today</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-0.5 rounded-full bg-accent-green" />
+              <span>Income (28th)</span>
+            </span>
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium">
             {(["all", "due", "borrow"] as const).map((f) => (
@@ -560,45 +571,91 @@ function TimelineSection() {
                 const iso = addDaysIso(TL_START, i)
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
+                const isIncome = i === incomeIdx
                 return (
-                  <div key={iso} style={{ width: TL_COL }} className={cn("shrink-0 border-l border-subtle/50 py-2 text-center font-mono text-[10px]", isToday ? "bg-[#f07178]/15 font-bold text-accent-red" : "text-[#64748b]")}>
+                  <div
+                    key={iso}
+                    title={isIncome ? `Monthly Salary Direct Credit · +HK$ 58,000 (${TL_INCOME})` : undefined}
+                    style={{ width: TL_COL }}
+                    className={cn(
+                      "shrink-0 border-l border-subtle/50 py-2 text-center font-mono text-[10px]",
+                      isToday ? "bg-[#f07178]/15 font-bold text-accent-red" : isIncome ? "bg-[#68d391]/15 font-bold text-accent-green" : "text-[#64748b]"
+                    )}
+                  >
                     <div>{MONTH_SHORT[dt.getMonth()]} {dt.getDate()}</div>
-                    {isToday ? <div className="text-[9px] text-accent-red uppercase">Today</div> : null}
+                    {isToday && isIncome ? (
+                      <div className="text-[9px] uppercase"><span className="text-accent-red">Today</span> · <span className="text-accent-green">Income</span></div>
+                    ) : isToday ? (
+                      <div className="text-[9px] text-accent-red uppercase">Today</div>
+                    ) : isIncome ? (
+                      <div className="text-[9px] text-accent-green uppercase">Income</div>
+                    ) : null}
                   </div>
                 )
               })}
             </div>
           </div>
           <div className="relative">
-            {lanes.map((lane) => (
-              <div key={lane.name} className="flex h-14 items-stretch border-t border-subtle/60">
-                <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-3">
-                  <div className="truncate text-xs font-semibold text-white">{lane.name}</div>
-                  <div className="truncate font-mono text-[10px] text-[#64748b]">{lane.sub}</div>
-                </div>
-                <div className="relative flex flex-1">
-                  {Array.from({ length: TL_DAYS }, (_, i) => (
-                    <div key={i} style={{ width: TL_COL }} className={cn("h-full shrink-0 border-l border-subtle/35", i === todayIdx && "bg-[#f07178]/5")} />
-                  ))}
-                  {lane.events.map((ev) => {
-                    const idx = daysBetweenIso(TL_START, ev.date)
-                    if (idx < 0 || idx >= TL_DAYS) return null
-                    return (
+            {lanes.map((lane) => {
+              const stmtIdx = lane.statementDate ? daysBetweenIso(TL_START, lane.statementDate) : -1
+              const hasStmtCut = Boolean(lane.statementDate)
+              return (
+                <div key={lane.name} className="flex h-14 items-stretch border-t border-subtle/60">
+                  <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-3">
+                    <div className="truncate text-xs font-semibold text-white">{lane.name}</div>
+                    <div className="truncate font-mono text-[10px] text-[#64748b]">{lane.sub}</div>
+                  </div>
+                  <div className="relative flex flex-1">
+                    {Array.from({ length: TL_DAYS }, (_, i) => {
+                      const isBeforeStmt = hasStmtCut && i <= stmtIdx
+                      const cellStyle = hasStmtCut
+                        ? isBeforeStmt
+                          ? { width: TL_COL, backgroundColor: "rgba(240,113,120,0.065)", boxShadow: "inset 0 2px 0 rgba(240,113,120,0.24)" }
+                          : { width: TL_COL, backgroundColor: "rgba(118,185,240,0.075)", boxShadow: "inset 0 2px 0 rgba(118,185,240,0.28)" }
+                        : { width: TL_COL }
+                      return (
+                        <div
+                          key={i}
+                          title={hasStmtCut ? (isBeforeStmt ? `Before Statement (Cut ${lane.statementDate})` : `After Statement (Post-Cut ${lane.statementDate})`) : undefined}
+                          style={cellStyle}
+                          className={cn("h-full shrink-0 border-l border-subtle/35", !hasStmtCut && i === todayIdx && "bg-[#f07178]/5")}
+                        />
+                      )
+                    })}
+                    {hasStmtCut && stmtIdx >= 0 && stmtIdx < TL_DAYS - 1 ? (
                       <div
-                        key={`${lane.name}-${ev.date}-${ev.label}`}
-                        title={ev.fullTitle}
-                        style={{ left: idx * TL_COL + 3, width: TL_COL - 6 }}
-                        className={cn("absolute top-1.5 bottom-1.5 flex flex-col items-center justify-center overflow-hidden rounded-lg px-1.5 text-center font-mono leading-tight", ev.badge)}
-                      >
-                        <span className="max-w-full truncate text-[9px] font-semibold tracking-wide uppercase">{ev.label}</span>
-                        <span className="max-w-full truncate text-[10px] font-bold tabular-nums">{ev.amtStr}</span>
-                      </div>
-                    )
-                  })}
+                        title={`Statement Cut: ${lane.statementDate}`}
+                        style={{ left: (stmtIdx + 1) * TL_COL }}
+                        className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0 border-l-[1.5px] border-dashed border-accent-blue/50"
+                      />
+                    ) : null}
+                    {lane.events.map((ev) => {
+                      const idx = daysBetweenIso(TL_START, ev.date)
+                      if (idx < 0 || idx >= TL_DAYS) return null
+                      return (
+                        <div
+                          key={`${lane.name}-${ev.date}-${ev.label}`}
+                          title={ev.fullTitle}
+                          style={{ left: idx * TL_COL + 3, width: TL_COL - 6 }}
+                          className={cn("absolute top-1.5 bottom-1.5 flex flex-col items-center justify-center overflow-hidden rounded-lg px-1.5 text-center font-mono leading-tight", ev.badge)}
+                        >
+                          <span className="max-w-full truncate text-[9px] font-semibold tracking-wide uppercase">{ev.label}</span>
+                          <span className="max-w-full truncate text-[10px] font-bold tabular-nums">{ev.amtStr}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
             <div style={{ left: todayLineLeft }} className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]" />
+            {incomeIdx >= 0 && incomeIdx < TL_DAYS ? (
+              <div
+                title={`Monthly Salary Direct Credit · +HK$ 58,000 (${TL_INCOME})`}
+                style={{ left: incomeLineLeft }}
+                className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green shadow-[0_0_8px_rgba(104,211,145,0.65)]"
+              />
+            ) : null}
           </div>
         </div>
       </div>
