@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
@@ -16,7 +16,27 @@ export function MobileFab() {
   const location = useLocation()
   const { setTxModal, todayISO } = useOs()
   const [open, setOpen] = useState(false)
+  const [ripple, setRipple] = useState(false)
   const onTx = location.pathname === "/transactions"
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  function toggleMenu() {
+    setOpen((value) => {
+      const next = !value
+      if (next) {
+        setRipple(false)
+        requestAnimationFrame(() => setRipple(true))
+      }
+      return next
+    })
+  }
 
   return (
     <>
@@ -50,6 +70,7 @@ export function MobileFab() {
         onClick={() => setOpen(false)}
       />
       <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none lg:hidden", open && "is-open")} aria-label="Quick Page Navigation">
+        <span className={cn("fab-ripple absolute inset-0 rounded-full", ripple && "animate")} />
         {ITEMS.map((item) => (
           <button
             key={item.to}
@@ -79,7 +100,7 @@ export function MobileFab() {
           aria-expanded={open}
           aria-label={open ? "Close Quick Menu" : "Open Quick Menu"}
           className="fab-main-btn relative z-10 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full text-white"
-          onClick={() => setOpen((value) => !value)}
+          onClick={toggleMenu}
         >
           <svg className="fab-main-icon fab-icon-menu h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <line x1="4" x2="20" y1="12" y2="12" />

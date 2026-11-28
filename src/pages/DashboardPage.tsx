@@ -6,7 +6,7 @@ import { ComboChart } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { KPI_DELTAS } from "@/os/dummy.ts"
-import { formatSignedHkdDec } from "@/os/format.ts"
+import { formatHkdInt } from "@/os/format.ts"
 import { dueHint } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { KpiId, KpiValues } from "@/os/types.ts"
@@ -54,7 +54,7 @@ export function DashboardPage() {
               <span className={cn("risk-ping absolute inset-0 rounded-xl border", isRisk ? "border-accent-red" : "border-accent-green")} />
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 {isRisk ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 ) : (
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 )}
@@ -63,7 +63,7 @@ export function DashboardPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn("rounded px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase", isRisk ? "badge-red" : "badge-green")}>
-                  {isRisk ? "AT RISK · NEXT ACTION" : "HEALTHY · NEXT ACTION"}
+                  {isRisk ? "AT RISK · GUARDRAIL ALERT" : "HEALTHY · NEXT ACTION"}
                 </span>
                 <span className="font-mono text-[11px] text-[#94a3b8]">
                   Timeline Due: <strong className="text-white">{next.dueDate}</strong> ({hint})
@@ -71,9 +71,19 @@ export function DashboardPage() {
                 <span className="hidden font-mono text-[10px] text-[#64748b] sm:inline">· Click icon to preview status</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#e2e8f0] sm:text-[13px]">
-                Next Action: <strong className="font-semibold text-white">{next.title}</strong> (
-                <strong className="font-mono text-accent-red">{formatSignedHkdDec(-Math.abs(next.amount))}</strong>
-                ) due <strong className="font-mono text-white">{next.dueDate}</strong> on the {next.lane} lane.
+                {isRisk ? (
+                  <>
+                    Alert: <strong className="font-semibold text-accent-red">{os.health.reasons[0] || "Liquidity buffer check required"}</strong> · Next due: <strong className="text-white">{next.title}</strong> (<strong className="font-mono text-accent-red">{formatHkdInt(-Math.abs(next.amount))}</strong>).
+                  </>
+                ) : (
+                  <>
+                    Next Action: <strong className="font-semibold text-white">{next.title}</strong>
+                    {next.amount > 0 ? (
+                      <> (<strong className="font-mono text-accent-red">{formatHkdInt(-next.amount)}</strong>)</>
+                    ) : null}{" "}
+                    due <strong className="font-mono text-white">{next.dueDate}</strong> on the {next.lane} lane.
+                  </>
+                )}
               </p>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
 import { addDaysIso, daysBetweenIso, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
 import { getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
@@ -14,11 +14,6 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 
 export function BillingPage() {
   const os = useOs()
-  const dueCards = os.creditCards.filter((c) => getCardStatementDue(c) > 0 && !c.paidThisCycle)
-  const nextCard = [...dueCards].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0]
-  const cash = os.kpis.totalCash
-  const nextDue = nextCard ? getCardStatementDue(nextCard) : 0
-  const covered = cash >= nextDue
 
   function payCard(card: CreditCard) {
     const due = getCardStatementDue(card)
@@ -161,24 +156,7 @@ export function BillingPage() {
         </div>
       ) : null}
 
-      <section className="init-reveal rounded-xl border border-subtle bg-surface p-4 sm:p-5" style={{ animationDelay: "0.02s" }}>
-        {nextCard ? (
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded badge-amber px-2 py-0.5 font-mono text-[10px]">Next Due</span>
-                <h2 className="text-sm font-semibold text-white">{nextCard.name} ···· {nextCard.last4}</h2>
-              </div>
-              <p className="mt-1 text-xs text-[#94a3b8]">
-                Statement {formatHkdInt(nextDue)} due {nextCard.dueDate}. Cash coverage {covered ? "is sufficient" : "is short"} ({formatHkdInt(cash)} vs {formatHkdInt(nextDue)}).
-              </p>
-            </div>
-            <span className={cn("rounded px-2 py-1 font-mono text-[11px]", covered ? "badge-green" : "badge-red")}>{covered ? "Cash covers due" : "Cash shortfall"}</span>
-          </div>
-        ) : (
-          <p className="text-xs text-[#94a3b8]">No unpaid statements in this preview cycle.</p>
-        )}
-      </section>
+      <BillingDueReminder onPay={payCard} />
 
       <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
@@ -339,38 +317,144 @@ export function BillingPage() {
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-white">{os.cardModal.id ? `Edit ${os.cardModal.name || "Card"}` : "Add Credit Card"}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">Updates sync across Timeline & Calendar</p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                  {os.cardModal.id ? "Updates sync across Timeline & Calendar" : "Adds card to Billing, Timeline & Financial Calendar"}
+                </p>
               </div>
-              <button type="button" className="font-mono text-[#94a3b8]" onClick={() => os.setCardModal(null)}>✕</button>
+              <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>✕</button>
             </div>
             <form className="mt-4 space-y-3 text-xs" onSubmit={(e) => { e.preventDefault(); saveCard() }}>
               {!os.cardModal.id ? (
                 <div className="grid grid-cols-3 gap-3">
-                  <label className="col-span-2 block text-[#94a3b8]">Card Name<input required value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white" /></label>
-                  <label className="block text-[#94a3b8]">Last 4<input value={os.cardModal.last4} maxLength={4} onChange={(e) => os.setCardModal({ ...os.cardModal!, last4: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
+                  <label className="col-span-2 mb-1 block font-medium text-[#94a3b8]">Card Name<input required placeholder="e.g., Citi Cash Back" value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
+                  <label className="mb-1 block font-medium text-[#94a3b8]">Last 4<input placeholder="6420" value={os.cardModal.last4} maxLength={4} onChange={(e) => os.setCardModal({ ...os.cardModal!, last4: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
                 </div>
               ) : null}
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-[#94a3b8]">Credit Limit (HK$)<input required type="number" value={os.cardModal.creditLimit} onChange={(e) => os.setCardModal({ ...os.cardModal!, creditLimit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
-                <label className="block text-[#94a3b8]">Max Borrow (HK$)<input required type="number" value={os.cardModal.maxBorrowCredit} onChange={(e) => os.setCardModal({ ...os.cardModal!, maxBorrowCredit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Credit Limit (HK$)<input required type="number" step="500" min={os.cardModal.id ? 500 : 1000} value={os.cardModal.creditLimit} onChange={(e) => os.setCardModal({ ...os.cardModal!, creditLimit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Max Borrow (HK$)<input required type="number" step="500" min="0" value={os.cardModal.maxBorrowCredit} onChange={(e) => os.setCardModal({ ...os.cardModal!, maxBorrowCredit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-[#94a3b8]">Statement Due (HK$)<input required type="number" value={os.cardModal.statementBalance} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementBalance: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
-                <label className="block text-[#94a3b8]">Post-Cut Spent (HK$)<input required type="number" value={os.cardModal.postStatementSpent} onChange={(e) => os.setCardModal({ ...os.cardModal!, postStatementSpent: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Statement Due (HK$)<input required type="number" step="1" min="0" value={os.cardModal.statementBalance} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementBalance: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Post-Cut Spent (HK$)<input required type="number" step="1" min="0" value={os.cardModal.postStatementSpent} onChange={(e) => os.setCardModal({ ...os.cardModal!, postStatementSpent: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-[#94a3b8]">Statement Date<input required type="date" value={os.cardModal.statementDate} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementDate: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
-                <label className="block text-[#94a3b8]">Due Date<input required type="date" value={os.cardModal.dueDate} onChange={(e) => os.setCardModal({ ...os.cardModal!, dueDate: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Statement Date<input required type="date" value={os.cardModal.statementDate} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementDate: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Due Date<input required type="date" value={os.cardModal.dueDate} onChange={(e) => os.setCardModal({ ...os.cardModal!, dueDate: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="flex justify-end gap-2 border-t border-subtle pt-2">
-                <button type="button" className="rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8]" onClick={() => os.setCardModal(null)}>Cancel</button>
-                <button type="submit" className="rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a]">{os.cardModal.id ? "Update Card" : "Add Card"}</button>
+                <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>Cancel</button>
+                <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]">{os.cardModal.id ? "Update Card" : "Add Card"}</button>
               </div>
             </form>
           </div>
         </div>
       ) : null}
     </main>
+  )
+}
+
+function BillingDueReminder({ onPay }: { onPay: (card: CreditCard) => void }) {
+  const os = useOs()
+  const unpaidCards = os.creditCards
+    .filter((c) => getCardStatementDue(c) > 0)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  const checkingAcc = os.cashAccounts[0] || { name: "Checking", balance: 0 }
+  const checkingCash = Math.max(0, Number(checkingAcc.balance) || 0)
+  const totalCash = os.cashAccounts.reduce((sum, account) => sum + Math.max(0, Number(account.balance) || 0), 0)
+
+  if (!unpaidCards.length) {
+    return (
+      <section className="init-reveal rounded-xl border border-[#68d391]/30 bg-[#68d391]/10 p-4 transition-colors duration-300 sm:p-5" style={{ animationDelay: "0.02s" }}>
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl badge-green">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded badge-green px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase">ALL CARDS SETTLED</span>
+                <span className="font-mono text-[11px] text-[#94a3b8]">Available Cash: <strong className="text-white tabular-nums">{formatHkdInt(totalCash)}</strong></span>
+              </div>
+              <p className="mt-1 text-xs text-[#e2e8f0] sm:text-[13px]">No credit card statements currently due. Your checking and savings accounts are clear for the next billing cycle.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  const nextCard = unpaidCards[0]!
+  const dueAmt = getCardStatementDue(nextCard)
+  const daysToDue = daysBetweenIso(os.todayISO, nextCard.dueDate)
+  const isUrgent = daysToDue <= 3
+  const dueCountdown =
+    daysToDue < 0 ? `${Math.abs(daysToDue)}d overdue` : daysToDue === 0 ? "Due today" : `in ${daysToDue} day${daysToDue === 1 ? "" : "s"}`
+  const enoughChecking = checkingCash >= dueAmt
+  const enoughTotal = totalCash >= dueAmt
+  const surplusAfterPay = checkingCash - dueAmt
+  const shortfall = Math.max(0, dueAmt - totalCash)
+
+  let shellCls = "bg-[#68d391]/10 border-[#68d391]/30"
+  let iconCls = "badge-green"
+  let statusBadgeCls = "badge-green"
+  let statusLabel = "NEXT DUE · SUFFICIENT CASH"
+  let coverage: ReactNode = (
+    <>Sufficient cash in <strong className="text-white">{checkingAcc.name}</strong> (<strong className="font-mono text-accent-green tabular-nums">{formatHkdInt(checkingCash)}</strong>) — <strong className="font-mono text-white tabular-nums">{formatHkdInt(surplusAfterPay)}</strong> remaining after payment.</>
+  )
+  let iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+
+  if (!enoughTotal) {
+    shellCls = "border-[#f07178]/45 bg-[#f07178]/12 threshold-row-crit"
+    iconCls = "badge-red"
+    statusBadgeCls = "badge-red"
+    statusLabel = "INSUFFICIENT CASH · SHORTFALL"
+    coverage = <>Total liquid cash (<strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(totalCash)}</strong>) is <strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(shortfall)}</strong> short of settling <strong className="text-white">{nextCard.name}</strong>.</>
+    iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+  } else if (!enoughChecking) {
+    shellCls = "border-[#ecc46b]/35 bg-[#ecc46b]/10"
+    iconCls = "badge-amber"
+    statusBadgeCls = "badge-amber"
+    statusLabel = "TRANSFER NEEDED FROM SAVINGS"
+    coverage = <>{checkingAcc.name} (<strong className="font-mono text-accent-amber tabular-nums">{formatHkdInt(checkingCash)}</strong>) needs <strong className="font-mono text-white tabular-nums">{formatHkdInt(dueAmt - checkingCash)}</strong> from savings (Total Cash: <strong className="font-mono text-accent-green tabular-nums">{formatHkdInt(totalCash)}</strong>).</>
+    iconSvg = <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+  } else if (isUrgent) {
+    shellCls = "border-[#ecc46b]/35 bg-[#ecc46b]/10"
+    iconCls = "badge-amber"
+    statusBadgeCls = "badge-amber"
+    statusLabel = "DUE SOON · CASH READY"
+  }
+
+  return (
+    <section className={cn("init-reveal rounded-xl border p-4 transition-colors duration-300 sm:p-5", shellCls)} style={{ animationDelay: "0.02s" }}>
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 items-start gap-3.5 sm:items-center">
+          <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", iconCls)}>
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">{iconSvg}</svg>
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn("rounded px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wider uppercase", statusBadgeCls)}>{statusLabel}</span>
+              <span className="font-mono text-[11px] text-[#94a3b8]">
+                Most Upcoming: <strong className="text-white">{nextCard.name}</strong> · Due <strong className={isUrgent ? "text-accent-red" : "text-white"}>{nextCard.dueDate}</strong> ({dueCountdown})
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#e2e8f0] sm:text-[13px]">
+              Statement Due: <strong className="font-mono text-accent-red tabular-nums">{formatHkdInt(dueAmt)}</strong> · {coverage}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            className={cn("cursor-pointer rounded-lg px-3.5 py-2 font-mono text-xs font-semibold transition-opacity hover:opacity-90", enoughTotal ? "badge-green" : "badge-red")}
+            onClick={() => onPay(nextCard)}
+          >
+            Pay {nextCard.name} ({formatHkdInt(dueAmt)})
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }
 

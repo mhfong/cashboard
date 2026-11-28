@@ -1,13 +1,25 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
-import { TX_CATEGORY_FILTERS } from "@/os/dummy.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { Transaction, TxFlow, TxRange } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
+
+function highlightJson(obj: unknown) {
+  return JSON.stringify(obj, null, 2).replace(
+    /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
+    (match) => {
+      let cls = "text-accent-orange"
+      if (/^"/.test(match)) cls = /:$/.test(match) ? "text-accent-blue" : "text-accent-green"
+      else if (/true|false/.test(match)) cls = "text-accent-purple"
+      else if (/null/.test(match)) cls = "text-[#64748b]"
+      return `<span class="${cls}">${match}</span>`
+    }
+  )
+}
 
 function groupByDate(rows: Transaction[]) {
   const map = new Map<string, Transaction[]>()
@@ -25,22 +37,39 @@ export function TransactionsPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerMonth, setPickerMonth] = useState(10)
   const [pickerYear, setPickerYear] = useState(2026)
-  const filtered = useMemo(
+  const baseScoped = useMemo(
     () =>
       filterTransactions(os.transactions, {
         todayISO: os.todayISO,
         range: os.txRange,
         flow: os.txFlow,
         search: os.txSearch,
-        category: os.txCategory,
+        category: "All",
         dateStart: os.txDateStart,
         dateEnd: os.txDateEnd,
       }),
-    [os.transactions, os.todayISO, os.txRange, os.txFlow, os.txSearch, os.txCategory, os.txDateStart, os.txDateEnd]
+    [os.transactions, os.todayISO, os.txRange, os.txFlow, os.txSearch, os.txDateStart, os.txDateEnd]
   )
+  const filtered = os.txCategory === "All" ? baseScoped : baseScoped.filter((tx) => tx.category === os.txCategory)
+  const catNames = useMemo(() => {
+    const names: string[] = []
+    for (const cat of os.expenseCategories) {
+      if (!names.includes(cat.categoryKey)) names.push(cat.categoryKey)
+    }
+    for (const inc of ["Salary", "Investment"]) {
+      if (!names.includes(inc)) names.push(inc)
+    }
+    return names
+  }, [os.expenseCategories])
+  const catCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const tx of baseScoped) map.set(tx.category, (map.get(tx.category) ?? 0) + 1)
+    return map
+  }, [baseScoped])
   const grouped = groupByDate(filtered)
   const net = filtered.reduce((s, tx) => s + tx.amount, 0)
   const drawerTx = os.transactions.find((tx) => tx.id === os.txDrawerId) ?? null
+  const drawerShown = drawerTx
 
   function pickDate(iso: string) {
     if (!os.txDateStart || (os.txDateStart && os.txDateEnd)) {
@@ -75,10 +104,41 @@ export function TransactionsPage() {
         { id, date: draft.date, amount: signed, description: draft.description, category: draft.category, status: draft.status, source: draft.source },
         ...prev,
       ])
-      os.toast("Transaction Added", draft.description, "badge-green")
+      os.toast(
+        "Transaction Added",
+        `${draft.description} (${formatSignedHkdDec(signed)})`,
+        signed > 0 ? "badge-green" : "badge-orange"
+      )
     }
     os.setTxModal(null)
   }
+
+  function openEdit(tx: Transaction) {
+    os.setTxModal({
+      id: tx.id,
+      flow: tx.amount < 0 ? "expense" : "income",
+      date: tx.date,
+      amount: String(Math.abs(tx.amount)),
+      description: tx.description,
+      category: tx.category,
+      status: tx.status,
+      source: tx.source,
+    })
+  }
+
+  function deleteTx(id: string) {
+    const removed = os.transactions.find((tx) => tx.id === id)
+    os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
+    os.toast("Transaction Deleted", removed?.description ?? "Removed from preview session", "badge-red")
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setPickerOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
   const first = new Date(pickerYear, pickerMonth, 1)
   const pad = first.getDay()
@@ -170,19 +230,34 @@ export function TransactionsPage() {
               <span className={cn("font-semibold tabular-nums", net >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdDec(net)}</span>
             </div>
           </div>
-          <div role="group" aria-label="Filter by category" className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
-            {TX_CATEGORY_FILTERS.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                title={cat}
-                aria-label={cat}
-                className={cn("flex h-9 w-9 items-center justify-center rounded-lg border", os.txCategory === cat ? "border-strong bg-elevated text-white" : "border-subtle bg-canvas text-[#94a3b8] hover:text-white")}
-                onClick={() => os.setTxCategory(cat)}
-              >
-                {cat === "All" ? <span className="font-mono text-[10px]">All</span> : <CategoryIcon name={cat} className="h-4 w-4" />}
-              </button>
-            ))}
+          <div role="group" aria-label="Filter by category" className="grid w-full grid-cols-6 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+            {catNames.map((cat) => {
+              const meta = categoryMeta(cat)
+              const count = catCounts.get(cat) ?? 0
+              const selected = os.txCategory === cat
+              const tip = `${cat}${count > 0 ? ` (${count})` : ""}${selected ? " · Click again to show all" : ""}`
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  title={tip}
+                  aria-label={cat}
+                  aria-pressed={selected}
+                  style={{ color: meta.color }}
+                  className={cn(
+                    "tx-cat-icon-btn flex h-9 w-full cursor-pointer items-center justify-center rounded-lg transition-all sm:h-8 sm:w-8",
+                    selected
+                      ? `${meta.badge} scale-[1.03] shadow-sm ring-1 ring-white/75 sm:scale-105`
+                      : count > 0
+                        ? "border border-subtle bg-canvas hover:border-strong hover:bg-elevated"
+                        : "border border-subtle/50 bg-canvas/50 opacity-45 hover:bg-elevated/70 hover:opacity-90"
+                  )}
+                  onClick={() => os.setTxCategory(os.txCategory === cat ? "All" : cat)}
+                >
+                  <CategoryIcon name={cat} className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                </button>
+              )
+            })}
           </div>
         </div>
 
@@ -194,26 +269,54 @@ export function TransactionsPage() {
         ) : (
           <>
             <div className="space-y-3 md:hidden">
-              {grouped.map(([date, rows]) => (
-                <div key={date} className="space-y-1.5">
-                  <div className="font-mono text-[11px] text-[#64748b]">{date}</div>
-                  {rows.map((tx) => (
-                    <button key={tx.id} type="button" className="flex w-full items-center justify-between rounded-xl border border-subtle bg-canvas p-3 text-left" onClick={() => os.setTxDrawerId(tx.id)}>
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-medium text-white">{tx.description}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#64748b]">{tx.category} · {tx.source}</div>
+              {grouped.map(([date, rows]) => {
+                const netAmt = rows.reduce((sum, tx) => sum + tx.amount, 0)
+                return (
+                  <div key={date} className="overflow-hidden rounded-xl border border-subtle bg-canvas">
+                    <div className="flex items-center justify-between gap-2 border-b border-subtle bg-surface/80 px-3 py-2 font-mono text-[11px]">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-semibold text-white">{formatDayHeader(date)}</span>
+                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8]">{rows.length}</span>
                       </div>
-                      <span className={cn("font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
+                      <span className={cn("shrink-0 font-semibold tabular-nums", netAmt < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(netAmt)}</span>
+                    </div>
+                    <div className="divide-y divide-subtle/60">
+                      {rows.map((tx) => {
+                        const meta = categoryMeta(tx.category)
+                        return (
+                          <div
+                            key={tx.id}
+                            className="flex cursor-pointer items-start gap-2.5 p-3 hover:bg-elevated/40 active:bg-elevated/60"
+                            onClick={() => openEdit(tx)}
+                          >
+                            <span title={tx.category} className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", meta.badge)}>
+                              <CategoryIcon name={tx.category} className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="text-[13px] leading-snug font-medium break-words text-white">{tx.description}</div>
+                                <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx -mt-0.5 -mr-1 shrink-0 cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-red" onClick={(e) => { e.stopPropagation(); deleteTx(tx.id) }}>
+                                  <TrashIcon />
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate font-mono text-[11px] text-[#64748b]">{tx.source}</span>
+                                <span className={cn("whitespace-nowrap font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left">
-                <tbody className="divide-y divide-subtle/60 text-xs">
+                <tbody className="text-xs">
                   {grouped.map(([date, rows]) => (
-                    <FragmentGroup key={date} date={date} rows={rows} onOpen={(tx) => os.setTxDrawerId(tx.id)} onEdit={(tx) => os.setTxModal({ id: tx.id, flow: tx.amount < 0 ? "expense" : "income", date: tx.date, amount: String(Math.abs(tx.amount)), description: tx.description, category: tx.category, status: tx.status, source: tx.source })} onDelete={(id) => os.setDeleteTxId(id)} />
+                    <FragmentGroup key={date} date={date} rows={rows} onEdit={openEdit} onDelete={deleteTx} />
                   ))}
                 </tbody>
               </table>
@@ -228,7 +331,7 @@ export function TransactionsPage() {
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-white">{os.txModal.id ? "Edit Transaction" : "Add Transaction"}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{os.txModal.id ?? "new"}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{os.txModal.id ?? "New Entry · HKD"}</p>
               </div>
               <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setTxModal(null)}>✕</button>
             </div>
@@ -236,113 +339,156 @@ export function TransactionsPage() {
               <div>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Type</label>
                 <div className="grid grid-cols-2 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-                  <button type="button" className={cn("cursor-pointer rounded-md py-1.5", os.txModal.flow === "expense" ? "border border-accent-red/40 bg-accent-red/20 font-semibold text-accent-red" : "text-[#64748b]")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "expense" })}>Expense (-)</button>
-                  <button type="button" className={cn("cursor-pointer rounded-md py-1.5", os.txModal.flow === "income" ? "border border-accent-green/40 bg-accent-green/20 font-semibold text-accent-green" : "text-[#64748b]")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "income" })}>Income (+)</button>
+                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "expense" ? "border-accent-red/40 bg-accent-red/20 font-semibold text-accent-red" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "expense" })}>Expense (-)</button>
+                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "income" ? "border-accent-green/40 bg-accent-green/20 font-semibold text-accent-green" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "income" })}>Income (+)</button>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block font-medium text-[#94a3b8]">Date<input required value={os.txModal.date} onChange={(e) => os.setTxModal({ ...os.txModal!, date: e.target.value })} type="date" className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
-                <label className="block font-medium text-[#94a3b8]">Amount (HK$)<input required value={os.txModal.amount} onChange={(e) => os.setTxModal({ ...os.txModal!, amount: e.target.value })} type="number" step="0.01" min="0.01" className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Date<input required value={os.txModal.date} onChange={(e) => os.setTxModal({ ...os.txModal!, date: e.target.value })} type="date" className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Amount (HK$)<input required placeholder="0.00" value={os.txModal.amount} onChange={(e) => os.setTxModal({ ...os.txModal!, amount: e.target.value })} type="number" step="0.01" min="0.01" className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
               </div>
-              <label className="block font-medium text-[#94a3b8]">Description<input required value={os.txModal.description} onChange={(e) => os.setTxModal({ ...os.txModal!, description: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none" /></label>
+              <label className="mb-1 block font-medium text-[#94a3b8]">Description<input required placeholder="e.g., Specialty Coffee or Salary" value={os.txModal.description} onChange={(e) => os.setTxModal({ ...os.txModal!, description: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block font-medium text-[#94a3b8]">Category
-                  <select value={os.txModal.category} onChange={(e) => os.setTxModal({ ...os.txModal!, category: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:outline-none">
-                    {TX_CATEGORY_FILTERS.filter((c) => c !== "All").map((c) => <option key={c}>{c}</option>)}
+                <label className="mb-1 block font-medium text-[#94a3b8]">Category
+                  <select value={os.txModal.category} onChange={(e) => os.setTxModal({ ...os.txModal!, category: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
+                    {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "Investment", "Income", "Investments", "Credit Payment", "Borrow Draw"].map((c) => <option key={c}>{c}</option>)}
                   </select>
                 </label>
-                <label className="block font-medium text-[#94a3b8]">Source<input value={os.txModal.source} onChange={(e) => os.setTxModal({ ...os.txModal!, source: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-[#94a3b8]">Status
+                  <select value={os.txModal.status} onChange={(e) => os.setTxModal({ ...os.txModal!, status: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
+                    {["Cleared", "Paid", "Settled", "Pending", "Scheduled"].map((status) => <option key={status}>{status}</option>)}
+                  </select>
+                </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-subtle pt-2">
-                <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8]" onClick={() => os.setTxModal(null)}>Cancel</button>
-                <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a]">{os.txModal.id ? "Update Transaction" : "Add Transaction"}</button>
+              <label className="mb-1 block font-medium text-[#94a3b8]">Account / Source<input required placeholder="e.g., HSBC Red, Mox, HSBC Checking" value={os.txModal.source} onChange={(e) => os.setTxModal({ ...os.txModal!, source: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
+              <div className="flex items-center justify-between gap-2 border-t border-subtle pt-2">
+                {os.txModal.id ? (
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg badge-red px-3 py-1.5 font-semibold hover:opacity-90" onClick={() => {
+                    const id = os.txModal?.id
+                    if (!id) return
+                    const removed = os.transactions.find((tx) => tx.id === id)
+                    os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
+                    os.setTxModal(null)
+                    os.toast("Transaction Deleted", removed?.description ?? "Removed from preview session", "badge-red")
+                  }}>
+                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+                    <span>Delete</span>
+                  </button>
+                ) : <span />}
+                <div className="ml-auto flex items-center gap-2">
+                  <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={() => os.setTxModal(null)}>Cancel</button>
+                  <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]">{os.txModal.id ? "Save Changes" : "Add Transaction"}</button>
+                </div>
               </div>
             </form>
           </div>
         </div>
       ) : null}
 
-      {os.deleteTxId ? (
-        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => os.setDeleteTxId(null)}>
-          <div className="saas-card w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-white">Delete Transaction</h3>
-            <p className="mt-2 text-xs text-[#94a3b8]">This preview-only action removes the sample row from the current session.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-xs text-[#94a3b8]" onClick={() => os.setDeleteTxId(null)}>Cancel</button>
-              <button type="button" className="rounded-lg bg-accent-red px-3 py-1.5 text-xs font-semibold text-[#13151a]" onClick={() => { os.setTransactions((prev) => prev.filter((tx) => tx.id !== os.deleteTxId)); os.setDeleteTxId(null); os.toast("Transaction Deleted", "Removed from preview session", "badge-red") }}>Delete</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {drawerTx ? (
-        <>
-          <div className="modal-backdrop fixed inset-0 z-40" onClick={() => os.setTxDrawerId(null)} />
-          <aside className="fixed top-0 right-0 z-50 flex h-screen w-full max-w-md flex-col justify-between border-l border-subtle bg-chrome p-5">
+      <div className={cn("modal-backdrop fixed inset-0 z-40", drawerTx ? "" : "hidden")} onClick={() => os.setTxDrawerId(null)} />
+      <aside className={cn("fixed top-0 right-0 z-50 flex h-screen w-full max-w-md translate-x-full flex-col justify-between border-l border-subtle bg-chrome p-5 transition-transform duration-200", drawerTx && "translate-x-0")}>
+        {drawerShown ? (
+          <>
             <div className="space-y-4 overflow-y-auto">
               <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="rounded badge-green px-2 py-0.5 font-mono text-[10px]">{drawerTx.status}</span>
-                    <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", categoryMeta(drawerTx.category).badge)}>{drawerTx.category}</span>
+                    <span className="rounded badge-green px-2 py-0.5 font-mono text-[10px]">{drawerShown.status}</span>
+                    <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", categoryMeta(drawerShown.category).badge)}>{drawerShown.category}</span>
                   </div>
-                  <h3 className="mt-2 text-sm font-semibold text-white">{drawerTx.description}</h3>
-                  <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{drawerTx.id}</p>
+                  <h3 className="mt-2 text-sm font-semibold text-white">{drawerShown.description}</h3>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{drawerShown.id}</p>
                 </div>
-                <button type="button" className="cursor-pointer px-1.5 py-0.5 font-mono text-[#94a3b8]" onClick={() => os.setTxDrawerId(null)}>✕</button>
+                <button type="button" className="cursor-pointer px-1.5 py-0.5 font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setTxDrawerId(null)}>✕</button>
               </div>
               <div className="grid grid-cols-3 gap-2.5 text-xs">
                 <div className="rounded-xl border border-subtle bg-surface p-3">
                   <div className="font-mono text-[10px] text-[#64748b] uppercase">Amount</div>
-                  <div className={cn("mt-0.5 font-mono text-sm font-bold tabular-nums", drawerTx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(drawerTx.amount)}</div>
+                  <div className={cn("mt-0.5 font-mono text-sm font-bold tabular-nums", drawerShown.amount < 0 ? "text-accent-red" : "text-accent-green")}>
+                    {formatSignedHkdDec(drawerShown.amount)}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-subtle bg-surface p-3">
                   <div className="font-mono text-[10px] text-[#64748b] uppercase">Date</div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-white">{drawerTx.date}</div>
+                  <div className="mt-1 font-mono text-xs font-semibold text-white">{drawerShown.date}</div>
                 </div>
                 <div className="rounded-xl border border-subtle bg-surface p-3">
                   <div className="font-mono text-[10px] text-[#64748b] uppercase">Account</div>
-                  <div className="mt-1 truncate font-mono text-xs font-semibold text-white">{drawerTx.source}</div>
+                  <div className="mt-1 truncate font-mono text-xs font-semibold text-white">{drawerShown.source}</div>
                 </div>
               </div>
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-xs font-medium text-[#94a3b8]">JSON Record Payload</span>
-                  <button type="button" className="cursor-pointer rounded-md border border-strong bg-elevated px-2.5 py-1 font-mono text-[10px] text-white" onClick={() => { void navigator.clipboard.writeText(JSON.stringify(drawerTx, null, 2)); os.toast("JSON Copied", "Transaction record copied to clipboard", "badge-blue") }}>Copy JSON</button>
+                  <button type="button" className="cursor-pointer rounded-md border border-strong bg-elevated px-2.5 py-1 font-mono text-[10px] text-white hover:bg-[#2c3140]" onClick={() => { void navigator.clipboard.writeText(JSON.stringify(drawerShown, null, 2)); os.toast("JSON Copied", "Transaction record copied to clipboard", "badge-blue") }}>Copy JSON</button>
                 </div>
-                <pre className="overflow-x-auto rounded-xl border border-subtle bg-[#0e1014] p-3.5 font-mono text-[11px] leading-relaxed text-[#e2e8f0]">{JSON.stringify(drawerTx, null, 2)}</pre>
+                <pre className="overflow-x-auto rounded-xl border border-subtle bg-[#0e1014] p-3.5 font-mono text-[11px] leading-relaxed" dangerouslySetInnerHTML={{ __html: highlightJson(drawerShown) }} />
               </div>
             </div>
-            <button type="button" className="mt-4 w-full cursor-pointer rounded-lg border border-subtle bg-surface py-2.5 text-xs font-medium text-white" onClick={() => os.setTxDrawerId(null)}>Close Drawer</button>
-          </aside>
-        </>
-      ) : null}
+            <button type="button" className="mt-4 w-full cursor-pointer rounded-lg border border-subtle bg-surface py-2.5 text-xs font-medium text-white hover:bg-elevated" onClick={() => os.setTxDrawerId(null)}>Close Drawer</button>
+          </>
+        ) : null}
+      </aside>
     </main>
   )
 }
 
-function FragmentGroup({ date, rows, onOpen, onEdit, onDelete }: { date: string; rows: Transaction[]; onOpen: (tx: Transaction) => void; onEdit: (tx: Transaction) => void; onDelete: (id: string) => void }) {
-  const label = parseIsoDate(date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Hong_Kong" })
+function formatDayHeader(iso: string) {
+  const dt = parseIsoDate(iso)
+  const wk = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getDay()]
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][dt.getMonth()]
+  return `${wk}, ${mon} ${dt.getDate()}, ${dt.getFullYear()}`
+}
+
+function TrashIcon() {
+  return (
+    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+    </svg>
+  )
+}
+
+function FragmentGroup({ date, rows, onEdit, onDelete }: { date: string; rows: Transaction[]; onEdit: (tx: Transaction) => void; onDelete: (id: string) => void }) {
+  const netAmt = rows.reduce((sum, tx) => sum + tx.amount, 0)
   return (
     <>
-      <tr className="bg-canvas/60">
-        <td colSpan={5} className="px-3 py-2 font-mono text-[11px] font-semibold tracking-wide text-[#94a3b8] uppercase">{label}</td>
+      <tr className="bg-canvas/85">
+        <td colSpan={4} className="px-3 py-2">
+          <div className="flex items-center justify-between font-mono text-[11px]">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-white">{formatDayHeader(date)}</span>
+              <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8]">{rows.length} {rows.length === 1 ? "item" : "items"}</span>
+            </div>
+            <span className={cn("font-semibold tabular-nums", netAmt < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(netAmt)}</span>
+          </div>
+        </td>
       </tr>
-      {rows.map((tx) => (
-        <tr key={tx.id} className="ledger-row cursor-pointer hover:bg-elevated/40" style={{ ["--row-accent" as string]: categoryMeta(tx.category).color }} onClick={() => onOpen(tx)}>
-          <td className="py-2.5 pl-3">
-            <div className="font-medium text-white">{tx.description}</div>
-            <div className="font-mono text-[10px] text-[#64748b]">{tx.source}</div>
-          </td>
-          <td className="px-3"><span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", categoryMeta(tx.category).badge)}>{tx.category}</span></td>
-          <td className="px-3 font-mono text-[#94a3b8]">{tx.date}</td>
-          <td className={cn("px-3 text-right font-mono font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
-          <td className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="mr-2 text-[11px] text-accent-blue hover:underline" onClick={() => onEdit(tx)}>Edit</button>
-            <button type="button" className="text-[11px] text-accent-red hover:underline" onClick={() => onDelete(tx.id)}>Delete</button>
-          </td>
-        </tr>
-      ))}
+      {rows.map((tx) => {
+        const meta = categoryMeta(tx.category)
+        return (
+          <tr key={tx.id} className="ledger-row cursor-pointer hover:bg-elevated/60" style={{ ["--row-accent" as string]: meta.color }} onClick={() => onEdit(tx)}>
+            <td className="w-12 py-3 pr-2 pl-3">
+              <span title={tx.category} className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg", meta.badge)}>
+                <CategoryIcon name={tx.category} className="h-4 w-4" />
+              </span>
+            </td>
+            <td className="px-2 py-3">
+              <div className="font-medium text-white">{tx.description}</div>
+              <div className="mt-0.5 font-mono text-[10px] text-[#64748b]">{tx.source}</div>
+            </td>
+            <td className={cn("px-3 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
+            <td className="w-12 py-3 pr-3 pl-2 text-right" onClick={(e) => e.stopPropagation()}>
+              <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-red" onClick={() => onDelete(tx.id)}>
+                <TrashIcon />
+              </button>
+            </td>
+          </tr>
+        )
+      })}
     </>
   )
 }

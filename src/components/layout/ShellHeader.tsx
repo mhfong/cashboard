@@ -87,22 +87,24 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           </span>
           <kbd className="rounded border border-subtle bg-chrome px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">⌘K</kbd>
         </button>
-        <button
-          type="button"
-          aria-pressed={layoutLocked}
-          aria-label={layoutLocked ? "Unlock dashboard layout" : "Lock dashboard layout"}
-          title={layoutLocked ? "Unlock dashboard cards to enable drag-and-drop repositioning" : "Lock dashboard layout to prevent accidental drag-and-drop"}
-          className={cn(
-            "inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-xs transition-colors",
-            layoutLocked ? "badge-amber hover:opacity-90" : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
-          )}
-          onClick={toggleLayoutLock}
-        >
-          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-            {layoutLocked ? <path d="M7 11V7a5 5 0 0 1 10 0v4" /> : <path d="M7 11V7a5 5 0 0 1 9.9-1" />}
-          </svg>
-        </button>
+        {onDashboard ? (
+          <button
+            type="button"
+            aria-pressed={layoutLocked}
+            aria-label={layoutLocked ? "Unlock dashboard layout" : "Lock dashboard layout"}
+            title={layoutLocked ? "Unlock dashboard cards to enable drag-and-drop repositioning" : "Lock dashboard layout to prevent accidental drag-and-drop"}
+            className={cn(
+              "inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-xs transition-colors",
+              layoutLocked ? "badge-amber hover:opacity-90" : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+            )}
+            onClick={toggleLayoutLock}
+          >
+            <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              {layoutLocked ? <path d="M7 11V7a5 5 0 0 1 10 0v4" /> : <path d="M7 11V7a5 5 0 0 1 9.9-1" />}
+            </svg>
+          </button>
+        ) : null}
         <Link to="/settings" className="cursor-pointer" title="Account & Settings">
           <GradientAvatar initials={initials} sizeClass="h-8 w-8" textClass="text-[11px]" />
         </Link>

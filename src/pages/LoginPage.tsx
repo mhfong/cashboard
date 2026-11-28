@@ -97,7 +97,7 @@ export function LoginPage() {
                 <>
                   Credentials are never validated, stored, or transmitted. Click{" "}
                   <strong className="text-accent-orange">Enter CashBoard</strong> or press{" "}
-                  <kbd className="rounded border border-subtle bg-elevated px-1 font-mono text-[#e2e8f0]">Enter</kbd> to launch.
+                  <kbd className="rounded border border-subtle bg-elevated px-1 py-0.2 font-mono text-[#e2e8f0]">Enter</kbd> to launch.
                 </>
               ) : (
                 "Requires both email and password before launching the preview shell (still local-only)."

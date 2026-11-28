@@ -9,7 +9,7 @@ import { useOs } from "@/os/store.tsx"
 
 export function AppShell() {
   const navigate = useNavigate()
-  const { setPaletteOpen, paletteOpen } = useOs()
+  const { paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal, setDeleteTxId } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -17,11 +17,18 @@ export function AppShell() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
         setPaletteOpen(!paletteOpen)
+      } else if (event.key === "Escape") {
+        setPaletteOpen(false)
+        setTxDrawerId(null)
+        setCardModal(null)
+        setTxModal(null)
+        setDeleteTxId(null)
+        setMenuOpen(false)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [paletteOpen, setPaletteOpen])
+  }, [paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal, setDeleteTxId])
 
   return (
     <div className="flex min-h-screen overflow-x-hidden bg-canvas text-[#e2e8f0]">

@@ -1,6 +1,7 @@
 export function formatHkdInt(value: number): string {
   const num = Math.round(Number(value) || 0)
-  return `HK$ ${Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+  const absStr = Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })
+  return (num < 0 ? "-HK$ " : "HK$ ") + absStr
 }
 
 export function formatHkdIntRaw(value: number): string {
