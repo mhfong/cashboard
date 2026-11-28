@@ -28,16 +28,19 @@ import {
 } from "@/os/logic.ts"
 import type {
   Bill,
+  CalMilestone,
   CardDraft,
+  CatDrillItem,
   ComboRange,
   CreditCard,
+  ExpenseCategory,
   Guardrail,
   HealthOverride,
   IbMarket,
   IbPerfRange,
   KpiId,
   LoginMode,
-  Milestone,
+  MonthHistory,
   PieDirection,
   PieShape,
   PieView,
@@ -52,6 +55,7 @@ import type {
 
 const LOCK_KEY = "cashboard_layout_locked_v1"
 const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
+const CAT_ORDER_KEY = "cashboard_cat_order_v1"
 
 function readLayoutLocked(): boolean {
   try {
@@ -75,6 +79,23 @@ function readKpiOrder(): KpiId[] {
   }
 }
 
+function readCatOrder(): ExpenseCategory[] {
+  const base = EXPENSE_CATEGORIES.map((cat) => ({ ...cat }))
+  try {
+    const saved = JSON.parse(localStorage.getItem(CAT_ORDER_KEY) || "[]") as string[]
+    if (Array.isArray(saved) && saved.length) {
+      base.sort((a, b) => {
+        const ia = saved.indexOf(a.id)
+        const ib = saved.indexOf(b.id)
+        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib)
+      })
+    }
+  } catch {
+    // preview-only
+  }
+  return base
+}
+
 type OsContextValue = ReturnType<typeof useOsState>
 
 const OsContext = createContext<OsContextValue | null>(null)
@@ -83,8 +104,13 @@ function useOsState() {
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
   const [layoutLocked, setLayoutLocked] = useState(readLayoutLocked)
-  const [timeframe, setTimeframe] = useState<Timeframe>("1Y")
+  const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
+  const [cashAccounts, setCashAccounts] = useState(() => CASH_ACCOUNTS.map((a) => ({ ...a })))
+  const [investmentAccounts, setInvestmentAccounts] = useState(() =>
+    INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
+  )
+  const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
   const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
@@ -110,11 +136,11 @@ function useOsState() {
   const [borrowLoanBalance, setBorrowLoanBalance] = useState(10000)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
   const [tlFilter, setTlFilter] = useState<"all" | "due" | "borrow">("all")
-  const [tlOffset, setTlOffset] = useState(0)
+  const [tlRecenter, setTlRecenter] = useState(0)
   const [calYear, setCalYear] = useState(2026)
   const [calMonth, setCalMonth] = useState(10)
   const [selectedCalDay, setSelectedCalDay] = useState(23)
-  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [customMilestones, setCustomMilestones] = useState<Record<string, CalMilestone[]>>({})
   const [txRange, setTxRange] = useState<TxRange>("ALL")
   const [txFlow, setTxFlow] = useState<TxFlow>("All")
   const [txSearch, setTxSearch] = useState("")
@@ -144,18 +170,18 @@ function useOsState() {
   const kpis = useMemo(
     () =>
       computeKpis(
-        CASH_ACCOUNTS,
-        INVESTMENT_ACCOUNTS,
+        cashAccounts,
+        investmentAccounts,
         creditCards,
         MONTHLY_SERIES,
         borrowLoanBalance
       ),
-    [creditCards, borrowLoanBalance]
+    [cashAccounts, investmentAccounts, creditCards, borrowLoanBalance]
   )
   const health = useMemo(
     () =>
       evaluateFinancialHealth({
-        cashAccounts: CASH_ACCOUNTS,
+        cashAccounts,
         creditCards,
         monthlySeries: MONTHLY_SERIES,
         guardrails,
@@ -163,7 +189,7 @@ function useOsState() {
         healthSimOverride,
         bills,
       }),
-    [creditCards, guardrails, thresholds, healthSimOverride, bills]
+    [cashAccounts, creditCards, guardrails, thresholds, healthSimOverride, bills]
   )
   const dueCount = billingDueCount(bills, creditCards)
 
@@ -193,6 +219,31 @@ function useOsState() {
       return next
     })
   }, [toast])
+
+  const setTimeframe = useCallback((tf: Timeframe) => {
+    setTimeframeState(tf)
+    if (tf === "6M") setComboRange("6M")
+    else if (tf === "ALL") setComboRange("ALL")
+    else setComboRange("YTD")
+  }, [])
+
+  const reorderCats = useCallback((fromId: string, toId: string) => {
+    setExpenseCategories((prev) => {
+      const next = [...prev]
+      const from = next.findIndex((cat) => cat.id === fromId)
+      const to = next.findIndex((cat) => cat.id === toId)
+      if (from < 0 || to < 0 || from === to) return prev
+      const [moved] = next.splice(from, 1)
+      if (!moved) return prev
+      next.splice(to, 0, moved)
+      try {
+        localStorage.setItem(CAT_ORDER_KEY, JSON.stringify(next.map((cat) => cat.id)))
+      } catch {
+        // preview-only
+      }
+      return next
+    })
+  }, [])
 
   const reorderKpis = useCallback((fromId: KpiId, toId: KpiId) => {
     setKpiOrder((prev) => {
@@ -225,12 +276,28 @@ function useOsState() {
     toast("Replay Init", "Replaying entrance animations", "badge-purple")
   }, [toast])
 
-  const drillToCategory = useCallback((category: string) => {
-    setTxCategory(category)
-    setTxReturnContext(category)
-    setTxRange("ALL")
-    setTxSearch("")
-  }, [])
+  const drillToCategory = useCallback(
+    (item: CatDrillItem, month: MonthHistory) => {
+      const parts = String(month.key || "2026-11").split("-")
+      const year = Number.parseInt(parts[0] ?? "2026", 10) || 2026
+      const monthIdx = (Number.parseInt(parts[1] ?? "11", 10) || 11) - 1
+      const lastDay = new Date(year, monthIdx + 1, 0).getDate()
+      const start = `${month.key}-01`
+      const end = `${month.key}-${String(lastDay).padStart(2, "0")}`
+      setTxCategory(item.categoryKey)
+      setTxFlow("All")
+      setTxSearch("")
+      setTxDateStart(start)
+      setTxDateEnd(end)
+      setTxReturnContext(item.name)
+      toast(
+        `${item.name} · ${month.label}`,
+        `Filtered transactions for ${start} to ${end}`,
+        item.badge ?? "badge-cyan"
+      )
+    },
+    [toast]
+  )
 
   const resetTxFilters = useCallback(() => {
     setTxRange("ALL")
@@ -277,6 +344,7 @@ function useOsState() {
     setPieSelectedId,
     kpiOrder,
     reorderKpis,
+    reorderCats,
     thresholds,
     setThresholds,
     guardrails,
@@ -293,16 +361,16 @@ function useOsState() {
     setExpandedCardIds,
     tlFilter,
     setTlFilter,
-    tlOffset,
-    setTlOffset,
+    tlRecenter,
+    setTlRecenter,
     calYear,
     setCalYear,
     calMonth,
     setCalMonth,
     selectedCalDay,
     setSelectedCalDay,
-    milestones,
-    setMilestones,
+    customMilestones,
+    setCustomMilestones,
     txRange,
     setTxRange,
     txFlow,
@@ -353,9 +421,11 @@ function useOsState() {
     setStmtNotice,
     deleteTxId,
     setDeleteTxId,
-    expenseCategories: EXPENSE_CATEGORIES,
-    cashAccounts: CASH_ACCOUNTS,
-    investmentAccounts: INVESTMENT_ACCOUNTS,
+    expenseCategories,
+    cashAccounts,
+    setCashAccounts,
+    investmentAccounts,
+    setInvestmentAccounts,
     monthlySeries: MONTHLY_SERIES,
   }
 }

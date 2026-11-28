@@ -150,6 +150,20 @@ export type IbPortfolio = {
 
 export type Milestone = { id: string; date: string; title: string }
 
+export type CalMilestone = {
+  title: string
+  amount: string
+  color: string
+  badge: string
+}
+
+export type CatDrillItem = {
+  id: string
+  name: string
+  categoryKey: string
+  badge?: string
+}
+
 export type Toast = {
   id: number
   title: string

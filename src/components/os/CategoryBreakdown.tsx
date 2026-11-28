@@ -1,73 +1,172 @@
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
-import { formatHkdInt } from "@/os/format.ts"
+import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
-import { categoryMeta, donutSlicePath, monthCategorySpend, treemapLayout } from "@/os/logic.ts"
+import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategorySpend } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
-import type { ExpenseCategory } from "@/os/types.ts"
 
-function buildDonutSlices(ordered: ExpenseCategory[], values: number[], total: number) {
-  return ordered.map((cat, i) => {
-    const value = values[i] ?? 0
-    const start = values.slice(0, i).reduce((sum, v) => sum + (v / total) * 360, 0)
-    const sweep = (value / total) * 360
-    return { cat, value, start, end: start + sweep, pct: (value / total) * 100 }
+type PieItem = {
+  id: string
+  name: string
+  categoryKey: string
+  value: number
+  monthlyAvg: number
+  color: string
+  badge: string
+}
+
+function buildDonutSlices(activeItems: PieItem[], totalVal: number, dir: number) {
+  const sorted = activeItems.slice().sort((a, b) => b.value - a.value)
+  let angle = 0
+  return sorted.map((item) => {
+    const sweep = totalVal > 0 ? (item.value / totalVal) * 360 : 0
+    const start = angle
+    const end = angle + dir * sweep
+    const mid = start + (dir * sweep) / 2
+    const rad = ((mid - 90) * Math.PI) / 180
+    const path = describeDonutArc(110, 110, 101, 65, start, end, 3.2)
+    angle = end
+    return {
+      item,
+      d: path,
+      popTx: (7.5 * Math.cos(rad)).toFixed(2),
+      popTy: (7.5 * Math.sin(rad)).toFixed(2),
+    }
   })
 }
 
 export function CategoryBreakdown() {
   const navigate = useNavigate()
   const os = useOs()
+  const { pieSelectedId, setPieSelectedId, setPieHoveredId } = os
+  const isExpense = os.pieView === "expense"
+  const isTreemap = os.pieShape === "treemap"
+  const month = CAT_MONTHLY_HISTORY[Math.max(0, Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex))]
   const cats = monthCategorySpend(os.expenseCategories, os.catMonthIndex)
   const hidden = new Set(os.pieHiddenIds)
-  const visible = cats.filter((c) => !hidden.has(c.id) && (os.pieView === "assets" || c.spent > 0 || true))
-  const sorted = [...visible].sort((a, b) => (os.pieView === "assets" ? b.monthlyAvg - a.monthlyAvg : b.spent - a.spent))
-  const ordered = os.pieDirection === "ccw" ? [...sorted].reverse() : sorted
-  const values = ordered.map((c) => (os.pieView === "assets" ? c.monthlyAvg : c.spent))
-  const total = values.reduce((s, v) => s + v, 0) || 1
-  const avgTotal = cats.reduce((s, c) => s + c.monthlyAvg, 0)
-  const month = CAT_MONTHLY_HISTORY[os.catMonthIndex]
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const treemapRef = useRef<HTMLDivElement>(null)
+  const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; item: PieItem } | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const suppressClick = useRef(false)
 
-  const slices = buildDonutSlices(ordered, values, total)
+  const items: PieItem[] = useMemo(() => {
+    if (isExpense) {
+      return cats.map((cat) => {
+        const meta = categoryMeta(cat.categoryKey)
+        return {
+          id: cat.id,
+          name: cat.name,
+          categoryKey: cat.categoryKey,
+          value: cat.spent,
+          monthlyAvg: cat.monthlyAvg,
+          color: meta.color,
+          badge: meta.badge,
+        }
+      })
+    }
+    const cashTotal = os.cashAccounts.reduce((sum, account) => sum + account.balance, 0)
+    const etfBal = os.investmentAccounts[0]?.balance || 312000
+    const mmfBal = os.investmentAccounts[1]?.balance || 112000
+    const invMeta = categoryMeta("Investments")
+    const cashMeta = categoryMeta("Income")
+    return [
+      { id: "asset-etf", name: "Global & HSI ETFs", categoryKey: "Investments", value: etfBal, monthlyAvg: 0, color: "#76b9f0", badge: invMeta.badge },
+      { id: "asset-mmf", name: "HKD Money Market", categoryKey: "Investments", value: mmfBal, monthlyAvg: 0, color: "#56d4c8", badge: "badge-cyan" },
+      { id: "asset-cash", name: "Liquid Cash Vault", categoryKey: "Income", value: cashTotal, monthlyAvg: 0, color: "#68d391", badge: cashMeta.badge },
+    ]
+  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts])
 
-  const tree = treemapLayout(
-    ordered.map((c, i) => ({ id: c.id, value: values[i] || 1 })),
-    100,
-    100
+  const activeItems = items.filter((item) => item.value > 0 && !hidden.has(item.id))
+  const totalVal = activeItems.reduce((sum, item) => sum + item.value, 0)
+  const totalAvg = isExpense ? items.reduce((sum, item) => sum + item.monthlyAvg, 0) : 0
+  const dir = os.pieDirection === "ccw" ? -1 : 1
+  const slices = useMemo(
+    () => (isTreemap ? [] : buildDonutSlices(activeItems, totalVal, dir)),
+    [activeItems, dir, isTreemap, totalVal]
   )
 
-  function onCatClick(id: string, name: string) {
-    if (os.pieSelectedId === id) {
-      os.drillToCategory(name)
-      navigate("/transactions")
+  useEffect(() => {
+    const el = treemapRef.current
+    if (!el || !isTreemap) return
+    const measure = () => setTmSize({ w: Math.max(240, el.clientWidth || 320), h: el.clientHeight || 360 })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [isTreemap])
+
+  useEffect(() => {
+    function onDoc(event: MouseEvent) {
+      if (!pieSelectedId) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest(".pie-leg-row")) return
+      setPieSelectedId(null)
+      setPieHoveredId(null)
+    }
+    document.addEventListener("click", onDoc)
+    return () => document.removeEventListener("click", onDoc)
+  }, [pieSelectedId, setPieSelectedId, setPieHoveredId])
+
+  const tree = isTreemap ? computeTreemapRects(activeItems, 0, 0, tmSize.w, tmSize.h) : []
+  const focusId = os.pieHoveredId || os.pieSelectedId
+  const focus = focusId ? items.find((item) => item.id === focusId) : null
+  const pctAvg = totalAvg > 0 ? Math.round((totalVal / totalAvg) * 100) : 0
+
+  function showTip(item: PieItem, clientX: number, clientY: number) {
+    const rect = wrapperRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setTooltip({
+      item,
+      x: Math.min(rect.width - 185, Math.max(4, clientX - rect.left + 12)),
+      y: Math.max(4, clientY - rect.top - 58),
+    })
+  }
+
+  function onCatClick(item: PieItem) {
+    if (suppressClick.current || !isExpense || !month) return
+    if (os.pieSelectedId !== item.id) {
+      os.setPieSelectedId(item.id)
       return
     }
-    os.setPieSelectedId(id)
+    os.setPieSelectedId(null)
+    os.setPieHoveredId(null)
+    os.drillToCategory(item, month)
+    navigate("/transactions")
   }
 
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
-        <h2 className="text-sm font-semibold text-white">Category Breakdown & Expense Thresholds</h2>
-        <div className="flex flex-wrap items-center gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-white">
+            {isExpense ? "Category Breakdown & Expense Thresholds" : "Asset Allocation Breakdown"}
+          </h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
           <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 text-[11px] font-medium">
-            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "expense" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieView("expense")}>By Spending</button>
-            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "assets" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieView("assets")}>By Assets</button>
+            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "expense" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieView("expense"); os.setPieHoveredId(null); os.setPieSelectedId(null) }}>By Spending</button>
+            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "assets" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieView("assets"); os.setPieHoveredId(null); os.setPieSelectedId(null) }}>By Assets</button>
           </div>
           <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "donut" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieShape("donut")}>Donut</button>
-            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "treemap" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieShape("treemap")}>Treemap</button>
+            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "donut" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("donut"); os.setPieHoveredId(null) }}>Donut</button>
+            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "treemap" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("treemap"); os.setPieHoveredId(null) }}>Treemap</button>
           </div>
-          <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" title="Sort slices descending clockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "cw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("cw")}>↻ CW</button>
-            <button type="button" title="Sort slices descending anticlockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "ccw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("ccw")}>↺ CCW</button>
-          </div>
-          {os.pieView === "expense" ? (
+          {!isTreemap ? (
+            <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
+              <button type="button" title="Sort slices descending clockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "cw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("cw")}>↻ CW</button>
+              <button type="button" title="Sort slices descending anticlockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "ccw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("ccw")}>↺ CCW</button>
+            </div>
+          ) : null}
+          {isExpense ? (
             <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-              <button type="button" aria-label="Previous Month" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
+              <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
               <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
-              <button type="button" aria-label="Next Month" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => os.setCatMonthIndex(Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex + 1))}>›</button>
+              <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= CAT_MONTHLY_HISTORY.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex + 1))}>›</button>
             </div>
           ) : null}
         </div>
@@ -75,97 +174,233 @@ export function CategoryBreakdown() {
 
       <div className="mt-3.5 grid grid-cols-1 items-start gap-3.5 sm:mt-4 sm:gap-5 lg:grid-cols-12">
         <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 sm:p-3 lg:col-span-4">
-          <div className="relative flex w-full items-center justify-center py-0 select-none">
-            {os.pieShape === "donut" ? (
+          <div ref={wrapperRef} className="relative flex w-full items-center justify-center py-0 select-none">
+            {!isTreemap ? (
               <svg className="donut-reveal h-[276px] w-[276px] max-w-full overflow-visible sm:h-[296px] sm:w-[296px]" viewBox="0 0 220 220">
-                {slices.map((slice) => {
-                  const color = categoryMeta(slice.cat.name).color
-                  const hot = os.pieHoveredId === slice.cat.id || os.pieSelectedId === slice.cat.id
+                {slices.length ? slices.map((slice) => {
+                  if (!slice.d) return null
+                  const isHov = focusId === slice.item.id
+                  const isDim = Boolean(focusId) && !isHov
                   return (
                     <path
-                      key={slice.cat.id}
-                      className={cn("pie-slice", hot && "is-hot")}
-                      d={donutSlicePath(110, 110, 96, 58, slice.start, Math.max(slice.start + 0.4, slice.end))}
-                      fill={color}
-                      opacity={os.pieHoveredId && os.pieHoveredId !== slice.cat.id ? 0.35 : 0.95}
-                      onMouseEnter={() => os.setPieHoveredId(slice.cat.id)}
-                      onMouseLeave={() => os.setPieHoveredId(null)}
-                      onClick={() => onCatClick(slice.cat.id, slice.cat.name)}
+                      key={slice.item.id}
+                      className="pie-slice"
+                      d={slice.d}
+                      fill={slice.item.color}
+                      fillOpacity={isHov ? 0.46 : 0.26}
+                      stroke={slice.item.color}
+                      strokeWidth={isHov ? 2.4 : 1.6}
+                      strokeOpacity={isHov ? 1 : 0.88}
+                      style={{
+                        transform: `translate(${isHov ? slice.popTx : 0}px, ${isHov ? slice.popTy : 0}px)`,
+                        opacity: isDim ? 0.42 : 1,
+                        filter: isHov ? `drop-shadow(0 0 8px ${slice.item.color}66)` : "none",
+                      }}
+                      onMouseEnter={() => os.setPieHoveredId(slice.item.id)}
+                      onMouseMove={(e) => showTip(slice.item, e.clientX, e.clientY)}
+                      onMouseLeave={() => { os.setPieHoveredId(null); setTooltip(null) }}
                     />
                   )
-                })}
+                }) : (
+                  <circle cx="110" cy="110" r="84" fill="none" stroke="#282c37" strokeWidth="26" />
+                )}
               </svg>
             ) : (
-              <div className="relative h-[360px] w-full overflow-hidden rounded-lg bg-canvas sm:h-[390px]">
+              <div ref={treemapRef} className="relative h-[360px] w-full overflow-hidden rounded-lg bg-canvas sm:h-[390px]">
                 {tree.map((box) => {
-                  const cat = ordered.find((c) => c.id === box.id)
-                  if (!cat) return null
-                  const color = categoryMeta(cat.name).color
+                  const pct = totalVal > 0 ? ((box.item.value / totalVal) * 100).toFixed(1) : "0.0"
+                  const compact = box.w < 78 || box.h < 48
+                  const isHov = focusId === box.item.id
+                  const isDim = Boolean(focusId) && !isHov
                   return (
-                    <button
-                      key={box.id}
-                      type="button"
-                      className="absolute overflow-hidden border border-canvas text-left"
-                      style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%`, background: color }}
-                      onClick={() => onCatClick(cat.id, cat.name)}
+                    <div
+                      key={box.item.id}
+                      className="treemap-tile absolute flex flex-col items-center justify-center overflow-hidden p-1.5 text-center select-none"
+                      style={{
+                        left: box.x,
+                        top: box.y,
+                        width: Math.max(0, box.w - 1),
+                        height: Math.max(0, box.h - 1),
+                        background: `${box.item.color}26`,
+                        border: `1px solid ${box.item.color}66`,
+                        opacity: isDim ? 0.45 : 1,
+                        filter: isHov ? "brightness(1.22)" : "none",
+                      }}
+                      onMouseEnter={() => os.setPieHoveredId(box.item.id)}
+                      onMouseLeave={() => os.setPieHoveredId(null)}
                     >
-                      <span className="block p-1.5 text-[10px] font-semibold text-[#13151a]">{cat.name}</span>
-                    </button>
+                      <div className={cn("max-w-full truncate leading-tight font-semibold text-white", compact ? "text-[10px]" : "text-xs")}>{box.item.name}</div>
+                      <div className={cn("mt-0.5 font-mono font-semibold tabular-nums", compact ? "text-[10px]" : "text-[11px]")} style={{ color: box.item.color }}>{pct}%</div>
+                    </div>
                   )
                 })}
               </div>
             )}
-            {os.pieShape === "donut" ? (
+            {!isTreemap ? (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                <span className="text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">{os.pieView === "expense" ? "NOV26 EXPENSE" : "ASSETS MIX"}</span>
-                <span className="mt-0.5 font-mono text-xl font-semibold text-white tabular-nums">{formatHkdInt(total)}</span>
+                <span className="text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
+                  {focus && totalVal > 0 ? focus.name.toUpperCase() : isExpense ? `${getShortMonthCode(month?.label ?? "Nov 2026")} EXPENSE` : "TOTAL ASSETS"}
+                </span>
+                <span className="mt-0.5 font-mono text-xl font-semibold text-white tabular-nums">
+                  {focus && totalVal > 0 ? `${((focus.value / totalVal) * 100).toFixed(1)}%` : formatHkdInt(totalVal)}
+                </span>
+                {focus && totalVal > 0 ? (
+                  <span className="mt-0.5 font-mono text-[11px]" style={{ color: focus.color }}>{formatHkdInt(focus.value)}</span>
+                ) : null}
+              </div>
+            ) : null}
+            {tooltip ? (
+              <div className="pointer-events-none absolute z-30 min-w-[185px] rounded-xl border border-strong bg-chrome/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
+                <div className="mb-1 flex items-center justify-between gap-2 border-b border-subtle pb-1">
+                  <span className="flex items-center gap-1.5 font-medium text-white">
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tooltip.item.color }} />
+                    <span>{tooltip.item.name}</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums" style={{ color: tooltip.item.color }}>
+                    {totalVal > 0 ? ((tooltip.item.value / totalVal) * 100).toFixed(1) : "0.0"}%
+                  </span>
+                </div>
+                <div className="space-y-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
+                  <div className="flex justify-between gap-3"><span>Amount:</span><span className="text-white">{formatHkdInt(tooltip.item.value)}</span></div>
+                  {isExpense && tooltip.item.monthlyAvg > 0 ? (
+                    <div className="flex justify-between gap-3">
+                      <span>vs Monthly Avg:</span>
+                      <span className={(() => {
+                        const ratio = Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)
+                        return ratio > 100 ? "text-accent-red" : ratio >= 80 ? "text-accent-amber" : "text-accent-green"
+                      })()}>
+                        {Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)}% of avg
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             ) : null}
           </div>
           <div className="w-full space-y-2.5 border-t border-subtle/80 pt-3 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#64748b]">Total vs Monthly Avg</span>
-              <strong className="font-mono text-white tabular-nums">{formatHkdInt(total)} / {formatHkdInt(avgTotal)} ({Math.round((total / avgTotal) * 100)}%)</strong>
+              <span className="text-[#64748b]">{isExpense ? `${month?.label ?? "Nov 2026"} vs Monthly Avg` : "Total Tracked Assets"}</span>
+              <strong className="font-mono text-white tabular-nums">
+                {isExpense ? `${formatHkdInt(totalVal)} / ${formatHkdInt(totalAvg)} (${pctAvg}%)` : formatHkdInt(totalVal)}
+              </strong>
             </div>
-            <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b]">
-              <span className="flex items-center gap-1 text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />&lt;80% OK</span>
-              <span className="flex items-center gap-1 text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />80–100% Warn</span>
-              <span className="flex items-center gap-1 text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt;100% Crit</span>
-            </div>
+            {isExpense ? (
+              <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b]">
+                <span className="flex items-center gap-1 text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />&lt;80% OK</span>
+                <span className="flex items-center gap-1 text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />80–100% Warn</span>
+                <span className="flex items-center gap-1 text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt;100% Crit</span>
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="lg:col-span-8">
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            {sorted.map((cat) => {
-              const ratio = cat.monthlyAvg > 0 ? cat.spent / cat.monthlyAvg : 0
-              const pct = Math.min(140, ratio * 100)
-              const tone = ratio > 1 ? "crit" : ratio >= 0.8 ? "warn" : "ok"
-              const meta = categoryMeta(cat.name)
-              const hot = os.pieHoveredId === cat.id || os.pieSelectedId === cat.id
+            {items.map((item) => {
+              const isHidden = hidden.has(item.id)
+              const isHovered = os.pieHoveredId === item.id
+              const isSelected = os.pieSelectedId === item.id
+              const pctShare = totalVal > 0 ? ((item.value / totalVal) * 100).toFixed(1) : "0.0"
+              const ratio = isExpense && item.monthlyAvg > 0 ? (item.value / item.monthlyAvg) * 100 : 0
+              const ratioInt = Math.round(ratio)
+              const isCrit = isExpense && ratio > 100
+              const isWarn = isExpense && ratio >= 80 && ratio <= 100
+              const barWidth = isExpense ? Math.min(100, Math.max(item.value > 0 ? 4 : 0, ratio)) : Math.min(100, Number(pctShare))
               return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={cn("pie-leg-row flex cursor-pointer items-center gap-2.5 rounded-xl border border-subtle bg-canvas/40 p-2.5 text-left", hot && "is-selected")}
-                  style={{ ["--cat-color" as string]: meta.color }}
-                  onMouseEnter={() => os.setPieHoveredId(cat.id)}
-                  onMouseLeave={() => os.setPieHoveredId(null)}
-                  onClick={() => onCatClick(cat.id, cat.name)}
+                <div
+                  key={item.id}
+                  data-cat-id={item.id}
+                  draggable={!os.layoutLocked && isExpense}
+                  style={{ ["--cat-color" as string]: item.color }}
+                  className={cn(
+                    "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-2.5",
+                    isCrit ? "border-accent-red/40 threshold-row-crit" : isWarn ? "border-accent-amber/40 threshold-row-warn" : "border-subtle",
+                    isHovered && "is-hovered",
+                    isSelected && "is-selected",
+                    isHidden && "is-hidden-cat",
+                    dragId === item.id && "cat-dragging",
+                    overId === item.id && "cat-drag-over"
+                  )}
+                  onMouseEnter={() => os.setPieHoveredId(item.id)}
+                  onMouseLeave={() => { if (os.pieHoveredId === item.id) os.setPieHoveredId(null) }}
+                  onClick={() => onCatClick(item)}
+                  onDragStart={(e) => {
+                    if (os.layoutLocked || !isExpense) {
+                      e.preventDefault()
+                      return
+                    }
+                    setDragId(item.id)
+                    suppressClick.current = true
+                    e.dataTransfer.effectAllowed = "move"
+                    e.dataTransfer.setData("text/plain", item.id)
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null)
+                    setOverId(null)
+                    window.setTimeout(() => { suppressClick.current = false }, 40)
+                  }}
+                  onDragOver={(e) => {
+                    if (os.layoutLocked || !dragId || dragId === item.id) return
+                    e.preventDefault()
+                    setOverId(item.id)
+                  }}
+                  onDragLeave={() => { if (overId === item.id) setOverId(null) }}
+                  onDrop={(e) => {
+                    if (os.layoutLocked || !dragId || dragId === item.id) return
+                    e.preventDefault()
+                    setOverId(null)
+                    os.reorderCats(dragId, item.id)
+                  }}
                 >
-                  <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", meta.badge)}>
-                    <CategoryIcon name={cat.name} className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="truncate font-medium text-white">{cat.name}</span>
-                      <span className="font-mono text-[11px] text-white tabular-nums">{formatHkdInt(cat.spent)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      {isExpense ? (
+                        <svg className="cat-grip h-3 w-3 shrink-0 text-[#64748b]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+                          <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
+                        </svg>
+                      ) : null}
+                      <span className={cn("cat-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", item.badge)}>
+                        <CategoryIcon name={item.categoryKey} className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className={cn("truncate text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
+                          {isExpense ? (
+                            <>
+                              <span className={cn(
+                                "shrink-0 font-mono text-[11px] font-bold tabular-nums",
+                                isCrit ? "text-accent-red drop-shadow-[0_0_8px_rgba(240,113,120,0.65)]" : isWarn ? "text-accent-amber" : item.value > 0 ? "text-accent-green" : "text-[#64748b]"
+                              )}>{ratioInt}%</span>
+                              {isCrit ? (
+                                <span title="Critical: Exceeded 100% of monthly average" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
+                                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                                </span>
+                              ) : isWarn ? (
+                                <span title="Warning: 80–100% of monthly average" className="inline-flex shrink-0 items-center justify-center text-accent-amber">
+                                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                                </span>
+                              ) : null}
+                              <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
+                            </>
+                          ) : null}
+                        </div>
+                        {!isExpense ? <div className="font-mono text-[10px] text-[#64748b] tabular-nums">{pctShare}% share</div> : null}
+                      </div>
                     </div>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-chrome">
-                      <div className={cn("h-full rounded-full", tone === "ok" && "threshold-bar-ok", tone === "warn" && "threshold-bar-warn", tone === "crit" && "threshold-bar-crit")} style={{ width: `${pct}%` }} />
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      {isExpense ? (
+                        <div className="whitespace-nowrap text-xs font-semibold text-white">${Math.round(item.value)}<span className="font-normal text-[#64748b]">/${Math.round(item.monthlyAvg)}</span></div>
+                      ) : (
+                        <div className="text-xs font-semibold text-white">{formatHkdInt(item.value)}</div>
+                      )}
                     </div>
-                    <div className="mt-1 font-mono text-[10px] text-[#64748b]">{Math.round(ratio * 100)}% of avg {formatHkdInt(cat.monthlyAvg)}</div>
                   </div>
-                </button>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                    <div
+                      className={cn("h-full rounded-full transition-all duration-300", isExpense && (isCrit ? "threshold-bar-crit" : isWarn ? "threshold-bar-warn" : "threshold-bar-ok"))}
+                      style={{ width: `${barWidth.toFixed(1)}%`, ...(!isExpense ? { backgroundColor: item.color } : {}) }}
+                    />
+                  </div>
+                </div>
               )
             })}
           </div>
@@ -177,6 +412,11 @@ export function CategoryBreakdown() {
             ? <>Click once to select · Click again to view transactions · <span className="text-accent-amber">Layout locked</span></>
             : "Click once to select · Click again to view transactions · Drag cards to reorder"}
         </span>
+        {os.pieHiddenIds.length ? (
+          <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
+        ) : (
+          <button type="button" id="btn-reset-pie" className="hidden cursor-pointer font-mono text-[11px] text-accent-blue hover:underline">Reset excluded</button>
+        )}
       </div>
     </section>
   )

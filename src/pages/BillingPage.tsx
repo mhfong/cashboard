@@ -1,12 +1,16 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
-import { addDaysIso, formatHkdInt } from "@/os/format.ts"
-import { getCardBorrowDate, getCardStatementDue, getCardTotalSpent } from "@/os/logic.ts"
+import { addDaysIso, daysBetweenIso, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
+import { getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
-const CARD_TONES = ["from-[#3a1d1a] to-[#1b1e26]", "from-[#1a2a3a] to-[#1b1e26]", "from-[#1a2e28] to-[#1b1e26]", "from-[#2a1d3a] to-[#1b1e26]"]
+const TL_START = "2026-11-10"
+const TL_DAYS = 36
+const TL_COL = 86
+const TL_LABEL = 124
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 export function BillingPage() {
   const os = useOs()
@@ -17,57 +21,136 @@ export function BillingPage() {
   const covered = cash >= nextDue
 
   function payCard(card: CreditCard) {
-    os.setCreditCards((prev) => prev.map((c) => c.id === card.id ? { ...c, paidThisCycle: true, statementBalance: 0, unpaidBalance: getCardTotalSpent(c) - getCardStatementDue(c) } : c))
-    os.setStmtNotice(true)
-            os.toast("Statement Paid", `${card.name} preview payment — no external bank connection or fund movement is triggered`, "badge-blue")
+    const due = getCardStatementDue(card)
+    if (due <= 0) return
+    os.setCreditCards((prev) =>
+      prev.map((c) =>
+        c.id === card.id
+          ? { ...c, statementBalance: 0, unpaidBalance: getCardPostSpent(c), paidThisCycle: true }
+          : c
+      )
+    )
+    os.setCashAccounts((prev) =>
+      prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
+    )
+    os.setTransactions((prev) => [
+      {
+        id: nextTxId(prev),
+        date: os.todayISO,
+        description: `${card.name} Statement Settlement`,
+        category: "Credit Payment",
+        status: "Paid",
+        amount: -due,
+        source: "HSBC Checking",
+      },
+      ...prev,
+    ])
+    os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green")
   }
+
   function borrowCard(card: CreditCard) {
-    const amt = Math.min(card.maxBorrowCredit, 5000)
-    os.setCreditCards((prev) => prev.map((c) => c.id === card.id ? { ...c, borrowScheduled: true, borrowedThisCycle: true } : c))
-    os.setBorrowLoanBalance((v) => v + amt)
-    os.toast("Borrow Scheduled", `${card.name} +${formatHkdInt(amt)} preview loan`, "badge-gold")
+    if (card.borrowedThisCycle) return
+    const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
+    if (maxBorrow <= 0) return
+    os.setCreditCards((prev) =>
+      prev.map((c) => {
+        if (c.id !== card.id) return c
+        const post = getCardPostSpent(c) + maxBorrow
+        return {
+          ...c,
+          borrowedThisCycle: true,
+          postStatementSpent: post,
+          unpaidBalance: getCardStatementDue(c) + post,
+        }
+      })
+    )
+    os.setCashAccounts((prev) =>
+      prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
+    )
+    os.setBorrowLoanBalance((v) => v + maxBorrow)
+    os.setTransactions((prev) => [
+      {
+        id: nextTxId(prev),
+        date: os.todayISO,
+        description: `${card.name} Max Borrow Draw`,
+        category: "Borrow Draw",
+        status: "Cleared",
+        amount: maxBorrow,
+        source: card.name,
+      },
+      ...prev,
+    ])
+    os.toast("Borrow Completed", `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`, "badge-purple")
+  }
+
+  function runBorrowAutomation() {
+    const eligible = os.creditCards.filter((c) => c.maxBorrowCredit > 0)
+    os.setCreditCards((prev) => prev.map((c) => (c.maxBorrowCredit > 0 ? { ...c, borrowScheduled: true } : c)))
+    os.toast("Borrow Automation Armed", `${eligible.length} card borrow dates synchronized (statement + 1d)`, "badge-green")
   }
 
   function saveCard() {
     const d = os.cardModal
     if (!d) return
     if (d.id) {
-      os.setCreditCards((prev) => prev.map((c) => c.id === d.id ? {
-        ...c,
-        creditLimit: Number(d.creditLimit) || c.creditLimit,
-        maxBorrowCredit: Number(d.maxBorrowCredit) || 0,
-        statementBalance: Number(d.statementBalance) || 0,
-        postStatementSpent: Number(d.postStatementSpent) || 0,
-        unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
-        statementDate: d.statementDate,
-        dueDate: d.dueDate,
-      } : c))
-      os.toast("Card Updated", "Dates sync across Timeline & Calendar", "badge-amber")
+      os.setCreditCards((prev) =>
+        prev.map((c) =>
+          c.id === d.id
+            ? {
+                ...c,
+                creditLimit: Math.max(500, Number(d.creditLimit) || c.creditLimit),
+                maxBorrowCredit: Math.max(0, Number(d.maxBorrowCredit) || 0),
+                statementBalance: Math.max(0, Number(d.statementBalance) || 0),
+                postStatementSpent: Math.max(0, Number(d.postStatementSpent) || 0),
+                unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
+                statementDate: d.statementDate || c.statementDate,
+                dueDate: d.dueDate || c.dueDate,
+              }
+            : c
+        )
+      )
+      os.toast("Card Updated", `${d.name || "Card"} schedule synced across Timeline & Calendar`, "badge-blue")
     } else {
-      const id = `cc-${Date.now()}`
-      os.setCreditCards((prev) => [...prev, {
-        id,
-        name: d.name || "New Card",
-        last4: d.last4 || "0000",
-        creditLimit: Number(d.creditLimit) || 80000,
-        maxBorrowCredit: Number(d.maxBorrowCredit) || 0,
-        statementBalance: Number(d.statementBalance) || 0,
-        postStatementSpent: Number(d.postStatementSpent) || 0,
-        unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
-        statementDate: d.statementDate,
-        dueDate: d.dueDate,
-        paidThisCycle: false,
-        borrowScheduled: false,
-        borrowedThisCycle: false,
-      }])
+      os.setCreditCards((prev) => [
+        ...prev,
+        {
+          id: `cc-${Date.now()}`,
+          name: d.name || "New Card",
+          last4: d.last4 || "0000",
+          creditLimit: Number(d.creditLimit) || 80000,
+          maxBorrowCredit: Number(d.maxBorrowCredit) || 0,
+          statementBalance: Number(d.statementBalance) || 0,
+          postStatementSpent: Number(d.postStatementSpent) || 0,
+          unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
+          statementDate: d.statementDate,
+          dueDate: d.dueDate,
+          paidThisCycle: false,
+          borrowScheduled: false,
+          borrowedThisCycle: false,
+        },
+      ])
       os.toast("Card Added", d.name || "New Card", "badge-green")
     }
     os.setCardModal(null)
   }
 
+  function openEdit(card: CreditCard) {
+    os.setCardModal({
+      id: card.id,
+      name: card.name,
+      last4: card.last4,
+      creditLimit: String(card.creditLimit),
+      maxBorrowCredit: String(card.maxBorrowCredit),
+      statementBalance: String(getCardStatementDue(card)),
+      postStatementSpent: String(getCardPostSpent(card)),
+      statementDate: card.statementDate,
+      dueDate: card.dueDate,
+    })
+  }
+
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6">
-      <PageTitle title="Billing" />
+      <PageTitle />
       {os.stmtNotice ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#76b9f0]/30 bg-[#76b9f0]/10 p-3.5 text-xs">
           <div className="flex items-center gap-2.5">
@@ -107,48 +190,94 @@ export function BillingPage() {
             <p className="mt-0.5 text-xs text-[#64748b]">Statement & Due Date edits sync across Timeline & Calendar</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="cursor-pointer rounded-lg badge-purple px-3 py-1.5 text-xs font-semibold hover:opacity-90" onClick={() => os.toast("Borrow Date Automation", "Preview-only borrow dates aligned to statement + 1d", "badge-purple")}>Run Borrow Date Automation</button>
+            <button type="button" className="cursor-pointer rounded-lg badge-purple px-3 py-1.5 text-xs font-semibold hover:opacity-90" onClick={runBorrowAutomation}>Run Borrow Date Automation</button>
             <button type="button" className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-orange px-3.5 py-1.5 text-xs font-semibold text-[#13151a] hover:bg-[#eda772]" onClick={() => os.setCardModal({ id: null, name: "", last4: "", creditLimit: "80000", maxBorrowCredit: "12000", statementBalance: "0", postStatementSpent: "0", statementDate: "2026-11-25", dueDate: "2026-12-10" })}>
               <span>+</span><span>Add New Card</span>
             </button>
           </div>
         </div>
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-          {os.creditCards.map((card, i) => {
-            const due = getCardStatementDue(card)
-            const spent = getCardTotalSpent(card)
-            const util = card.creditLimit > 0 ? (spent / card.creditLimit) * 100 : 0
-            const expanded = os.expandedCardIds.includes(card.id)
+          {os.creditCards.map((card) => {
+            const stmtDue = getCardStatementDue(card)
+            const postSpent = getCardPostSpent(card)
+            const totalSpent = stmtDue + postSpent
+            const limit = Math.max(1, Number(card.creditLimit) || 1)
+            const beforePct = Math.min(100, (stmtDue / limit) * 100)
+            const afterPct = Math.min(Math.max(0, 100 - beforePct), (postSpent / limit) * 100)
+            const utilPct = ((totalSpent / limit) * 100).toFixed(1)
+            const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
+            const canBorrow = maxBorrow > 0 && !card.borrowedThisCycle
+            const daysToDue = daysBetweenIso(os.todayISO, card.dueDate)
+            const isCriticalDue = stmtDue > 0 && daysToDue <= 3
+            const dueCountdown = daysToDue < 0 ? `${Math.abs(daysToDue)}d overdue` : daysToDue === 0 ? "Due today" : `${daysToDue}d left`
+            const borrowLabel = card.borrowedThisCycle ? "Borrowed" : maxBorrow > 0 ? "Borrow" : "No Borrow"
             return (
-              <div key={card.id} className="billing-card-item cursor-pointer rounded-xl border border-subtle bg-canvas p-4" onClick={() => os.setExpandedCardIds((ids) => ids.includes(card.id) ? ids.filter((id) => id !== card.id) : [...ids, card.id])}>
-                <div className={cn("rounded-xl bg-gradient-to-br p-4", CARD_TONES[i % CARD_TONES.length])}>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-sm font-semibold text-white">{card.name}</div>
-                      <div className="mt-1 font-mono text-xs tracking-[0.2em] text-[#94a3b8]">···· {card.last4}</div>
+              <div
+                key={card.id}
+                title="Click card to edit details"
+                className={cn(
+                  "billing-card-item cursor-pointer rounded-xl border bg-canvas p-4",
+                  isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60"
+                )}
+                onClick={() => openEdit(card)}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-white">{card.name}</span>
+                      <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 font-mono text-[10px] text-[#94a3b8]">•••• {card.last4}</span>
+                      <span className="billing-card-edit-hint inline-flex shrink-0 items-center gap-1 font-mono text-[10px] text-accent-orange">
+                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+                        <span>Edit</span>
+                      </span>
                     </div>
-                    <span className="billing-card-edit-hint font-mono text-[10px] text-accent-orange">Edit</span>
+                    <div className="mt-0.5 font-mono text-[11px] text-[#64748b] tabular-nums">Limit {formatHkdInt(limit)} · Util {utilPct}%</div>
                   </div>
-                  <div className="mt-4 flex items-end justify-between">
-                    <div>
-                      <div className="font-mono text-[10px] text-[#64748b]">STATEMENT DUE</div>
-                      <div className="font-mono text-lg font-semibold text-white tabular-nums">{formatHkdInt(due)}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono text-[10px] text-[#64748b]">UTIL {util.toFixed(0)}%</div>
-                      <div className="font-mono text-[11px] text-[#94a3b8]">Due {card.dueDate}</div>
-                    </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : card.borrowedThisCycle ? "Already borrowed this month" : "No borrow limit set"}
+                      disabled={!canBorrow}
+                      className={cn("btn-borrow-card rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-purple cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+                      onClick={(e) => { e.stopPropagation(); borrowCard(card) }}
+                    >
+                      {borrowLabel}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={stmtDue <= 0}
+                      className={cn("btn-pay-card rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", stmtDue > 0 ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+                      onClick={(e) => { e.stopPropagation(); payCard(card) }}
+                    >
+                      {stmtDue > 0 ? "Pay Due" : "Paid"}
+                    </button>
                   </div>
                 </div>
-                <div className="mt-3 flex gap-2 text-xs">
-                  <button type="button" className="flex-1 rounded-lg badge-blue px-2 py-1.5 font-semibold" onClick={(e) => { e.stopPropagation(); payCard(card) }}>Pay Statement</button>
-                  <button type="button" className="flex-1 rounded-lg badge-gold px-2 py-1.5 font-semibold" onClick={(e) => { e.stopPropagation(); borrowCard(card) }}>Borrow</button>
-                  <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1.5 text-[#94a3b8]" onClick={(e) => { e.stopPropagation(); os.setCardModal({ id: card.id, name: card.name, last4: card.last4, creditLimit: String(card.creditLimit), maxBorrowCredit: String(card.maxBorrowCredit), statementBalance: String(card.statementBalance), postStatementSpent: String(card.postStatementSpent), statementDate: card.statementDate, dueDate: card.dueDate }) }}>Edit</button>
-                </div>
-                <div className={cn("card-expand-wrap", expanded && "is-expanded")}>
-                  <div className="card-expand-inner space-y-2 text-xs">
-                    <div className="flex justify-between text-[#94a3b8]"><span>Credit limit</span><span className="font-mono text-white">{formatHkdInt(card.creditLimit)}</span></div>
-                    <div className="flex justify-between text-[#94a3b8]"><span>Post-cut spent</span><span className="font-mono text-white">{formatHkdInt(card.postStatementSpent)}</span></div>
+                <div className="mt-3.5 space-y-2 font-mono text-[11px] tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={cn("inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px]", isCriticalDue ? "badge-red font-semibold" : "border border-subtle bg-surface text-[#94a3b8]")}>
+                      {isCriticalDue ? (
+                        <svg className="h-3.5 w-3.5 shrink-0 text-accent-red" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                      ) : null}
+                      <span>Due {card.dueDate}{stmtDue > 0 ? ` · ${dueCountdown}` : " · Settled"}</span>
+                    </span>
+                    <span className="font-semibold text-white">{formatHkdInt(totalSpent)} <span className="font-normal text-[#64748b]">/ {formatHkdInt(limit)}</span></span>
+                  </div>
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-elevated">
+                    {beforePct > 0 ? <div title={`Before Statement: ${formatHkdInt(stmtDue)}`} className={cn("h-full transition-all duration-300", isCriticalDue ? "threshold-bar-crit" : "bg-accent-red")} style={{ width: `${beforePct.toFixed(2)}%` }} /> : null}
+                    {afterPct > 0 ? <div title={`After Statement: ${formatHkdInt(postSpent)}`} className="h-full bg-accent-blue transition-all duration-300" style={{ width: `${afterPct.toFixed(2)}%` }} /> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-red" />
+                      <span className={isCriticalDue ? "font-semibold text-accent-red" : "text-[#94a3b8]"}>Before</span>
+                      <span className={cn("font-semibold", isCriticalDue ? "text-accent-red" : "text-white")}>{formatHkdInt(stmtDue)}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent-blue" />
+                      <span className="text-[#94a3b8]">After (Cut {card.statementDate.slice(5)})</span>
+                      <span className="font-semibold text-white">{formatHkdInt(postSpent)}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -180,19 +309,22 @@ export function BillingPage() {
             </thead>
             <tbody className="divide-y divide-subtle/60 text-xs">
               {os.bills.map((bill) => (
-                <tr key={bill.id}>
-                  <td className="py-2.5 pl-3 font-medium text-white">{bill.name}</td>
-                  <td className="px-3 font-mono text-[#94a3b8]">{bill.dueDate}</td>
-                  <td className="px-3 text-right font-mono tabular-nums">{formatHkdInt(bill.amount)}</td>
-                  <td className="px-3"><span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", bill.status === "Paid" ? "badge-green" : bill.status === "Due Soon" ? "badge-amber" : "badge-blue")}>{bill.status}</span></td>
-                  <td className="pr-2 text-right">
-                    {bill.status !== "Paid" ? (
-                      <button type="button" className="text-accent-green hover:underline" onClick={() => {
+                <tr key={bill.id} className="transition-colors hover:bg-elevated/50">
+                  <td className="py-3 pr-3 pl-3 font-medium text-white">{bill.name}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-mono text-[#94a3b8]">{bill.dueDate}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold text-accent-red tabular-nums">{formatSignedHkdDec(-bill.amount)}</td>
+                  <td className="whitespace-nowrap px-3 py-3"><span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", bill.status === "Paid" ? "badge-green" : bill.status === "Due Soon" ? "badge-red" : "badge-amber")}>{bill.status}</span></td>
+                  <td className="whitespace-nowrap py-3 pr-2 pl-3 text-right">
+                    {bill.status === "Paid" ? (
+                      <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-surface px-2.5 py-1 font-mono text-[11px] text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => os.setStmtNotice(true)}>Preview</button>
+                    ) : (
+                      <button type="button" className="cursor-pointer rounded-lg badge-green px-2.5 py-1 font-mono text-[11px] font-semibold hover:opacity-90" onClick={() => {
                         os.setBills((prev) => prev.map((b) => b.id === bill.id ? { ...b, status: "Paid" } : b))
-                        os.setTransactions((prev) => [{ id: `tx-${Date.now()}`, date: os.todayISO, description: bill.name, category: bill.category, status: "Paid", amount: -bill.amount, source: "HSBC Checking" }, ...prev])
-                        os.toast("Bill Paid", bill.name, "badge-green")
-                      }}>Mark paid</button>
-                    ) : <span className="text-[#64748b]">—</span>}
+                        os.setCashAccounts((prev) => prev.map((account, i) => i === 0 ? { ...account, balance: account.balance - bill.amount } : account))
+                        os.setTransactions((prev) => [{ id: nextTxId(prev), date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "HSBC Checking" }, ...prev])
+                        os.toast("Bill Marked Paid", `${bill.name} synced to Transactions`, "badge-green")
+                      }}>Mark Paid</button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -206,7 +338,7 @@ export function BillingPage() {
           <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">{os.cardModal.id ? "Edit Credit Card" : "Add Credit Card"}</h3>
+                <h3 className="text-sm font-semibold text-white">{os.cardModal.id ? `Edit ${os.cardModal.name || "Card"}` : "Add Credit Card"}</h3>
                 <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">Updates sync across Timeline & Calendar</p>
               </div>
               <button type="button" className="font-mono text-[#94a3b8]" onClick={() => os.setCardModal(null)}>✕</button>
@@ -244,8 +376,58 @@ export function BillingPage() {
 
 function TimelineSection() {
   const os = useOs()
-  const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDaysIso(os.todayISO, i - 7 + os.tlOffset)), [os.todayISO, os.tlOffset])
-  const [drag, setDrag] = useState<{ id: string; kind: "due" | "borrow" } | null>(null)
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const drag = useRef({ down: false, startX: 0, scroll: 0 })
+  const todayIdx = daysBetweenIso(TL_START, os.todayISO)
+  const totalW = TL_LABEL + TL_DAYS * TL_COL
+  const todayLineLeft = TL_LABEL + todayIdx * TL_COL + Math.floor(TL_COL / 2)
+
+  const lanes = useMemo(() => {
+    const cardLanes = os.creditCards.map((c) => {
+      const events: { date: string; label: string; amtStr: string; fullTitle: string; badge: string }[] = []
+      const dueAmt = getCardStatementDue(c)
+      if (dueAmt > 0 && (os.tlFilter === "all" || os.tlFilter === "due")) {
+        events.push({
+          date: c.dueDate,
+          label: "Due",
+          amtStr: `$${Math.round(dueAmt).toLocaleString("en-US")}`,
+          fullTitle: `${c.name} Payment Due · ${formatHkdInt(dueAmt)} (${c.dueDate})`,
+          badge: "badge-red",
+        })
+      }
+      const bDate = getCardBorrowDate(c)
+      if (bDate && c.maxBorrowCredit > 0 && (os.tlFilter === "all" || os.tlFilter === "borrow")) {
+        events.push({
+          date: bDate,
+          label: "Borrow",
+          amtStr: `$${Math.round(c.maxBorrowCredit).toLocaleString("en-US")}`,
+          fullTitle: `${c.name} Borrow Window · ${formatHkdInt(c.maxBorrowCredit)} (${bDate})`,
+          badge: "badge-green",
+        })
+      }
+      return { name: c.name, sub: `•••• ${c.last4}`, events }
+    })
+    if (os.tlFilter === "all") {
+      cardLanes.push({
+        name: "Income",
+        sub: "28th Monthly",
+        events: [{
+          date: "2026-11-28",
+          label: "Salary",
+          amtStr: "+$58,000",
+          fullTitle: "Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)",
+          badge: "badge-blue",
+        }],
+      })
+    }
+    return cardLanes
+  }, [os.creditCards, os.tlFilter])
+
+  useEffect(() => {
+    const vp = canvasRef.current
+    if (!vp) return
+    vp.scrollLeft = Math.max(0, todayLineLeft - vp.clientWidth / 2)
+  }, [os.tlRecenter, todayLineLeft])
 
   return (
     <section id="timeline-section" className="init-reveal saas-card p-5" style={{ animationDelay: "0.14s" }}>
@@ -254,55 +436,86 @@ function TimelineSection() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium">
             {(["all", "due", "borrow"] as const).map((f) => (
-              <button key={f} type="button" className={cn("cursor-pointer rounded-lg px-2.5 py-1", os.tlFilter === f ? "border border-strong bg-elevated text-white" : "border border-subtle bg-surface text-[#94a3b8]")} onClick={() => os.setTlFilter(f)}>
+              <button key={f} type="button" className={cn("cursor-pointer rounded-lg px-2.5 py-1", os.tlFilter === f ? "border border-strong bg-elevated text-white" : "border border-subtle bg-surface text-[#94a3b8] hover:text-white")} onClick={() => os.setTlFilter(f)}>
                 {f === "all" ? "All" : f === "due" ? "Due Dates" : "Borrow Dates"}
               </button>
             ))}
           </div>
           <div className="inline-flex items-center rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8]" onClick={() => os.setTlOffset((v) => v - 7)}>‹ 7d</button>
-            <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-accent-red" onClick={() => os.setTlOffset(0)}>Today</button>
-            <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8]" onClick={() => os.setTlOffset((v) => v + 7)}>7d ›</button>
+            <button type="button" title="Pan left 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => canvasRef.current?.scrollBy({ left: -602, behavior: "smooth" })}>‹ 7d</button>
+            <button type="button" title="Center on Today" className="cursor-pointer rounded-md px-2 py-1 text-accent-red hover:bg-elevated" onClick={() => os.setTlRecenter((n) => n + 1)}>Today</button>
+            <button type="button" title="Pan right 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => canvasRef.current?.scrollBy({ left: 602, behavior: "smooth" })}>7d ›</button>
           </div>
         </div>
       </div>
-      <div className="relative mt-4 cursor-grab overflow-x-auto rounded-xl border border-subtle bg-canvas select-none">
-        <div className="relative min-w-[920px] p-3">
-          <div className="mb-2 grid gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
-            {days.map((iso) => (
-              <div key={iso} className={cn("text-center font-mono text-[10px]", iso === os.todayISO ? "text-accent-orange" : "text-[#64748b]")}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (!drag) return
-                  os.setCreditCards((prev) => prev.map((c) => c.id !== drag.id ? c : drag.kind === "due" ? { ...c, dueDate: iso } : { ...c, statementDate: addDaysIso(iso, -1) }))
-                  setDrag(null)
-                }}
-              >
-                {iso.slice(8)}
+      <div
+        ref={canvasRef}
+        id="timeline-canvas"
+        className="relative mt-4 cursor-grab overflow-x-auto rounded-xl border border-subtle bg-canvas select-none active:cursor-grabbing"
+        onMouseDown={(e) => {
+          const el = canvasRef.current
+          if (!el) return
+          drag.current = { down: true, startX: e.pageX - el.offsetLeft, scroll: el.scrollLeft }
+        }}
+        onMouseMove={(e) => {
+          if (!drag.current.down) return
+          e.preventDefault()
+          const el = canvasRef.current
+          if (!el) return
+          const x = e.pageX - el.offsetLeft
+          el.scrollLeft = drag.current.scroll - (x - drag.current.startX)
+        }}
+        onMouseUp={() => { drag.current.down = false }}
+        onMouseLeave={() => { drag.current.down = false }}
+      >
+        <div className="relative" style={{ width: totalW }}>
+          <div className="flex items-stretch border-b border-subtle bg-surface/80">
+            <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-3 py-2 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Account</div>
+            <div className="flex">
+              {Array.from({ length: TL_DAYS }, (_, i) => {
+                const iso = addDaysIso(TL_START, i)
+                const dt = parseIsoDate(iso)
+                const isToday = i === todayIdx
+                return (
+                  <div key={iso} style={{ width: TL_COL }} className={cn("shrink-0 border-l border-subtle/50 py-2 text-center font-mono text-[10px]", isToday ? "bg-[#f07178]/15 font-bold text-accent-red" : "text-[#64748b]")}>
+                    <div>{MONTH_SHORT[dt.getMonth()]} {dt.getDate()}</div>
+                    {isToday ? <div className="text-[9px] text-accent-red uppercase">Today</div> : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div className="relative">
+            {lanes.map((lane) => (
+              <div key={lane.name} className="flex h-14 items-stretch border-t border-subtle/60">
+                <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-3">
+                  <div className="truncate text-xs font-semibold text-white">{lane.name}</div>
+                  <div className="truncate font-mono text-[10px] text-[#64748b]">{lane.sub}</div>
+                </div>
+                <div className="relative flex flex-1">
+                  {Array.from({ length: TL_DAYS }, (_, i) => (
+                    <div key={i} style={{ width: TL_COL }} className={cn("h-full shrink-0 border-l border-subtle/35", i === todayIdx && "bg-[#f07178]/5")} />
+                  ))}
+                  {lane.events.map((ev) => {
+                    const idx = daysBetweenIso(TL_START, ev.date)
+                    if (idx < 0 || idx >= TL_DAYS) return null
+                    return (
+                      <div
+                        key={`${lane.name}-${ev.date}-${ev.label}`}
+                        title={ev.fullTitle}
+                        style={{ left: idx * TL_COL + 3, width: TL_COL - 6 }}
+                        className={cn("absolute top-1.5 bottom-1.5 flex flex-col items-center justify-center overflow-hidden rounded-lg px-1.5 text-center font-mono leading-tight", ev.badge)}
+                      >
+                        <span className="max-w-full truncate text-[9px] font-semibold tracking-wide uppercase">{ev.label}</span>
+                        <span className="max-w-full truncate text-[10px] font-bold tabular-nums">{ev.amtStr}</span>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             ))}
+            <div style={{ left: todayLineLeft }} className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]" />
           </div>
-          {os.creditCards.map((card) => {
-            const due = card.dueDate
-            const borrow = getCardBorrowDate(card)
-            const showDue = os.tlFilter !== "borrow"
-            const showBorrow = os.tlFilter !== "due"
-            return (
-              <div key={card.id} className="mb-2 grid gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
-                {days.map((iso) => (
-                  <div key={iso} className="flex h-8 items-center justify-center">
-                    {showDue && iso === due ? (
-                      <button draggable type="button" className="rounded badge-amber px-1 font-mono text-[9px]" onDragStart={() => setDrag({ id: card.id, kind: "due" })}>{card.last4}</button>
-                    ) : showBorrow && borrow === iso ? (
-                      <button draggable type="button" className="rounded badge-gold px-1 font-mono text-[9px]" onDragStart={() => setDrag({ id: card.id, kind: "borrow" })}>B</button>
-                    ) : iso === "2026-11-28" && os.tlFilter === "all" ? (
-                      <span className="rounded badge-green px-1 font-mono text-[9px]">INC</span>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )
-          })}
         </div>
       </div>
     </section>

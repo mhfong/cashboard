@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
 import { IB_PORTFOLIO } from "@/os/dummy.ts"
 import { CountUp } from "@/os/CountUp.tsx"
@@ -13,7 +13,9 @@ export function InvestmentPage() {
   const data = IB_PORTFOLIO
   const cfg = data.perfRanges[os.ibPerfRange]
   const latest = cfg.points[cfg.points.length - 1]
-  const [hover, setHover] = useState<number | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 680, h: 220 })
+  const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const positions = data.positions.filter((p) => {
     if (os.ibPosMarket !== "All" && p.market !== os.ibPosMarket) return false
     const q = os.ibPosSearch.trim().toLowerCase()
@@ -21,9 +23,23 @@ export function InvestmentPage() {
     return true
   })
 
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const measure = () =>
+      setSize({
+        w: Math.max(300, Math.round(el.clientWidth || 680)),
+        h: Math.max(190, Math.round(el.clientHeight || 220)),
+      })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const chart = useMemo(() => {
-    const w = 1100
-    const h = 225
+    const w = size.w
+    const h = size.h
     const padL = 42
     const padR = 14
     const padT = 14
@@ -33,14 +49,23 @@ export function InvestmentPage() {
     const vals = cfg.points.map((p) => p.ret)
     const minV = Math.min(-5, Math.floor(Math.min(...vals) / 5) * 5)
     const maxV = Math.max(10, Math.ceil(Math.max(...vals) / 5) * 5 + 5)
-    const span = Math.max(1, maxV - minV)
+    const spanV = Math.max(1, maxV - minV)
+    const mapY = (v: number) => padT + ((maxV - v) / spanV) * plotH
+    const zeroY = mapY(0)
     const pts = cfg.points.map((p, i) => ({
-      x: padL + (i / Math.max(1, cfg.points.length - 1)) * plotW,
-      y: padT + ((maxV - p.ret) / span) * plotH,
+      x: +(padL + (i / Math.max(1, cfg.points.length - 1)) * plotW).toFixed(1),
+      y: +mapY(p.ret).toFixed(1),
       d: p,
     }))
-    return { w, h, pts, curve: smoothCurvePath(pts), zeroY: padT + ((maxV - 0) / span) * plotH }
-  }, [cfg])
+    const curve = smoothCurvePath(pts)
+    const area = pts.length
+      ? `${curve} L ${pts[pts.length - 1]?.x} ${zeroY.toFixed(1)} L ${pts[0]?.x} ${zeroY.toFixed(1)} Z`
+      : ""
+    const ticks = Array.from({ length: 5 }, (_, i) => maxV - (spanV / 4) * i)
+    const uid = `ibc${os.ibPerfRange}`
+    const labelStep = w < 420 && pts.length > 6 ? 2 : 1
+    return { w, h, padL, padR, padT, padB, plotW, plotH, pts, curve, area, zeroY, ticks, uid, labelStep }
+  }, [cfg, os.ibPerfRange, size])
 
   const selectedIso = toIsoDate(new Date(os.ibCalYear, os.ibCalMonth, os.ibCalSelectedDay))
   const dayTrades = data.tradesByDate[selectedIso] ?? []
@@ -51,11 +76,24 @@ export function InvestmentPage() {
   const pad = first.getDay()
   const dim = new Date(os.ibCalYear, os.ibCalMonth + 1, 0).getDate()
   const cells: (number | null)[] = [...Array(pad).fill(null), ...Array.from({ length: dim }, (_, i) => i + 1)]
-  const hovered = hover !== null ? chart.pts[hover] : null
+  const hovered = hover ? chart.pts[hover.idx] : null
+
+  function scrubAt(clientX: number) {
+    const wrap = wrapRef.current
+    const hit = wrap?.querySelector("#ib-hit-rect")
+    if (!wrap || !hit) return
+    const rect = hit.getBoundingClientRect()
+    if (!rect.width) return
+    const relX = Math.max(0, Math.min(rect.width, clientX - rect.left))
+    const idx = Math.min(chart.pts.length - 1, Math.round((relX / rect.width) * (chart.pts.length - 1)))
+    const wRect = wrap.getBoundingClientRect()
+    const leftPx = Math.min(wRect.width - 205, Math.max(8, clientX - wRect.left + 12))
+    setHover({ idx, leftPx })
+  }
 
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
-      <PageTitle title="Investment" />
+      <PageTitle />
       <section className="init-reveal saas-card space-y-4 p-4 sm:space-y-5 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="border-b border-subtle pb-3">
           <h2 className="text-base font-semibold text-white">Portfolio Summary</h2>
@@ -102,22 +140,67 @@ export function InvestmentPage() {
               </div>
             </div>
           </div>
-          <div className="relative h-[215px] w-full select-none sm:h-[230px]">
+          <div ref={wrapRef} className="relative h-[215px] w-full select-none sm:h-[230px]">
             <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${chart.w} ${chart.h}`}>
-              <line x1="42" x2={chart.w - 14} y1={chart.zeroY} y2={chart.zeroY} stroke="#94a3b8" strokeDasharray="4 4" opacity="0.4" />
-              <path d={`${chart.curve} L ${chart.pts[chart.pts.length - 1]?.x ?? 0} ${chart.zeroY} L ${chart.pts[0]?.x ?? 0} ${chart.zeroY} Z`} fill="rgba(104,211,145,0.12)" />
-              <path d={chart.curve} fill="none" stroke="#68d391" strokeWidth="2.2" className="svg-draw-line" />
-              {chart.pts.map((p, i) => (
-                <circle key={p.d.date} cx={p.x} cy={p.y} r="8" fill="transparent" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
+              <defs>
+                <clipPath id={`${chart.uid}-above`}><rect x="0" y="0" width={chart.w} height={chart.zeroY} /></clipPath>
+                <clipPath id={`${chart.uid}-below`}><rect x="0" y={chart.zeroY} width={chart.w} height={Math.max(0, chart.h - chart.zeroY)} /></clipPath>
+                <linearGradient id={`${chart.uid}-gPos`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#68d391" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#68d391" stopOpacity="0.02" />
+                </linearGradient>
+                <linearGradient id={`${chart.uid}-gNeg`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#f07178" stopOpacity="0.04" />
+                  <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
+                </linearGradient>
+              </defs>
+              {chart.ticks.map((tv) => {
+                const ty = chart.padT + ((chart.ticks[0]! - tv) / Math.max(1, chart.ticks[0]! - chart.ticks[chart.ticks.length - 1]!)) * chart.plotH
+                const lbl = `${tv > 0 ? "+" : ""}${Math.round(tv)}%`
+                return (
+                  <g key={tv}>
+                    <line x1={chart.padL} y1={ty} x2={chart.w - chart.padR} y2={ty} stroke="#282c37" strokeDasharray="3 3" />
+                    <text x="2" y={ty + 3.5} fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill={tv < 0 ? "#f07178" : "#64748b"}>{lbl}</text>
+                  </g>
+                )
+              })}
+              <line x1={chart.padL} y1={chart.zeroY} x2={chart.w - chart.padR} y2={chart.zeroY} stroke="#64748b" strokeWidth="1" strokeDasharray="4 3" />
+              <path d={chart.area} fill={`url(#${chart.uid}-gPos)`} clipPath={`url(#${chart.uid}-above)`} />
+              <path d={chart.area} fill={`url(#${chart.uid}-gNeg)`} clipPath={`url(#${chart.uid}-below)`} />
+              <path d={chart.curve} fill="none" stroke="#68d391" strokeWidth="2.4" strokeLinecap="round" clipPath={`url(#${chart.uid}-above)`} />
+              <path d={chart.curve} fill="none" stroke="#f07178" strokeWidth="2.4" strokeLinecap="round" clipPath={`url(#${chart.uid}-below)`} />
+              {chart.pts.map((pt, idx) => (
+                <g key={pt.d.date}>
+                  <circle cx={pt.x} cy={pt.y} r="3.4" fill="#16181d" stroke={pt.d.ret >= 0 ? "#68d391" : "#f07178"} strokeWidth="2" />
+                  {idx % chart.labelStep === 0 || idx === chart.pts.length - 1 ? (
+                    <text x={pt.x} y={chart.h - 6} textAnchor="middle" fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="#64748b">{pt.d.date}</text>
+                  ) : null}
+                </g>
               ))}
+              {hovered ? (
+                <line x1={hovered.x} x2={hovered.x} y1={chart.padT} y2={chart.h - chart.padB} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
+              ) : null}
+              <rect
+                id="ib-hit-rect"
+                x={chart.padL}
+                y={chart.padT}
+                width={chart.plotW}
+                height={chart.plotH}
+                fill="transparent"
+                className="cursor-crosshair"
+                onMouseMove={(e) => scrubAt(e.clientX)}
+                onMouseLeave={() => setHover(null)}
+                onTouchStart={(e) => { const t = e.touches[0]; if (t) scrubAt(t.clientX) }}
+                onTouchMove={(e) => { const t = e.touches[0]; if (t) scrubAt(t.clientX) }}
+              />
             </svg>
-            {hovered ? (
-              <div className="pointer-events-none absolute top-2 left-12 z-30 min-w-[195px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl">
+            {hovered && hover ? (
+              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md" style={{ top: 8, left: hover.leftPx }}>
                 <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">{hovered.d.date}</div>
                 <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
-                  <div className="flex justify-between gap-4"><span>Return %</span><span className={hovered.d.ret >= 0 ? "text-accent-green" : "text-accent-red"}>{hovered.d.ret >= 0 ? "+" : ""}{hovered.d.ret.toFixed(2)}%</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-[#94a3b8]">Period PnL</span><span className={hovered.d.pnl >= 0 ? "text-accent-green" : "text-accent-red"}>{formatSignedHkdInt(hovered.d.pnl)}</span></div>
-                  <div className="flex justify-between gap-4 border-t border-subtle pt-1"><span className="text-[#94a3b8]">Net Liq Value</span><span className="text-white">{formatHkdInt(hovered.d.nlv)}</span></div>
+                  <div className="flex justify-between gap-4"><span>Return %</span><span className={cn("font-semibold", hovered.d.ret >= 0 ? "text-accent-green" : "text-accent-red")}>{hovered.d.ret >= 0 ? "+" : ""}{hovered.d.ret.toFixed(2)}%</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-[#94a3b8]">Period PnL</span><span className={cn("font-semibold", hovered.d.pnl >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(hovered.d.pnl)}</span></div>
+                  <div className="flex justify-between gap-4 border-t border-subtle pt-1"><span className="text-[#94a3b8]">Net Liq Value</span><span className="font-semibold text-white">{formatHkdInt(hovered.d.nlv)}</span></div>
                 </div>
               </div>
             ) : null}

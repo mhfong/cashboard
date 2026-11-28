@@ -1,8 +1,15 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { comboSeries, smoothCurvePath } from "@/os/logic.ts"
-import { formatHkdInt } from "@/os/format.ts"
+import { comboMonthTitle, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
+
+const CHART_LEFT = 58
+const CHART_RIGHT = 1076
+const CHART_TOP = 18
+const CHART_BOTTOM = 210
+const MAX_VAL = 65000
+const TICKS = [65000, 50000, 35000, 20000, 0]
 
 export function ComboChart({
   series,
@@ -23,35 +30,50 @@ export function ComboChart({
   onToggleLine: () => void
   initKey: number
 }) {
-  const points = comboSeries(series, range)
-  const [hover, setHover] = useState<number | null>(null)
+  const data = comboSeries(series, range)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
+
   const layout = useMemo(() => {
-    const w = 1100
-    const h = 245
-    const padL = 48
-    const padR = 16
-    const padT = 16
-    const padB = 28
-    const plotW = w - padL - padR
-    const plotH = h - padT - padB
-    const maxV = Math.max(...points.flatMap((p) => [p.income, p.expense]), 1)
-    const barW = Math.max(8, plotW / points.length * 0.42)
-    const mapped = points.map((p, i) => {
-      const x = padL + ((i + 0.5) / points.length) * plotW
+    const plotW = CHART_RIGHT - CHART_LEFT
+    const plotH = CHART_BOTTOM - CHART_TOP
+    const slotW = plotW / Math.max(1, data.length)
+    const barW = Math.min(34, Math.max(14, slotW * 0.42))
+    const incPts = data.map((d, idx) => {
+      const cx = CHART_LEFT + slotW * idx + slotW / 2
+      const expH = Math.max(2, (d.expense / MAX_VAL) * plotH)
+      const expY = CHART_BOTTOM - expH
+      const incY = CHART_BOTTOM - (d.income / MAX_VAL) * plotH
       return {
-        ...p,
-        x,
-        barH: (p.expense / maxV) * plotH,
-        barY: padT + plotH - (p.expense / maxV) * plotH,
-        lineY: padT + plotH - (p.income / maxV) * plotH,
-        barW,
+        x: +cx.toFixed(1),
+        y: +incY.toFixed(1),
+        expH: +expH.toFixed(1),
+        expY: +expY.toFixed(1),
+        barW: +barW.toFixed(1),
+        d,
       }
     })
-    const curve = smoothCurvePath(mapped.map((p) => ({ x: p.x, y: p.lineY })))
-    return { w, h, padL, padT, plotH, mapped, curve, maxV }
-  }, [points])
+    const curve = smoothCurvePath(incPts)
+    const area = incPts.length
+      ? `${curve} L ${incPts[incPts.length - 1]?.x} ${CHART_BOTTOM} L ${incPts[0]?.x} ${CHART_BOTTOM} Z`
+      : ""
+    return { plotW, plotH, incPts, curve, area, barW }
+  }, [data])
 
-  const hovered = hover !== null ? layout.mapped[hover] : null
+  function showAt(clientX: number) {
+    const container = containerRef.current
+    if (!container || !layout.incPts.length) return
+    const rect = container.querySelector("#combo-hit-rect")?.getBoundingClientRect()
+    if (!rect?.width) return
+    const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left))
+    const idx = Math.min(layout.incPts.length - 1, Math.floor((relX / rect.width) * layout.incPts.length))
+    const cRect = container.getBoundingClientRect()
+    const leftPx = Math.min(cRect.width - 220, Math.max(12, clientX - cRect.left + 14))
+    setHover({ idx, leftPx })
+  }
+
+  const hovered = hover ? layout.incPts[hover.idx] : null
+  const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
     <section className="init-reveal saas-card p-5" style={{ animationDelay: "0.38s" }}>
@@ -92,55 +114,117 @@ export function ComboChart({
           </button>
         </div>
       </div>
-      <div className="relative mt-4 h-[250px] w-full select-none">
-        <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${layout.w} ${layout.h}`} preserveAspectRatio="none">
+      <div ref={containerRef} className="relative mt-4 h-[250px] w-full select-none">
+        <svg className="h-full w-full overflow-visible" viewBox="0 0 1100 245" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="cbExpGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f07178" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
+            </linearGradient>
+            <linearGradient id="cbIncArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#68d391" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {TICKS.map((v, idx) => {
+            const y = CHART_BOTTOM - (v / MAX_VAL) * layout.plotH
+            const lbl = v === 0 ? "$0k" : `$${Math.round(v / 1000)}k`
+            return (
+              <g key={v}>
+                <line
+                  x1={CHART_LEFT}
+                  y1={y}
+                  x2={CHART_RIGHT}
+                  y2={y}
+                  stroke="#282c37"
+                  strokeDasharray={idx < TICKS.length - 1 ? "3 3" : undefined}
+                />
+                <text x="4" y={y + 4} fontSize="11" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="#64748b">
+                  {lbl}
+                </text>
+              </g>
+            )
+          })}
           {showBars
-            ? layout.mapped.map((p, i) => (
+            ? layout.incPts.map((pt, idx) => (
                 <rect
-                  key={`${p.label}-bar-${initKey}`}
+                  key={`${pt.d.label}-bar-${initKey}`}
                   className="combo-bar-anim"
-                  x={p.x - p.barW / 2}
-                  y={p.barY}
-                  width={p.barW}
-                  height={p.barH}
-                  rx="3"
-                  fill="#f07178"
-                  opacity={hover === null || hover === i ? 0.92 : 0.35}
-                  style={{ animationDelay: `${i * 40}ms` }}
+                  x={pt.x - pt.barW / 2}
+                  y={pt.expY}
+                  width={pt.barW}
+                  height={pt.expH}
+                  rx="4"
+                  fill="url(#cbExpGrad)"
+                  stroke="#f07178"
+                  strokeWidth="1"
+                  style={{ animationDelay: `${idx * 30}ms` }}
                 />
               ))
             : null}
-          {showLine ? (
-            <path key={`line-${initKey}`} d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.4" className="svg-draw-line" />
-          ) : null}
-          {layout.mapped.map((p, i) => (
-            <rect
-              key={`${p.label}-hit`}
-              x={p.x - layout.w / layout.mapped.length / 2}
-              y={0}
-              width={layout.w / layout.mapped.length}
-              height={layout.h}
-              fill="transparent"
-              onMouseEnter={() => setHover(i)}
-              onMouseLeave={() => setHover(null)}
-            />
+          {layout.incPts.map((pt) => (
+            <text
+              key={`${pt.d.label}-lbl`}
+              x={pt.x}
+              y="232"
+              textAnchor="middle"
+              fontSize="11"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+              fill="#64748b"
+            >
+              {pt.d.label}
+            </text>
           ))}
+          {showLine && layout.incPts.length ? (
+            <>
+              <path d={layout.area} fill="url(#cbIncArea)" />
+              <path key={`line-${initKey}`} className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
+              {layout.incPts.map((pt) => (
+                <circle key={`${pt.d.label}-dot`} cx={pt.x} cy={pt.y} r="3.8" fill="#16181d" stroke="#68d391" strokeWidth="2" />
+              ))}
+            </>
+          ) : null}
+          {hovered ? (
+            <line x1={hovered.x} x2={hovered.x} y1={CHART_TOP} y2={CHART_BOTTOM} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
+          ) : null}
+          <rect
+            id="combo-hit-rect"
+            x={CHART_LEFT}
+            y={CHART_TOP}
+            width={layout.plotW}
+            height={layout.plotH}
+            fill="transparent"
+            className="cursor-crosshair"
+            onMouseMove={(e) => showAt(e.clientX)}
+            onMouseLeave={() => setHover(null)}
+            onTouchStart={(e) => {
+              const touch = e.touches[0]
+              if (touch) showAt(touch.clientX)
+            }}
+            onTouchMove={(e) => {
+              const touch = e.touches[0]
+              if (touch) showAt(touch.clientX)
+            }}
+          />
         </svg>
-        {hovered ? (
-          <div className="pointer-events-none absolute top-2 left-20 z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md">
-            <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">{hovered.label}</div>
+        {hovered && hover ? (
+          <div
+            className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
+            style={{ top: 8, left: hover.leftPx }}
+          >
+            <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">{comboMonthTitle(hovered.d.label)}</div>
             <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-[#e2e8f0]"><span className="h-2 w-2 rounded-full bg-accent-green" />Income</span>
-                <span className="font-semibold text-accent-green">{formatHkdInt(hovered.income)}</span>
+                <span className="font-semibold text-accent-green">{formatHkdInt(hovered.d.income)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-[#e2e8f0]"><span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Expense</span>
-                <span className="font-semibold text-accent-red">{formatHkdInt(hovered.expense)}</span>
+                <span className="font-semibold text-accent-red">{formatHkdInt(hovered.d.expense)}</span>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-subtle pt-1">
                 <span className="text-[#94a3b8]">Net Surplus</span>
-                <span className="font-semibold text-white">{formatHkdInt(hovered.income - hovered.expense)}</span>
+                <span className="font-semibold text-white">{formatComboNet(net)}</span>
               </div>
             </div>
           </div>

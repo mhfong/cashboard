@@ -40,7 +40,7 @@ export function DashboardPage() {
 
   return (
     <main className={cn("mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6", os.layoutLocked && "layout-locked")}>
-      <PageTitle title="Dashboard" />
+      <PageTitle />
       <section className={cn("init-reveal rounded-xl border p-4 transition-colors duration-300 sm:p-5", isRisk ? "border-[#f07178]/35 bg-[#f07178]/10" : "border-[#68d391]/30 bg-[#68d391]/10")} style={{ animationDelay: "0.04s" }}>
         <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
           <div className="flex items-start gap-3.5 sm:items-center">

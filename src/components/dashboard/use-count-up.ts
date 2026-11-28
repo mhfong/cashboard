@@ -7,7 +7,7 @@ export function useCountUp(target: number, animate: boolean, run = 0) {
     if (!animate) return
     let frame = 0
     const start = performance.now()
-    const duration = 1000
+    const duration = 760
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / duration)
       const eased = 1 - (1 - progress) ** 3

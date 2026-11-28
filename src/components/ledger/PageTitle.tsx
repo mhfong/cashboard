@@ -1,9 +1,9 @@
 import { useEffect } from "react"
 
-export function PageTitle({ title }: { title: string }) {
+export function PageTitle() {
   useEffect(() => {
-    document.title = `${title} · CashBoard`
-  }, [title])
+    document.title = "CashBoard · Personal Financial OS"
+  }, [])
   return null
 }
 
@@ -16,7 +16,7 @@ export function PageHeading({
 }) {
   return (
     <header className="mb-5">
-      <PageTitle title={title} />
+      <PageTitle />
       <h1 className="text-[1.65rem] font-medium tracking-tight text-white">
         {title}
       </h1>

@@ -14,7 +14,16 @@ function NavGlyph({ to }: { to: string }) {
       </svg>
     )
   }
-  if (to === "/transactions") return <CategoryIcon name="Bills" className="h-4 w-4 text-accent-blue" />
+  if (to === "/transactions") {
+    return (
+      <svg className="h-4 w-4 text-accent-blue" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+      </svg>
+    )
+  }
   if (to === "/billing") return <CategoryIcon name="Credit Payment" className="h-4 w-4 text-accent-amber" />
   if (to === "/investment") return <CategoryIcon name="Investment" className="h-4 w-4 text-accent-green" />
   return (
@@ -39,7 +48,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "fixed top-0 left-0 z-50 flex h-svh w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-transform duration-200 lg:sticky lg:translate-x-0",
+        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-transform duration-200 lg:sticky lg:translate-x-0",
         className
       )}
     >

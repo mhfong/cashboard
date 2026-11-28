@@ -68,8 +68,8 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Credit Cards" })).toBeVisible()
   await expect(page.getByText("CLP Power & Towngas Utilities")).toBeVisible()
-  await page.getByRole("button", { name: "Pay Statement" }).first().click()
-  await expect(page.getByText(/does not move money|no funds moved|no external bank/i).first()).toBeVisible()
+  await page.getByRole("button", { name: "Pay Due" }).first().click()
+  await expect(page.getByText(/Statement Paid|settled/i).first()).toBeVisible()
 
   await page.getByRole("link", { name: "Investment" }).click()
   await expect(page.getByText("Net Liq Value")).toBeVisible()

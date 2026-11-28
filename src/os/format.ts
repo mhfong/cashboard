@@ -3,6 +3,35 @@ export function formatHkdInt(value: number): string {
   return `HK$ ${Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
 }
 
+export function formatHkdIntRaw(value: number): string {
+  return `HK$ ${Math.round(Number(value) || 0).toLocaleString("en-US")}`
+}
+
+export function formatComboNet(net: number): string {
+  return `${net >= 0 ? "+" : ""}${formatHkdIntRaw(net)}`
+}
+
+export function formatCompactCalendarHkd(amount: number, signedPrefix: string): string {
+  const abs = Math.abs(Number(amount) || 0)
+  const prefix = signedPrefix || "-"
+  if (abs >= 1000) {
+    const kVal = (abs / 1000).toFixed(1).replace(/\.0$/, "")
+    return `${prefix}$${kVal}k`
+  }
+  return `${prefix}$${Math.round(abs)}`
+}
+
+export function getShortMonthCode(label: string): string {
+  const parts = String(label || "Nov 2026").split(" ")
+  const mon = (parts[0] || "NOV").slice(0, 3).toUpperCase()
+  const yr = (parts[1] || "2026").slice(-2)
+  return mon + yr
+}
+
+export function comboMonthTitle(label: string): string {
+  return `${label.slice(0, 3)} 20${label.slice(3)}`
+}
+
 export function formatSignedHkdInt(value: number): string {
   const num = Math.round(Number(value) || 0)
   const abs = Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })

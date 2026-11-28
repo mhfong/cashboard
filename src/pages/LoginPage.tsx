@@ -27,8 +27,8 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-canvas p-4 sm:p-6">
-      <PageTitle title="Login" />
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-4 sm:p-6">
+      <PageTitle />
       <div className="saas-card init-reveal w-full max-w-md p-6 sm:p-8">
         <div className="mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">

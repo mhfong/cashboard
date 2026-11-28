@@ -236,20 +236,97 @@ export function nextTxId(transactions: Transaction[]): string {
 
 export function smoothCurvePath(points: { x: number; y: number }[]): string {
   if (!points.length) return ""
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`
   let d = `M ${points[0].x} ${points[0].y}`
   for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i - 1] ?? points[i]
-    const p1 = points[i]
-    const p2 = points[i + 1]
-    const p3 = points[i + 2] ?? p2
-    const cp1x = p1.x + (p2.x - p0.x) / 6
-    const cp1y = p1.y + (p2.y - p0.y) / 6
-    const cp2x = p2.x - (p3.x - p1.x) / 6
-    const cp2y = p2.y - (p3.y - p1.y) / 6
-    d += ` C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p2.x} ${p2.y}`
+    const p0 = points[i]
+    const p1 = points[i + 1]
+    if (!p0 || !p1) continue
+    const midX = ((p0.x + p1.x) / 2).toFixed(1)
+    d += ` C ${midX} ${p0.y}, ${midX} ${p1.y}, ${p1.x} ${p1.y}`
   }
   return d
+}
+
+function polarXY(cx: number, cy: number, r: number, deg: number) {
+  const rad = ((deg - 90) * Math.PI) / 180
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }
+}
+
+export function describeDonutArc(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  startDeg: number,
+  endDeg: number,
+  gapPx = 3.2
+): string {
+  const span = Math.abs(endDeg - startDeg)
+  if (span >= 359.5) {
+    const p1 = polarXY(cx, cy, outerR, 0)
+    const p2 = polarXY(cx, cy, outerR, 180)
+    const p3 = polarXY(cx, cy, innerR, 180)
+    const p4 = polarXY(cx, cy, innerR, 0)
+    return (
+      `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}` +
+      ` A ${outerR} ${outerR} 0 1 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}` +
+      ` A ${outerR} ${outerR} 0 1 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}` +
+      ` M ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}` +
+      ` A ${innerR} ${innerR} 0 1 0 ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}` +
+      ` A ${innerR} ${innerR} 0 1 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)} Z`
+    )
+  }
+
+  const dir = endDeg >= startDeg ? 1 : -1
+  const halfGap = Math.max(0, gapPx || 0) / 2
+  const dOut = Math.min(span * 0.42, (Math.asin(Math.min(0.95, halfGap / outerR)) * 180) / Math.PI)
+  const dIn = Math.min(span * 0.42, (Math.asin(Math.min(0.95, halfGap / innerR)) * 180) / Math.PI)
+
+  const oStart = startDeg + dir * dOut
+  const oEnd = endDeg - dir * dOut
+  const iStart = startDeg + dir * dIn
+  const iEnd = endDeg - dir * dIn
+
+  const oSpan = Math.abs(oEnd - oStart)
+  const iSpan = Math.abs(iEnd - iStart)
+  if (oSpan <= 0.4 || iSpan <= 0.4) return ""
+
+  const cornerR = Math.min(4.5, (outerR - innerR) * 0.25, (oSpan * Math.PI * innerR) / 360)
+  const cOutDeg = (cornerR / outerR) * (180 / Math.PI)
+  const cInDeg = (cornerR / innerR) * (180 / Math.PI)
+
+  const oS0 = polarXY(cx, cy, outerR - cornerR, oStart)
+  const oSC = polarXY(cx, cy, outerR, oStart)
+  const oS1 = polarXY(cx, cy, outerR, oStart + dir * cOutDeg)
+
+  const oE0 = polarXY(cx, cy, outerR, oEnd - dir * cOutDeg)
+  const oEC = polarXY(cx, cy, outerR, oEnd)
+  const oE1 = polarXY(cx, cy, outerR - cornerR, oEnd)
+
+  const iE0 = polarXY(cx, cy, innerR + cornerR, iEnd)
+  const iEC = polarXY(cx, cy, innerR, iEnd)
+  const iE1 = polarXY(cx, cy, innerR, iEnd - dir * cInDeg)
+
+  const iS0 = polarXY(cx, cy, innerR, iStart + dir * cInDeg)
+  const iSC = polarXY(cx, cy, innerR, iStart)
+  const iS1 = polarXY(cx, cy, innerR + cornerR, iStart)
+
+  const largeO = Math.abs(oEnd - oStart - 2 * dir * cOutDeg) > 180 ? 1 : 0
+  const largeI = Math.abs(iEnd - iStart - 2 * dir * cInDeg) > 180 ? 1 : 0
+  const sweepO = dir > 0 ? 1 : 0
+  const sweepI = dir > 0 ? 0 : 1
+
+  return [
+    "M", oS0.x.toFixed(2), oS0.y.toFixed(2),
+    "Q", oSC.x.toFixed(2), oSC.y.toFixed(2), oS1.x.toFixed(2), oS1.y.toFixed(2),
+    "A", outerR, outerR, 0, largeO, sweepO, oE0.x.toFixed(2), oE0.y.toFixed(2),
+    "Q", oEC.x.toFixed(2), oEC.y.toFixed(2), oE1.x.toFixed(2), oE1.y.toFixed(2),
+    "L", iE0.x.toFixed(2), iE0.y.toFixed(2),
+    "Q", iEC.x.toFixed(2), iEC.y.toFixed(2), iE1.x.toFixed(2), iE1.y.toFixed(2),
+    "A", innerR, innerR, 0, largeI, sweepI, iS0.x.toFixed(2), iS0.y.toFixed(2),
+    "Q", iSC.x.toFixed(2), iSC.y.toFixed(2), iS1.x.toFixed(2), iS1.y.toFixed(2),
+    "Z",
+  ].join(" ")
 }
 
 export function donutSlicePath(
@@ -260,16 +337,86 @@ export function donutSlicePath(
   start: number,
   end: number
 ): string {
-  const polar = (angle: number, radius: number) => {
-    const rad = ((angle - 90) * Math.PI) / 180
-    return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) }
+  return describeDonutArc(cx, cy, rOuter, rInner, start, end, 3.2)
+}
+
+export function computeTreemapRects<T extends { value: number }>(
+  items: T[],
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): { item: T; x: number; y: number; w: number; h: number }[] {
+  const rects: { item: T; x: number; y: number; w: number; h: number }[] = []
+  const total = items.reduce((sum, item) => sum + item.value, 0)
+  if (!total || w <= 0 || h <= 0) return rects
+
+  let rem = items.slice().sort((a, b) => b.value - a.value)
+  let cx = x
+  let cy = y
+  let cw = w
+  let ch = h
+  let remTotal = total
+
+  while (rem.length > 0) {
+    const verticalSplit = cw >= ch
+    const shortSide = Math.min(cw, ch)
+    const row: T[] = []
+    let rowSum = 0
+    let bestWorst = Infinity
+
+    for (let i = 0; i < rem.length; i += 1) {
+      const candidate = rem[i]
+      if (!candidate) break
+      const nextSum = rowSum + candidate.value
+      const rowArea = (nextSum / remTotal) * (cw * ch)
+      const stripThickness = rowArea / shortSide
+      let worst = 0
+      for (let j = 0; j <= i; j += 1) {
+        const cell = rem[j]
+        if (!cell) continue
+        const itemArea = (cell.value / remTotal) * (cw * ch)
+        const itemLen = itemArea / stripThickness
+        const ratio = Math.max(stripThickness / itemLen, itemLen / stripThickness)
+        if (ratio > worst) worst = ratio
+      }
+      if (row.length === 0 || worst <= bestWorst) {
+        row.push(candidate)
+        rowSum = nextSum
+        bestWorst = worst
+      } else {
+        break
+      }
+    }
+
+    const rowFraction = rowSum / remTotal
+    if (verticalSplit) {
+      const stripW = cw * rowFraction
+      let offsetY = cy
+      row.forEach((item) => {
+        const itemH = ch * (item.value / rowSum)
+        rects.push({ item, x: cx, y: offsetY, w: stripW, h: itemH })
+        offsetY += itemH
+      })
+      cx += stripW
+      cw -= stripW
+    } else {
+      const stripH = ch * rowFraction
+      let offsetX = cx
+      row.forEach((item) => {
+        const itemW = cw * (item.value / rowSum)
+        rects.push({ item, x: offsetX, y: cy, w: itemW, h: stripH })
+        offsetX += itemW
+      })
+      cy += stripH
+      ch -= stripH
+    }
+
+    rem = rem.slice(row.length)
+    remTotal -= rowSum
   }
-  const large = end - start > 180 ? 1 : 0
-  const s1 = polar(start, rOuter)
-  const e1 = polar(end, rOuter)
-  const s2 = polar(end, rInner)
-  const e2 = polar(start, rInner)
-  return `M ${s1.x} ${s1.y} A ${rOuter} ${rOuter} 0 ${large} 1 ${e1.x} ${e1.y} L ${s2.x} ${s2.y} A ${rInner} ${rInner} 0 ${large} 0 ${e2.x} ${e2.y} Z`
+
+  return rects
 }
 
 export function treemapLayout(
@@ -277,38 +424,11 @@ export function treemapLayout(
   width: number,
   height: number
 ): { id: string; x: number; y: number; w: number; h: number }[] {
-  const total = items.reduce((sum, item) => sum + item.value, 0) || 1
-  const result: { id: string; x: number; y: number; w: number; h: number }[] = []
-  let x = 0
-  let y = 0
-  let remainingW = width
-  let remainingH = height
-  let remaining = total
-  const sorted = [...items].sort((a, b) => b.value - a.value)
-  sorted.forEach((item, index) => {
-    const ratio = item.value / remaining
-    const horizontal = remainingW >= remainingH
-    let w: number
-    let h: number
-    if (index === sorted.length - 1) {
-      w = remainingW
-      h = remainingH
-    } else if (horizontal) {
-      w = remainingW * ratio
-      h = remainingH
-    } else {
-      w = remainingW
-      h = remainingH * ratio
-    }
-    result.push({ id: item.id, x, y, w, h })
-    if (horizontal) {
-      x += w
-      remainingW -= w
-    } else {
-      y += h
-      remainingH -= h
-    }
-    remaining -= item.value
-  })
-  return result
+  return computeTreemapRects(items, 0, 0, width, height).map((rect) => ({
+    id: rect.item.id,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+  }))
 }

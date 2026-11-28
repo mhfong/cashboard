@@ -4,7 +4,7 @@ import { useOs } from "@/os/store.tsx"
 
 export function CommandPalette() {
   const navigate = useNavigate()
-  const { paletteOpen, setPaletteOpen, toggleHealth, replayInit } = useOs()
+  const { paletteOpen, setPaletteOpen, toggleHealth } = useOs()
   const [query, setQuery] = useState("")
   const visibleQuery = paletteOpen ? query : ""
 
@@ -16,9 +16,8 @@ export function CommandPalette() {
       { label: "Go to Investment", hint: "/investment", dot: "bg-accent-green", run: () => navigate("/investment") },
       { label: "Go to Settings", hint: "/settings", dot: "bg-[#94a3b8]", run: () => navigate("/settings") },
       { label: "Toggle Health / Risk", hint: "Preview", dot: "bg-accent-red", run: toggleHealth },
-      { label: "Replay Init", hint: "Animation", dot: "bg-accent-purple", run: replayInit },
     ],
-    [navigate, toggleHealth, replayInit]
+    [navigate, toggleHealth]
   )
 
   const items = actions.filter((action) => {

@@ -20,7 +20,7 @@ export function SettingsPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1140px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
-      <PageTitle title="Settings" />
+      <PageTitle />
       <form
         className="space-y-5"
         onSubmit={(e) => {

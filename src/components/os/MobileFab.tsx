@@ -25,7 +25,7 @@ export function MobileFab() {
           type="button"
           aria-label="Add New Transaction"
           title="Add New Transaction"
-          className="tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full lg:right-6 lg:bottom-6"
+          className={cn("tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full lg:right-6 lg:bottom-6", open && "fab-menu-open-hide")}
           onClick={() =>
             setTxModal({
               id: null,
