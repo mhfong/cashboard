@@ -97,19 +97,52 @@ export function Sidebar({
         </nav>
       </div>
       <div className="space-y-3 border-t border-subtle p-3.5">
-        <div className="space-y-2 rounded-xl border border-subtle bg-surface p-2.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-medium text-[#94a3b8]">Current Cash</span>
-            <span className="font-mono font-semibold text-accent-green tabular-nums">{formatHkdInt(kpis.totalCash)}</span>
+        <div className="space-y-2 rounded-xl border border-subtle bg-surface p-2.5" aria-label="Net Balance mix">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-medium text-[#94a3b8]">Net Balance</span>
+            <span
+              className={cn(
+                "font-mono font-semibold tabular-nums",
+                kpis.netBalance >= 0 ? "text-accent-green" : "text-accent-red"
+              )}
+            >
+              {formatHkdInt(kpis.netBalance)}
+            </span>
           </div>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-chrome gap-0.5">
-            <div className="h-full bg-accent-green" style={{ width: "58%" }} />
-            <div className="h-full bg-accent-cyan" style={{ width: "26%" }} />
-            <div className="h-full bg-accent-orange" style={{ width: "16%" }} />
+          <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-chrome" aria-hidden="true">
+            {kpis.totalCash > 0 ? (
+              <div className="h-full min-w-0 bg-accent-green" style={{ flexGrow: kpis.totalCash, flexBasis: 0 }} />
+            ) : null}
+            {kpis.investmentBalance > 0 ? (
+              <div className="h-full min-w-0 bg-accent-cyan" style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }} />
+            ) : null}
+            {kpis.monthlyLoan > 0 ? (
+              <div className="h-full min-w-0 bg-accent-orange" style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }} />
+            ) : null}
           </div>
-          <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
-            <span>CHK + SAV</span>
-          </div>
+          <ul className="space-y-1 font-mono text-[10px]">
+            <li className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[#94a3b8]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-green" />
+                Cash
+              </span>
+              <span className="tabular-nums text-[#e2e8f0]">{formatHkdInt(kpis.totalCash)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[#94a3b8]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-cyan" />
+                Investment
+              </span>
+              <span className="tabular-nums text-[#e2e8f0]">{formatHkdInt(kpis.investmentBalance)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[#94a3b8]">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-orange" />
+                Loan
+              </span>
+              <span className="tabular-nums text-accent-orange">{formatHkdInt(-kpis.monthlyLoan)}</span>
+            </li>
+          </ul>
         </div>
         <div className="flex items-center justify-between gap-2 px-1">
           <NavLink to="/settings" onClick={onNavigate} className="group flex min-w-0 items-center gap-2.5">

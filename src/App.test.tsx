@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { describe, expect, it } from "vitest"
@@ -71,6 +71,21 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))
     expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
+  })
+
+  it("shows net balance split into cash, investment, and loan in the sidebar", () => {
+    renderAt("/dashboard")
+    const mix = screen.getByLabelText("Net Balance mix")
+    expect(within(mix).getByText("Net Balance")).toBeInTheDocument()
+    expect(within(mix).getByText("HK$ 459,100")).toBeInTheDocument()
+    expect(within(mix).getByText("Cash")).toBeInTheDocument()
+    expect(within(mix).getByText("HK$ 68,400")).toBeInTheDocument()
+    expect(within(mix).getByText("Investment")).toBeInTheDocument()
+    expect(within(mix).getByText("HK$ 424,000")).toBeInTheDocument()
+    expect(within(mix).getByText("Loan")).toBeInTheDocument()
+    expect(within(mix).getByText("-HK$ 43,300")).toBeInTheDocument()
+    expect(within(mix).queryByText("Current Cash")).not.toBeInTheDocument()
+    expect(screen.queryByText("CHK + SAV")).not.toBeInTheDocument()
   })
 
   it("has no currency switcher in settings or the sidebar", () => {
