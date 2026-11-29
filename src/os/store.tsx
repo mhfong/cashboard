@@ -28,7 +28,6 @@ import {
 } from "@/os/logic.ts"
 import type {
   Bill,
-  CalMilestone,
   CardDraft,
   CatDrillItem,
   ComboRange,
@@ -140,7 +139,6 @@ function useOsState() {
   const [calYear, setCalYear] = useState(2026)
   const [calMonth, setCalMonth] = useState(10)
   const [selectedCalDay, setSelectedCalDay] = useState(23)
-  const [customMilestones, setCustomMilestones] = useState<Record<string, CalMilestone[]>>({})
   const [txRange, setTxRange] = useState<TxRange>("ALL")
   const [txFlow, setTxFlow] = useState<TxFlow>("All")
   const [txSearch, setTxSearch] = useState("")
@@ -374,8 +372,6 @@ function useOsState() {
     setCalMonth,
     selectedCalDay,
     setSelectedCalDay,
-    customMilestones,
-    setCustomMilestones,
     txRange,
     setTxRange,
     txFlow,

@@ -160,15 +160,6 @@ export type IbPortfolio = {
   tradesByDate: Record<string, IbTrade[]>
 }
 
-export type Milestone = { id: string; date: string; title: string }
-
-export type CalMilestone = {
-  title: string
-  amount: string
-  color: string
-  badge: string
-}
-
 export type CatDrillItem = {
   id: string
   name: string

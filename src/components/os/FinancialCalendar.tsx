@@ -1,10 +1,10 @@
-import { useMemo, useState, type CSSProperties } from "react"
+import { useMemo, type CSSProperties } from "react"
 import { useNavigate } from "react-router"
 import { formatCompactCalendarHkd, formatHkdInt, formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, getCardBorrowDate, getCardStatementDue } from "@/os/logic.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
-import type { CalMilestone, Transaction } from "@/os/types.ts"
+import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -16,13 +16,6 @@ const DOT: Record<string, string> = {
   red: "bg-accent-red",
   orange: "bg-accent-orange",
 }
-const BADGE: Record<string, string> = {
-  amber: "badge-amber",
-  green: "badge-green",
-  purple: "badge-purple",
-  blue: "badge-blue",
-}
-
 type CalEvent = { title: string; amount: string; color: string; badge: string; kind?: string }
 
 function buildCalendarMonthData(
@@ -79,19 +72,12 @@ function buildCalendarMonthData(
     badge: "badge-green",
     kind: "income",
   })
-  Object.entries(os.customMilestones).forEach(([iso, list]) => {
-    list.forEach((m) => addEv(iso, m))
-  })
   return { eventsMap, spendByDay, incomeByDay, txByDay }
 }
 
 export function FinancialCalendar() {
   const navigate = useNavigate()
   const os = useOs()
-  const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState("")
-  const [amount, setAmount] = useState("")
-  const [color, setColor] = useState("blue")
   const today = parseIsoDate(os.todayISO)
   const selectedIso = toIsoDate(new Date(os.calYear, os.calMonth, os.selectedCalDay))
   const monShort = MONTH_SHORT[os.calMonth] ?? "Nov"
@@ -241,39 +227,10 @@ export function FinancialCalendar() {
               <span className="rounded badge-green px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums">Income · +{formatHkdInt(selIncome)}</span>
             ) : null}
           </div>
-          <div className="flex items-center gap-3">
-            {selTxs.length ? (
-              <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={jumpToTx}>View in Transactions →</button>
-            ) : null}
-            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-orange hover:underline" onClick={() => setAdding((v) => !v)}>+ Add Milestone</button>
-          </div>
+          {selTxs.length ? (
+            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={jumpToTx}>View in Transactions →</button>
+          ) : null}
         </div>
-        {adding ? (
-          <form
-            className="flex flex-wrap items-center gap-2 sm:flex-nowrap"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!title.trim()) return
-              const badge = BADGE[color] || "badge-blue"
-              const next: CalMilestone = { title: title.trim(), amount: amount.trim() || "Milestone", color, badge }
-              os.setCustomMilestones((prev) => ({ ...prev, [selectedIso]: [...(prev[selectedIso] ?? []), next] }))
-              setTitle("")
-              setAmount("")
-              setAdding(false)
-              os.toast("Milestone Added", `${title.trim()} on ${selectedIso}`, badge)
-            }}
-          >
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Milestone title (e.g., Tax reserve)..." className="min-w-[140px] flex-1 rounded-lg border border-strong bg-canvas px-2.5 py-1.5 text-xs text-white placeholder-[#64748b] focus:outline-none" />
-            <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="HK$ 5,000" className="w-24 rounded-lg border border-strong bg-canvas px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#64748b] focus:outline-none" />
-            <select value={color} onChange={(e) => setColor(e.target.value)} className="rounded-lg border border-strong bg-canvas px-2 py-1.5 text-xs text-white focus:outline-none">
-              <option value="amber">Due</option>
-              <option value="green">Income</option>
-              <option value="purple">Borrow</option>
-              <option value="blue">Note</option>
-            </select>
-            <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3 py-1.5 text-xs font-semibold text-[#13151a]">Save</button>
-          </form>
-        ) : null}
         <div className="space-y-1.5 text-xs">
           {!selTxs.length && !selEvents.filter((ev) => ev.kind !== "invest").length ? (
             <div className="rounded-lg border border-subtle bg-canvas px-3 py-2.5 text-[#64748b]">No expenses or scheduled events on this day.</div>
