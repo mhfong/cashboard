@@ -1,16 +1,6 @@
 import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
-import { BrandMark } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
-import { cn } from "@/lib/utils.ts"
-
-function Switch({ on, onClick, label, onClass = "bg-accent-green" }: { on: boolean; onClick: () => void; label: string; onClass?: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors", on ? onClass : "bg-elevated")} onClick={onClick}>
-      <span className={cn("pointer-events-none inline-block h-4 w-4 transform rounded-full bg-chrome transition", on ? "translate-x-4" : "translate-x-0")} />
-    </button>
-  )
-}
 
 export function SettingsPage() {
   const os = useOs()
@@ -43,53 +33,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section className="init-reveal grid grid-cols-1 gap-4 lg:grid-cols-2" style={{ animationDelay: "0.11s" }}>
-          <div className="saas-card space-y-3 p-4 sm:p-5">
-            <div className="flex items-center justify-between border-b border-subtle pb-3">
-              <h3 className="text-sm font-semibold text-white">Preview Notifications</h3>
-              <span className="rounded badge-cyan px-2 py-0.5 font-mono text-[10px]">Preview Only</span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-white">Email summaries</div>
-                <div className="text-[11px] leading-snug text-[#64748b]">Weekly HKD cash flow digest (preview only)</div>
-              </div>
-              <Switch on={os.notifyEmail} label="Email summaries" onClick={() => os.setNotifyEmail((v) => !v)} />
-            </div>
-            <div className="flex items-center justify-between gap-3 border-t border-subtle/60 py-2">
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-white">Statement ready</div>
-                <div className="text-[11px] leading-snug text-[#64748b]">Alert when a statement or Borrow Date opens</div>
-              </div>
-              <Switch on={os.notifyStatement} label="Statement ready" onClick={() => os.setNotifyStatement((v) => !v)} />
-            </div>
-          </div>
-          <div className="saas-card flex flex-col justify-between p-4 sm:p-5">
-            <div>
-              <div className="flex items-center justify-between border-b border-subtle pb-3">
-                <h3 className="text-sm font-semibold text-white">Theme & Brand Preview</h3>
-                <span className="rounded badge-purple px-2 py-0.5 font-mono text-[10px]">Active</span>
-              </div>
-              <div className="mt-3.5 flex items-center gap-3 rounded-xl border border-subtle bg-canvas p-3">
-                <div className="h-9 w-9 shrink-0 overflow-hidden rounded-[9px]"><BrandMark /></div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white">CashBoard · Obsidian Pastel Dark</div>
-                  <div className="truncate font-mono text-[11px] text-[#64748b]">cashboard_personal_financial_os.html</div>
-                </div>
-              </div>
-              <p className="mt-3 text-xs leading-relaxed text-[#94a3b8]">
-                CashBoard is styled in the <strong className="text-white">Obsidian Pastel Dark</strong> system (<code className="font-mono text-accent-orange">#16181d</code> canvas, <code className="font-mono text-accent-cyan">#1b1e26</code> elevated surfaces, and 8 pastel semantic accents) for legible tabular HK$ telemetry.
-              </p>
-            </div>
-            <div className="mt-4 flex items-center gap-1.5">
-              {["bg-accent-red","bg-accent-orange","bg-accent-amber","bg-accent-green","bg-accent-cyan","bg-accent-blue","bg-accent-purple","bg-accent-pink"].map((c) => (
-                <span key={c} className={cn("h-3 w-3 rounded-full", c)} />
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <div className="init-reveal flex flex-col justify-between gap-3 pt-1 sm:flex-row sm:items-center" style={{ animationDelay: "0.28s" }}>
+        <div className="init-reveal flex flex-col justify-between gap-3 pt-1 sm:flex-row sm:items-center" style={{ animationDelay: "0.11s" }}>
           <span className="font-mono text-xs text-[#64748b]">Session-only preview persistence</span>
           <div className="flex w-full items-center gap-2.5 sm:w-auto">
             <button type="button" className="flex-1 cursor-pointer rounded-lg border border-subtle bg-surface px-3.5 py-2.5 font-mono text-xs text-accent-red transition-colors hover:border-strong hover:bg-elevated sm:flex-none" onClick={() => navigate("/login")}>Log out</button>

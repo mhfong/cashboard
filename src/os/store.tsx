@@ -142,8 +142,6 @@ function useOsState() {
   const [ibCalYear, setIbCalYear] = useState(2026)
   const [ibCalMonth, setIbCalMonth] = useState(10)
   const [ibCalSelectedDay, setIbCalSelectedDay] = useState(25)
-  const [notifyEmail, setNotifyEmail] = useState(true)
-  const [notifyStatement, setNotifyStatement] = useState(true)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [initKey, setInitKey] = useState(0)
@@ -383,10 +381,6 @@ function useOsState() {
     setIbCalMonth,
     ibCalSelectedDay,
     setIbCalSelectedDay,
-    notifyEmail,
-    setNotifyEmail,
-    notifyStatement,
-    setNotifyStatement,
     paletteOpen,
     setPaletteOpen,
     toasts,
