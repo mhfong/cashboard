@@ -54,7 +54,7 @@ export function MobileFab() {
               amount: "",
               description: "",
               category: "Food",
-              status: "Cleared",
+              status: "Pending",
               source: "HSBC Red",
             })
           }

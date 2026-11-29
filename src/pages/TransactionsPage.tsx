@@ -21,6 +21,25 @@ function highlightJson(obj: unknown) {
   )
 }
 
+function expenseStatusBadge(status: string) {
+  const key = status.trim().toLowerCase()
+  if (key === "paid") return { label: "Paid", cls: "badge-green" }
+  if (key === "pending") return { label: "Pending", cls: "badge-amber" }
+  return null
+}
+
+function TxSourceStatus({ tx, sourceClass }: { tx: Transaction; sourceClass: string }) {
+  const badge = tx.amount > 0 ? null : expenseStatusBadge(tx.status)
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className={cn("truncate", sourceClass)}>{tx.source}</span>
+      {badge ? (
+        <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", badge.cls)}>{badge.label}</span>
+      ) : null}
+    </div>
+  )
+}
+
 function groupByDate(rows: Transaction[]) {
   const map = new Map<string, Transaction[]>()
   for (const tx of rows) {
@@ -70,6 +89,7 @@ export function TransactionsPage() {
   const net = filtered.reduce((s, tx) => s + tx.amount, 0)
   const drawerTx = os.transactions.find((tx) => tx.id === os.txDrawerId) ?? null
   const drawerShown = drawerTx
+  const drawerStatus = drawerShown && drawerShown.amount > 0 ? null : drawerShown ? expenseStatusBadge(drawerShown.status) : null
 
   function pickDate(iso: string) {
     if (!os.txDateStart || (os.txDateStart && os.txDateEnd)) {
@@ -89,11 +109,12 @@ export function TransactionsPage() {
     const amount = Math.abs(Number(draft.amount) || 0)
     if (!amount || !draft.description.trim()) return
     const signed = draft.flow === "income" ? amount : -amount
+    const status = draft.flow === "income" ? "Settled" : draft.status === "Paid" ? "Paid" : "Pending"
     if (draft.id) {
       os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
-            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: draft.category, status: draft.status, source: draft.source }
+            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: draft.category, status, source: draft.source }
             : tx
         )
       )
@@ -103,7 +124,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) => {
         createdId = nextTxId(prev)
         return [
-          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: draft.category, status: draft.status, source: draft.source },
+          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: draft.category, status, source: draft.source },
           ...prev,
         ]
       })
@@ -125,7 +146,7 @@ export function TransactionsPage() {
       amount: String(Math.abs(tx.amount)),
       description: tx.description,
       category: tx.category,
-      status: tx.status,
+      status: tx.amount > 0 ? "Settled" : tx.status === "Pending" ? "Pending" : "Paid",
       source: tx.source,
     })
   }
@@ -314,7 +335,7 @@ export function TransactionsPage() {
                                 </button>
                               </div>
                               <div className="flex items-center justify-between gap-2">
-                                <span className="truncate font-mono text-[11px] text-[#64748b]">{tx.source}</span>
+                                <TxSourceStatus tx={tx} sourceClass="font-mono text-[11px] text-[#64748b]" />
                                 <span className={cn("whitespace-nowrap font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
                               </div>
                             </div>
@@ -353,8 +374,8 @@ export function TransactionsPage() {
               <div>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Type</label>
                 <div className="grid grid-cols-2 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "expense" ? "border-accent-red/40 bg-accent-red/20 font-semibold text-accent-red" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "expense" })}>Expense (-)</button>
-                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "income" ? "border-accent-green/40 bg-accent-green/20 font-semibold text-accent-green" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "income" })}>Income (+)</button>
+                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "expense" ? "border-accent-red/40 bg-accent-red/20 font-semibold text-accent-red" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "expense", status: os.txModal!.status === "Paid" ? "Paid" : "Pending" })}>Expense (-)</button>
+                  <button type="button" className={cn("cursor-pointer rounded-md border py-1.5 transition-colors", os.txModal.flow === "income" ? "border-accent-green/40 bg-accent-green/20 font-semibold text-accent-green" : "border-transparent text-[#64748b] hover:text-white")} onClick={() => os.setTxModal({ ...os.txModal!, flow: "income", status: "Settled" })}>Income (+)</button>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -362,17 +383,20 @@ export function TransactionsPage() {
                 <label className="mb-1 block font-medium text-[#94a3b8]">Amount (HK$)<input required placeholder="0.00" value={os.txModal.amount} onChange={(e) => os.setTxModal({ ...os.txModal!, amount: e.target.value })} type="number" step="0.01" min="0.01" className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
               </div>
               <label className="mb-1 block font-medium text-[#94a3b8]">Description<input required placeholder="e.g., Specialty Coffee or Salary" value={os.txModal.description} onChange={(e) => os.setTxModal({ ...os.txModal!, description: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={cn("grid gap-3", os.txModal.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Category
                   <select value={os.txModal.category} onChange={(e) => os.setTxModal({ ...os.txModal!, category: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
                     {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "Investment", "Income", "Investments", "Credit Payment", "Borrow Draw"].map((c) => <option key={c}>{c}</option>)}
                   </select>
                 </label>
-                <label className="mb-1 block font-medium text-[#94a3b8]">Status
-                  <select value={os.txModal.status} onChange={(e) => os.setTxModal({ ...os.txModal!, status: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
-                    {["Cleared", "Paid", "Settled", "Pending", "Scheduled"].map((status) => <option key={status}>{status}</option>)}
-                  </select>
-                </label>
+                {os.txModal.flow === "expense" ? (
+                  <label className="mb-1 block font-medium text-[#94a3b8]">Status
+                    <select value={os.txModal.status === "Paid" ? "Paid" : "Pending"} onChange={(e) => os.setTxModal({ ...os.txModal!, status: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
+                      <option value="Paid">Paid</option>
+                      <option value="Pending">Pending</option>
+                    </select>
+                  </label>
+                ) : null}
               </div>
               <label className="mb-1 block font-medium text-[#94a3b8]">Account / Source<input required placeholder="e.g., HSBC Red, Mox, HSBC Checking" value={os.txModal.source} onChange={(e) => os.setTxModal({ ...os.txModal!, source: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
               <div className="flex items-center justify-between gap-2 border-t border-subtle pt-2">
@@ -405,7 +429,7 @@ export function TransactionsPage() {
               <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="rounded badge-green px-2 py-0.5 font-mono text-[10px]">{drawerShown.status}</span>
+                    {drawerStatus ? <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", drawerStatus.cls)}>{drawerStatus.label}</span> : null}
                     <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", categoryMeta(drawerShown.category).badge)}>{drawerShown.category}</span>
                   </div>
                   <h3 className="mt-2 text-sm font-semibold text-white">{drawerShown.description}</h3>
@@ -490,7 +514,9 @@ function FragmentGroup({ date, rows, onEdit, onDelete }: { date: string; rows: T
             </td>
             <td className="px-2 py-3">
               <div className="font-medium text-white">{tx.description}</div>
-              <div className="mt-0.5 font-mono text-[10px] text-[#64748b]">{tx.source}</div>
+              <div className="mt-0.5">
+                <TxSourceStatus tx={tx} sourceClass="font-mono text-[10px] text-[#64748b]" />
+              </div>
             </td>
             <td className={cn("px-3 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
             <td className="w-12 py-3 pr-3 pl-2 text-right" onClick={(e) => e.stopPropagation()}>
