@@ -43,7 +43,7 @@ export function Sidebar({
   onLogout?: () => void
   className?: string
 }) {
-  const { kpis, displayName, initials, transactions, dueCount } = useOs()
+  const { kpis, displayName, initials } = useOs()
 
   return (
     <aside
@@ -78,7 +78,7 @@ export function Sidebar({
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    "relative flex items-center justify-between rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] transition-colors hover:bg-surface hover:text-white",
+                    "relative flex items-center rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] transition-colors hover:bg-surface hover:text-white",
                     isActive && "border-strong bg-elevated text-white"
                   )
                 }
@@ -90,17 +90,6 @@ export function Sidebar({
                       <NavGlyph to={item.to} />
                       <span>{item.label}</span>
                     </span>
-                    {item.to === "/transactions" ? (
-                      <span className="rounded border border-subtle bg-elevated px-1.5 font-mono text-[10px] text-[#94a3b8] tabular-nums">
-                        {transactions.length}
-                      </span>
-                    ) : item.to === "/billing" ? (
-                      <span className="rounded badge-amber px-1.5 font-mono text-[10px] tabular-nums">{dueCount} due</span>
-                    ) : item.to === "/investment" ? (
-                      <span className="rounded badge-green px-1.5 font-mono text-[10px]">IBKR</span>
-                    ) : item.hint ? (
-                      <span className="font-mono text-[10px] text-[#64748b]">{item.hint}</span>
-                    ) : null}
                   </>
                 )}
               </NavLink>

@@ -4,11 +4,10 @@ export type NavItem = {
   to: string
   label: string
   tone: NavTone
-  hint?: string
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: "/dashboard", label: "Dashboard", tone: "purple", hint: "G D" },
+  { to: "/dashboard", label: "Dashboard", tone: "purple" },
   { to: "/transactions", label: "Transactions", tone: "blue" },
   { to: "/billing", label: "Billing", tone: "amber" },
   { to: "/investment", label: "Investment", tone: "green" },

@@ -224,13 +224,6 @@ export function filterTransactions(
   })
 }
 
-export function billingDueCount(bills: Bill[], creditCards: CreditCard[]): number {
-  return (
-    bills.filter((bill) => bill.status !== "Paid").length +
-    creditCards.filter((card) => getCardStatementDue(card) > 0).length
-  )
-}
-
 export function nextTxId(transactions: Transaction[]): string {
   const nums = transactions.map((tx) => Number.parseInt(tx.id.replace(/\D/g, ""), 10) || 0)
   const next = Math.max(0, ...nums) + 1

@@ -20,7 +20,6 @@ import {
 } from "@/os/dummy.ts"
 import { computeInitials } from "@/os/format.ts"
 import {
-  billingDueCount,
   computeKpis,
   evaluateFinancialHealth,
 } from "@/os/logic.ts"
@@ -175,7 +174,6 @@ function useOsState() {
       }),
     [cashAccounts, creditCards, healthSimOverride, bills, todayISO]
   )
-  const dueCount = billingDueCount(bills, creditCards)
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id))
@@ -389,7 +387,6 @@ function useOsState() {
     initKey,
     replayInit,
     kpis,
-    dueCount,
     drillToCategory,
     resetTxFilters,
     txModal,
