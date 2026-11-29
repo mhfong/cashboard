@@ -131,9 +131,19 @@ export function TransactionsPage() {
   }
 
   function deleteTx(id: string) {
-    const removed = os.transactions.find((tx) => tx.id === id)
+    const index = os.transactions.findIndex((tx) => tx.id === id)
+    const removed = index >= 0 ? os.transactions[index] : undefined
+    if (!removed) return
     os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
-    os.toast("Transaction Deleted", removed?.description ?? "Removed from preview session", "badge-red")
+    if (os.txDrawerId === id) os.setTxDrawerId(null)
+    os.toast("Transaction Deleted", removed.description, "badge-red", () => {
+      os.setTransactions((prev) => {
+        if (prev.some((tx) => tx.id === removed.id)) return prev
+        const next = [...prev]
+        next.splice(Math.min(index, next.length), 0, removed)
+        return next
+      })
+    })
   }
 
   useEffect(() => {
@@ -370,10 +380,8 @@ export function TransactionsPage() {
                   <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg badge-red px-3 py-1.5 font-semibold hover:opacity-90" onClick={() => {
                     const id = os.txModal?.id
                     if (!id) return
-                    const removed = os.transactions.find((tx) => tx.id === id)
-                    os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
                     os.setTxModal(null)
-                    os.toast("Transaction Deleted", removed?.description ?? "Removed from preview session", "badge-red")
+                    deleteTx(id)
                   }}>
                     <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
                     <span>Delete</span>
