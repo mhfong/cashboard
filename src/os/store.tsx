@@ -40,7 +40,6 @@ import type {
   KpiId,
   LoginMode,
   MonthHistory,
-  PieDirection,
   PieShape,
   PieView,
   Thresholds,
@@ -115,7 +114,6 @@ function useOsState() {
   const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
   const [pieView, setPieView] = useState<PieView>("expense")
   const [pieShape, setPieShape] = useState<PieShape>("donut")
-  const [pieDirection, setPieDirection] = useState<PieDirection>("cw")
   const [catMonthIndex, setCatMonthIndex] = useState(5)
   const [pieHiddenIds, setPieHiddenIds] = useState<string[]>([])
   const [pieHoveredId, setPieHoveredId] = useState<string | null>(null)
@@ -335,8 +333,6 @@ function useOsState() {
     setPieView,
     pieShape,
     setPieShape,
-    pieDirection,
-    setPieDirection,
     catMonthIndex,
     setCatMonthIndex,
     pieHiddenIds,

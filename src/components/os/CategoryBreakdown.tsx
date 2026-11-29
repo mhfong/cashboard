@@ -17,14 +17,14 @@ type PieItem = {
   badge: string
 }
 
-function buildDonutSlices(activeItems: PieItem[], totalVal: number, dir: number) {
+function buildDonutSlices(activeItems: PieItem[], totalVal: number) {
   const sorted = activeItems.slice().sort((a, b) => b.value - a.value)
   let angle = 0
   return sorted.map((item) => {
     const sweep = totalVal > 0 ? (item.value / totalVal) * 360 : 0
     const start = angle
-    const end = angle + dir * sweep
-    const mid = start + (dir * sweep) / 2
+    const end = angle + sweep
+    const mid = start + sweep / 2
     const rad = ((mid - 90) * Math.PI) / 180
     const path = describeDonutArc(110, 110, 101, 65, start, end, 3.2)
     angle = end
@@ -84,10 +84,9 @@ export function CategoryBreakdown() {
   const activeItems = items.filter((item) => item.value > 0 && !hidden.has(item.id))
   const totalVal = activeItems.reduce((sum, item) => sum + item.value, 0)
   const totalAvg = isExpense ? items.reduce((sum, item) => sum + item.monthlyAvg, 0) : 0
-  const dir = os.pieDirection === "ccw" ? -1 : 1
   const slices = useMemo(
-    () => (isTreemap ? [] : buildDonutSlices(activeItems, totalVal, dir)),
-    [activeItems, dir, isTreemap, totalVal]
+    () => (isTreemap ? [] : buildDonutSlices(activeItems, totalVal)),
+    [activeItems, isTreemap, totalVal]
   )
 
   useEffect(() => {
@@ -156,12 +155,6 @@ export function CategoryBreakdown() {
             <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "donut" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("donut"); os.setPieHoveredId(null) }}>Donut</button>
             <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "treemap" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("treemap"); os.setPieHoveredId(null) }}>Treemap</button>
           </div>
-          {!isTreemap ? (
-            <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-              <button type="button" title="Sort slices descending clockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "cw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("cw")}>↻ CW</button>
-              <button type="button" title="Sort slices descending anticlockwise" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieDirection === "ccw" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => os.setPieDirection("ccw")}>↺ CCW</button>
-            </div>
-          ) : null}
           {isExpense ? (
             <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
               <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
