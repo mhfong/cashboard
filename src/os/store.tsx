@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -187,12 +188,25 @@ function useOsState() {
   )
   const dueCount = billingDueCount(bills, creditCards)
 
-  const toast = useCallback((title: string, message: string, badge = "badge-cyan") => {
+  const toastTimers = useRef(new Map<number, number>())
+
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id)
+    if (timer) {
+      window.clearTimeout(timer)
+      toastTimers.current.delete(id)
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id))
+  }, [])
+
+  const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
     const id = Date.now() + Math.random()
-    setToasts((prev) => [...prev, { id, title, message, badge }])
-    window.setTimeout(() => {
+    setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
+    const timer = window.setTimeout(() => {
+      toastTimers.current.delete(id)
       setToasts((prev) => prev.filter((item) => item.id !== id))
-    }, 2800)
+    }, 5000)
+    toastTimers.current.set(id, timer)
   }, [])
 
   const toggleLayoutLock = useCallback(() => {
@@ -402,6 +416,7 @@ function useOsState() {
     setPaletteOpen,
     toasts,
     toast,
+    dismissToast,
     initKey,
     replayInit,
     kpis,

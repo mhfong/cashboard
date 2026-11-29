@@ -99,15 +99,19 @@ export function TransactionsPage() {
       )
       os.toast("Transaction Updated", draft.description, "badge-blue")
     } else {
-      const id = nextTxId(os.transactions)
-      os.setTransactions((prev) => [
-        { id, date: draft.date, amount: signed, description: draft.description, category: draft.category, status: draft.status, source: draft.source },
-        ...prev,
-      ])
+      let createdId = ""
+      os.setTransactions((prev) => {
+        createdId = nextTxId(prev)
+        return [
+          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: draft.category, status: draft.status, source: draft.source },
+          ...prev,
+        ]
+      })
       os.toast(
         "Transaction Added",
         `${draft.description} (${formatSignedHkdDec(signed)})`,
-        signed > 0 ? "badge-green" : "badge-orange"
+        signed > 0 ? "badge-green" : "badge-orange",
+        () => os.setTransactions((prev) => prev.filter((tx) => tx.id !== createdId))
       )
     }
     os.setTxModal(null)

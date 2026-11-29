@@ -21,6 +21,9 @@ export function BillingPage() {
   function payCard(card: CreditCard) {
     const due = getCardStatementDue(card)
     if (due <= 0) return
+    const prevCard = card
+    const prevCash = os.cashAccounts[0]?.balance
+    let txId = ""
     os.setCreditCards((prev) =>
       prev.map((c) =>
         c.id === card.id
@@ -31,25 +34,38 @@ export function BillingPage() {
     os.setCashAccounts((prev) =>
       prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
     )
-    os.setTransactions((prev) => [
-      {
-        id: nextTxId(prev),
-        date: os.todayISO,
-        description: `${card.name} Statement Settlement`,
-        category: "Credit Payment",
-        status: "Paid",
-        amount: -due,
-        source: "HSBC Checking",
-      },
-      ...prev,
-    ])
-    os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green")
+    os.setTransactions((prev) => {
+      txId = nextTxId(prev)
+      return [
+        {
+          id: txId,
+          date: os.todayISO,
+          description: `${card.name} Statement Settlement`,
+          category: "Credit Payment",
+          status: "Paid",
+          amount: -due,
+          source: "HSBC Checking",
+        },
+        ...prev,
+      ]
+    })
+    os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", () => {
+      os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
+      os.setCashAccounts((prev) =>
+        prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
+      )
+      os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
+    })
   }
 
   function borrowCard(card: CreditCard) {
     if (card.borrowedThisCycle) return
     const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
     if (maxBorrow <= 0) return
+    const prevCard = card
+    const prevCash = os.cashAccounts[0]?.balance
+    const prevLoan = os.borrowLoanBalance
+    let txId = ""
     os.setCreditCards((prev) =>
       prev.map((c) => {
         if (c.id !== card.id) return c
@@ -66,19 +82,34 @@ export function BillingPage() {
       prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
     )
     os.setBorrowLoanBalance((v) => v + maxBorrow)
-    os.setTransactions((prev) => [
-      {
-        id: nextTxId(prev),
-        date: os.todayISO,
-        description: `${card.name} Max Borrow Draw`,
-        category: "Borrow Draw",
-        status: "Cleared",
-        amount: maxBorrow,
-        source: card.name,
-      },
-      ...prev,
-    ])
-    os.toast("Borrow Completed", `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`, "badge-purple")
+    os.setTransactions((prev) => {
+      txId = nextTxId(prev)
+      return [
+        {
+          id: txId,
+          date: os.todayISO,
+          description: `${card.name} Max Borrow Draw`,
+          category: "Borrow Draw",
+          status: "Cleared",
+          amount: maxBorrow,
+          source: card.name,
+        },
+        ...prev,
+      ]
+    })
+    os.toast(
+      "Borrow Completed",
+      `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`,
+      "badge-purple",
+      () => {
+        os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
+        os.setCashAccounts((prev) =>
+          prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
+        )
+        os.setBorrowLoanBalance(prevLoan)
+        os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
+      }
+    )
   }
 
   function saveCard() {
@@ -216,10 +247,22 @@ export function BillingPage() {
                       <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-surface px-2.5 py-1 font-mono text-[11px] text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => os.setStmtNotice(true)}>Preview</button>
                     ) : (
                       <button type="button" className="cursor-pointer rounded-lg badge-green px-2.5 py-1 font-mono text-[11px] font-semibold hover:opacity-90" onClick={() => {
+                        const prevBill = bill
+                        const prevCash = os.cashAccounts[0]?.balance
+                        let txId = ""
                         os.setBills((prev) => prev.map((b) => b.id === bill.id ? { ...b, status: "Paid" } : b))
                         os.setCashAccounts((prev) => prev.map((account, i) => i === 0 ? { ...account, balance: account.balance - bill.amount } : account))
-                        os.setTransactions((prev) => [{ id: nextTxId(prev), date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "HSBC Checking" }, ...prev])
-                        os.toast("Bill Marked Paid", `${bill.name} synced to Transactions`, "badge-green")
+                        os.setTransactions((prev) => {
+                          txId = nextTxId(prev)
+                          return [{ id: txId, date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "HSBC Checking" }, ...prev]
+                        })
+                        os.toast("Bill Marked Paid", `${bill.name} synced to Transactions`, "badge-green", () => {
+                          os.setBills((prev) => prev.map((b) => (b.id === prevBill.id ? prevBill : b)))
+                          os.setCashAccounts((prev) =>
+                            prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
+                          )
+                          os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
+                        })
                       }}>Mark Paid</button>
                     )}
                   </td>

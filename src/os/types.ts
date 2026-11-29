@@ -171,6 +171,7 @@ export type Toast = {
   title: string
   message: string
   badge: string
+  onUndo?: () => void
 }
 
 export type TxDraft = {
