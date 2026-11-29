@@ -57,6 +57,8 @@ describe("CashBoard shell", () => {
     expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
     expect(screen.queryByText("Healthy")).not.toBeInTheDocument()
     expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
+    expect(screen.queryByText(/Click once to select/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
   })
 
   it("edits which categories appear in the pie chart", async () => {

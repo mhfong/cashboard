@@ -492,16 +492,20 @@ export function CategoryBreakdown() {
           </div>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
-        <span className="text-[#64748b]">
-          {editing
-            ? "Toggle visibility · drag cards to reorder · at least one stays visible"
-            : "Click once to select · Click again to view transactions"}
-        </span>
-        {os.pieHiddenIds.length ? (
-          <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
-        ) : null}
-      </div>
+      {editing || os.pieHiddenIds.length > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
+          {editing ? (
+            <span className="text-[#64748b]">
+              Toggle visibility · drag cards to reorder · at least one stays visible
+            </span>
+          ) : (
+            <span />
+          )}
+          {os.pieHiddenIds.length ? (
+            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   )
 }
