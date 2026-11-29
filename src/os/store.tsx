@@ -11,9 +11,7 @@ import {
   CASH_ACCOUNTS,
   CREDIT_CARDS,
   DEFAULT_DISPLAY_NAME,
-  DEFAULT_GUARDRAILS,
   DEFAULT_KPI_ORDER,
-  DEFAULT_THRESHOLDS,
   EXPENSE_CATEGORIES,
   INVESTMENT_ACCOUNTS,
   MONTHLY_SERIES,
@@ -33,7 +31,6 @@ import type {
   ComboRange,
   CreditCard,
   ExpenseCategory,
-  Guardrail,
   HealthOverride,
   IbMarket,
   IbPerfRange,
@@ -42,7 +39,6 @@ import type {
   MonthHistory,
   PieShape,
   PieView,
-  Thresholds,
   Timeframe,
   Toast,
   Transaction,
@@ -119,10 +115,6 @@ function useOsState() {
   const [pieHoveredId, setPieHoveredId] = useState<string | null>(null)
   const [pieSelectedId, setPieSelectedId] = useState<string | null>(null)
   const [kpiOrder, setKpiOrder] = useState<KpiId[]>(readKpiOrder)
-  const [thresholds, setThresholds] = useState<Thresholds>({ ...DEFAULT_THRESHOLDS })
-  const [guardrails, setGuardrails] = useState<Guardrail[]>(
-    DEFAULT_GUARDRAILS.map((item) => ({ ...item }))
-  )
   const [creditCards, setCreditCards] = useState<CreditCard[]>(
     CREDIT_CARDS.map((card) => ({ ...card }))
   )
@@ -345,10 +337,6 @@ function useOsState() {
     kpiOrder,
     reorderKpis,
     reorderCats,
-    thresholds,
-    setThresholds,
-    guardrails,
-    setGuardrails,
     creditCards,
     setCreditCards,
     bills,

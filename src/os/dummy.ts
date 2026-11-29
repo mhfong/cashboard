@@ -3,7 +3,6 @@ import type {
   CashAccount,
   CreditCard,
   ExpenseCategory,
-  Guardrail,
   IbPortfolio,
   InvestmentAccount,
   MonthlyPoint,
@@ -13,52 +12,6 @@ import type {
 
 export const TODAY_ISO = "2026-11-23"
 export const DEFAULT_DISPLAY_NAME = "Owen Pang"
-
-export const DEFAULT_THRESHOLDS = {
-  minCash: 25000,
-  maxExpense: 35000,
-  maxUtil: 30,
-  minSavings: 35,
-}
-
-export const DEFAULT_GUARDRAILS: Guardrail[] = [
-  {
-    id: "gr-cash",
-    key: "minCash",
-    title: "Minimum Cash Buffer Floor",
-    descPrefix: "Keep checking + savings above",
-    enabled: true,
-    color: "bg-accent-green",
-    badge: "badge-green",
-  },
-  {
-    id: "gr-exp",
-    key: "maxExpense",
-    title: "Monthly Expense Ceiling",
-    descPrefix: "Flag outflow spikes above",
-    enabled: true,
-    color: "bg-accent-amber",
-    badge: "badge-amber",
-  },
-  {
-    id: "gr-util",
-    key: "maxUtil",
-    title: "Credit Utilization Cap",
-    descPrefix: "Keep card utilization under",
-    enabled: true,
-    color: "bg-accent-purple",
-    badge: "badge-purple",
-  },
-  {
-    id: "gr-sav",
-    key: "minSavings",
-    title: "Savings Rate Target",
-    descPrefix: "Maintain monthly savings ratio above",
-    enabled: true,
-    color: "bg-accent-cyan",
-    badge: "badge-cyan",
-  },
-]
 
 export const CASH_ACCOUNTS: CashAccount[] = [
   { id: "chk-hsbc", name: "HSBC Checking", balance: 42400 },

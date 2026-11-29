@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
 import { BrandMark } from "@/os/BrandMark.tsx"
-import { formatHkdInt } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
@@ -16,7 +15,6 @@ function Switch({ on, onClick, label, onClass = "bg-accent-green" }: { on: boole
 export function SettingsPage() {
   const os = useOs()
   const navigate = useNavigate()
-  const armed = os.guardrails.filter((g) => g.enabled).length
 
   return (
     <main className="mx-auto w-full max-w-[1140px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
@@ -45,74 +43,7 @@ export function SettingsPage() {
           </div>
         </section>
 
-        <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.11s" }}>
-          <div className="flex items-center justify-between gap-2 border-b border-subtle pb-3">
-            <div>
-              <h2 className="text-base font-semibold text-white">Guardrails Thresholds</h2>
-              <p className="mt-0.5 text-xs text-[#64748b]">Numeric limits referenced across guardrails & Health</p>
-            </div>
-            <span className="shrink-0 rounded badge-green px-2 py-0.5 font-mono text-[10px]">Live Sync</span>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-xs sm:gap-4 lg:grid-cols-4">
-            <div>
-              <label htmlFor="thresh-min-cash" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Cash (HK$)</label>
-              <input id="thresh-min-cash" type="number" step="500" min="0" value={os.thresholds.minCash} onChange={(e) => os.setThresholds({ ...os.thresholds, minCash: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
-            </div>
-            <div>
-              <label htmlFor="thresh-max-expense" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Max Expense (HK$)</label>
-              <input id="thresh-max-expense" type="number" step="500" min="0" value={os.thresholds.maxExpense} onChange={(e) => os.setThresholds({ ...os.thresholds, maxExpense: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
-            </div>
-            <div>
-              <label htmlFor="thresh-max-util" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Card Util Cap (%)</label>
-              <input id="thresh-max-util" type="number" min="5" max="100" value={os.thresholds.maxUtil} onChange={(e) => os.setThresholds({ ...os.thresholds, maxUtil: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
-            </div>
-            <div>
-              <label htmlFor="thresh-min-savings" className="mb-1.5 block truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">Min Savings (%)</label>
-              <input id="thresh-min-savings" type="number" min="5" max="90" value={os.thresholds.minSavings} onChange={(e) => os.setThresholds({ ...os.thresholds, minSavings: Number(e.target.value) || 0 })} className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white tabular-nums focus:border-strong focus:outline-none" />
-            </div>
-          </div>
-        </section>
-
-        <section className="init-reveal saas-card space-y-3 p-4 sm:p-5" style={{ animationDelay: "0.17s" }}>
-          <div className="flex items-center justify-between gap-2 border-b border-subtle pb-3.5">
-            <div>
-              <h2 className="text-base font-semibold text-white">Cash & Credit Guardrails</h2>
-              <p className="mt-0.5 text-xs text-[#64748b]">Toggle cash buffer, spending, utilization & savings policies</p>
-            </div>
-            <span className="shrink-0 rounded badge-purple px-2 py-0.5 font-mono text-[10px]">Policy Switches</span>
-          </div>
-          <div className="divide-y divide-subtle/70">
-            {os.guardrails.map((g) => {
-              const valStr = g.key === "minCash" || g.key === "maxExpense" ? formatHkdInt(os.thresholds[g.key]) : `${os.thresholds[g.key]}%`
-              return (
-                <div key={g.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-xs font-medium text-white">{g.title}</span>
-                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]", g.badge)}>{valStr}</span>
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#64748b]">{g.descPrefix} {valStr}</div>
-                  </div>
-                  <Switch
-                    on={g.enabled}
-                    label={g.title}
-                    onClass={g.color}
-                    onClick={() => {
-                      os.setGuardrails((prev) => prev.map((item) => item.id === g.id ? { ...item, enabled: !item.enabled } : item))
-                      os.setHealthSimOverride(null)
-                    }}
-                  />
-                </div>
-              )
-            })}
-          </div>
-          <div className="flex items-center justify-between border-t border-subtle pt-3 text-[11px] text-[#64748b]">
-            <span>Checkpoint: <strong className="font-mono text-white">dueDate − 2d</strong></span>
-            <span className="font-mono text-accent-green">{armed}/4 Armed</span>
-          </div>
-        </section>
-
-        <section className="init-reveal grid grid-cols-1 gap-4 lg:grid-cols-2" style={{ animationDelay: "0.23s" }}>
+        <section className="init-reveal grid grid-cols-1 gap-4 lg:grid-cols-2" style={{ animationDelay: "0.11s" }}>
           <div className="saas-card space-y-3 p-4 sm:p-5">
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <h3 className="text-sm font-semibold text-white">Preview Notifications</h3>

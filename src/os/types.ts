@@ -10,23 +10,6 @@ export type IbPerfRange = "1M" | "3M" | "YTD" | "1Y"
 export type IbMarket = "All" | "US" | "HK" | "ETF"
 export type BillStatus = "Due Soon" | "Scheduled" | "Paid"
 
-export type Thresholds = {
-  minCash: number
-  maxExpense: number
-  maxUtil: number
-  minSavings: number
-}
-
-export type Guardrail = {
-  id: string
-  key: keyof Thresholds
-  title: string
-  descPrefix: string
-  enabled: boolean
-  color: string
-  badge: string
-}
-
 export type CashAccount = { id: string; name: string; balance: number }
 export type InvestmentAccount = { id: string; name: string; balance: number }
 
