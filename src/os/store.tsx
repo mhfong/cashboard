@@ -112,7 +112,7 @@ function useOsState() {
   const [investmentAccounts, setInvestmentAccounts] = useState(() =>
     INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
   )
-  const [expenseCategories] = useState(readCatOrder)
+  const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
   const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
@@ -205,6 +205,24 @@ function useOsState() {
     else setComboRange("YTD")
   }, [])
 
+  const reorderCats = useCallback((fromId: string, toId: string) => {
+    setExpenseCategories((prev) => {
+      const next = [...prev]
+      const from = next.findIndex((cat) => cat.id === fromId)
+      const to = next.findIndex((cat) => cat.id === toId)
+      if (from < 0 || to < 0 || from === to) return prev
+      const [moved] = next.splice(from, 1)
+      if (!moved) return prev
+      next.splice(to, 0, moved)
+      try {
+        localStorage.setItem(CAT_ORDER_KEY, JSON.stringify(next.map((cat) => cat.id)))
+      } catch {
+        // preview-only
+      }
+      return next
+    })
+  }, [])
+
   const toggleHealth = useCallback(() => {
     const currentlyCritical =
       healthSimOverride === "risk" || (healthSimOverride === null && health.isCritical)
@@ -288,6 +306,7 @@ function useOsState() {
     pieSelectedId,
     setPieSelectedId,
     kpiOrder,
+    reorderCats,
     creditCards,
     setCreditCards,
     bills,

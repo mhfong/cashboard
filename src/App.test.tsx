@@ -66,6 +66,7 @@ describe("CashBoard shell", () => {
     expect(screen.queryByRole("button", { name: /lock dashboard layout/i })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /unlock dashboard layout/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
+    expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
     await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
     expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))

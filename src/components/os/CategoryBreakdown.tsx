@@ -52,6 +52,9 @@ export function CategoryBreakdown() {
   const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
   const [tooltip, setTooltip] = useState<{ x: number; y: number; item: PieItem } | null>(null)
   const [editing, setEditing] = useState(false)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const suppressClick = useRef(false)
 
   const items: PieItem[] = useMemo(() => {
     if (isExpense) {
@@ -183,28 +186,10 @@ export function CategoryBreakdown() {
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
-        <div className="flex items-center gap-2">
+        <div>
           <h2 className="text-sm font-semibold text-white">
             {isExpense ? "Category Breakdown & Expense Thresholds" : "Asset Allocation Breakdown"}
           </h2>
-          <button
-            type="button"
-            aria-pressed={editing}
-            aria-label={editing ? "Done editing pie categories" : "Edit pie categories"}
-            title={editing ? "Done editing visible pie categories" : "Show or hide categories in the pie"}
-            className={cn(
-              "inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 transition-colors",
-              editing
-                ? "badge-amber hover:opacity-90"
-                : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
-            )}
-            onClick={(event) => {
-              event.stopPropagation()
-              toggleEditing()
-            }}
-          >
-            {editing ? <Check className="h-3.5 w-3.5" /> : <SquarePen className="h-3.5 w-3.5" />}
-          </button>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
           <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 text-[11px] font-medium">
@@ -222,6 +207,24 @@ export function CategoryBreakdown() {
               <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= CAT_MONTHLY_HISTORY.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex + 1))}>›</button>
             </div>
           ) : null}
+          <button
+            type="button"
+            aria-pressed={editing}
+            aria-label={editing ? "Done editing pie categories" : "Edit pie categories"}
+            title={editing ? "Done editing pie categories" : "Show, hide, or reorder pie categories"}
+            className={cn(
+              "ml-auto inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg p-1.5 transition-colors",
+              editing
+                ? "badge-amber hover:opacity-90"
+                : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+            )}
+            onClick={(event) => {
+              event.stopPropagation()
+              toggleEditing()
+            }}
+          >
+            {editing ? <Check className="h-3.5 w-3.5" /> : <SquarePen className="h-3.5 w-3.5" />}
+          </button>
         </div>
       </div>
 
@@ -362,26 +365,62 @@ export function CategoryBreakdown() {
                 <div
                   key={item.id}
                   data-cat-id={item.id}
+                  draggable={editing && isExpense}
                   style={{ ["--cat-color" as string]: item.color }}
                   className={cn(
                     "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-2.5",
                     isCrit ? "border-accent-red/40 threshold-row-crit" : isWarn ? "border-accent-amber/40 threshold-row-warn" : "border-subtle",
                     isHovered && "is-hovered",
                     isSelected && "is-selected",
-                    isHidden && "is-hidden-cat"
+                    isHidden && "is-hidden-cat",
+                    dragId === item.id && "cat-dragging",
+                    overId === item.id && "cat-drag-over"
                   )}
                   onMouseEnter={() => os.setPieHoveredId(item.id)}
                   onMouseLeave={() => { if (os.pieHoveredId === item.id) os.setPieHoveredId(null) }}
                   onClick={() => {
+                    if (suppressClick.current) return
                     if (editing) {
                       toggleHidden(item.id)
                       return
                     }
                     onCatClick(item)
                   }}
+                  onDragStart={(event) => {
+                    if (!editing || !isExpense) {
+                      event.preventDefault()
+                      return
+                    }
+                    setDragId(item.id)
+                    suppressClick.current = true
+                    event.dataTransfer.effectAllowed = "move"
+                    event.dataTransfer.setData("text/plain", item.id)
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null)
+                    setOverId(null)
+                    window.setTimeout(() => { suppressClick.current = false }, 40)
+                  }}
+                  onDragOver={(event) => {
+                    if (!editing || !dragId || dragId === item.id) return
+                    event.preventDefault()
+                    setOverId(item.id)
+                  }}
+                  onDragLeave={() => { if (overId === item.id) setOverId(null) }}
+                  onDrop={(event) => {
+                    if (!editing || !dragId || dragId === item.id) return
+                    event.preventDefault()
+                    setOverId(null)
+                    os.reorderCats(dragId, item.id)
+                  }}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
+                      {editing && isExpense ? (
+                        <svg className="cat-grip h-3 w-3 shrink-0 text-[#64748b]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+                          <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
+                        </svg>
+                      ) : null}
                       {editing ? (
                         <button
                           type="button"
@@ -394,6 +433,7 @@ export function CategoryBreakdown() {
                               ? "border-subtle bg-elevated text-[#64748b] hover:text-white"
                               : "border-accent-green/40 bg-accent-green/10 text-accent-green hover:bg-accent-green/20"
                           )}
+                          onMouseDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
                             event.stopPropagation()
                             toggleHidden(item.id)
@@ -425,9 +465,7 @@ export function CategoryBreakdown() {
                               ) : null}
                               {!editing ? (
                                 <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
-                              ) : (
-                                <span className="hidden shrink-0 font-mono text-[9px] text-[#94a3b8] sm:inline">{isHidden ? "hidden" : "visible"}</span>
-                              )}
+                              ) : null}
                             </>
                           ) : null}
                         </div>
@@ -457,7 +495,7 @@ export function CategoryBreakdown() {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
         <span className="text-[#64748b]">
           {editing
-            ? "Toggle categories to include in the pie · at least one stays visible"
+            ? "Toggle visibility · drag cards to reorder · at least one stays visible"
             : "Click once to select · Click again to view transactions"}
         </span>
         {os.pieHiddenIds.length ? (
