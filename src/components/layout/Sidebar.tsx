@@ -120,29 +120,20 @@ export function Sidebar({
               <div className="h-full min-w-0 bg-accent-orange" style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }} />
             ) : null}
           </div>
-          <ul className="space-y-1 font-mono text-[10px]">
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[#94a3b8]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-green" />
-                Cash
-              </span>
-              <span className="tabular-nums text-[#e2e8f0]">{formatHkdInt(kpis.totalCash)}</span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[#94a3b8]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-cyan" />
-                Investment
-              </span>
-              <span className="tabular-nums text-[#e2e8f0]">{formatHkdInt(kpis.investmentBalance)}</span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[#94a3b8]">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-orange" />
-                Loan
-              </span>
-              <span className="tabular-nums text-accent-orange">{formatHkdInt(-kpis.monthlyLoan)}</span>
-            </li>
-          </ul>
+          <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
+            <span className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-green" />
+              Cash
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-cyan" />
+              Investment
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" />
+              Loan
+            </span>
+          </div>
         </div>
         <div className="flex items-center justify-between gap-2 px-1">
           <NavLink to="/settings" onClick={onNavigate} className="group flex min-w-0 items-center gap-2.5">
