@@ -58,4 +58,17 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("Healthy")).not.toBeInTheDocument()
     expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
   })
+
+  it("edits which categories appear in the pie chart", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_pie_hidden_v1")
+    renderAt("/dashboard")
+    expect(screen.queryByRole("button", { name: /lock dashboard layout/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /unlock dashboard layout/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
+    await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
+    expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Reset excluded" }))
+    expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
+  })
 })

@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
@@ -19,25 +18,15 @@ const KPI_META: Record<KpiId, { label: string; badge: string; icon: string; valu
   "monthly-expense": { label: "Monthly Expense", badge: "badge-red", valueKey: "monthlyExpense", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />' },
 }
 
-function Grip() {
-  return (
-    <svg className="kpi-grip h-3 w-3 shrink-0 text-[#64748b]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-      <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
-    </svg>
-  )
-}
-
 export function DashboardPage() {
   const os = useOs()
-  const [dragId, setDragId] = useState<KpiId | null>(null)
-  const [overId, setOverId] = useState<KpiId | null>(null)
 
   return (
-    <main className={cn("mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6", os.layoutLocked && "layout-locked")}>
+    <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
       <AlignedReminderBanner variant="dashboard" animationDelay="0.04s" />
 
-      <section className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3" aria-label="Reorderable KPI Cards">
+      <section className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3" aria-label="KPI Cards">
         {os.kpiOrder.map((id, index) => {
           const meta = KPI_META[id]
           const delta = KPI_DELTAS[id]
@@ -45,23 +34,11 @@ export function DashboardPage() {
           return (
             <div
               key={id}
-              draggable={!os.layoutLocked}
-              title={os.layoutLocked ? "Layout is locked — unlock from top bar to reorder" : "Drag to reposition card"}
-              className={cn("init-reveal saas-card kpi-card flex h-full min-h-[126px] flex-col justify-between p-3.5 sm:min-h-[138px] sm:p-5", dragId === id && "kpi-dragging", overId === id && "kpi-drag-over")}
+              className="init-reveal saas-card kpi-card flex h-full min-h-[126px] flex-col justify-between p-3.5 sm:min-h-[138px] sm:p-5"
               style={{ animationDelay: `${0.08 + index * 0.05}s` }}
-              onDragStart={() => { if (!os.layoutLocked) setDragId(id) }}
-              onDragEnd={() => { setDragId(null); setOverId(null) }}
-              onDragOver={(e) => { if (!os.layoutLocked && dragId && dragId !== id) { e.preventDefault(); setOverId(id) } }}
-              onDrop={(e) => {
-                e.preventDefault()
-                if (dragId && dragId !== id) os.reorderKpis(dragId, id)
-                setDragId(null)
-                setOverId(null)
-              }}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <Grip />
                   <span className="truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">{meta.label}</span>
                 </div>
                 <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8", meta.badge)} title={meta.label}>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
+import { Check, Eye, EyeOff, SquarePen } from "lucide-react"
 import { CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
 import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
@@ -45,14 +46,12 @@ export function CategoryBreakdown() {
   const isTreemap = os.pieShape === "treemap"
   const month = CAT_MONTHLY_HISTORY[Math.max(0, Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex))]
   const cats = monthCategorySpend(os.expenseCategories, os.catMonthIndex)
-  const hidden = new Set(os.pieHiddenIds)
+  const hidden = useMemo(() => new Set(os.pieHiddenIds), [os.pieHiddenIds])
   const wrapperRef = useRef<HTMLDivElement>(null)
   const treemapRef = useRef<HTMLDivElement>(null)
   const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
   const [tooltip, setTooltip] = useState<{ x: number; y: number; item: PieItem } | null>(null)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [overId, setOverId] = useState<string | null>(null)
-  const suppressClick = useRef(false)
+  const [editing, setEditing] = useState(false)
 
   const items: PieItem[] = useMemo(() => {
     if (isExpense) {
@@ -81,9 +80,19 @@ export function CategoryBreakdown() {
     ]
   }, [cats, isExpense, os.cashAccounts, os.investmentAccounts])
 
-  const activeItems = items.filter((item) => item.value > 0 && !hidden.has(item.id))
-  const totalVal = activeItems.reduce((sum, item) => sum + item.value, 0)
-  const totalAvg = isExpense ? items.reduce((sum, item) => sum + item.monthlyAvg, 0) : 0
+  const visibleItems = useMemo(
+    () => items.filter((item) => !hidden.has(item.id)),
+    [hidden, items]
+  )
+  const activeItems = useMemo(
+    () => visibleItems.filter((item) => item.value > 0),
+    [visibleItems]
+  )
+  const totalVal = useMemo(
+    () => activeItems.reduce((sum, item) => sum + item.value, 0),
+    [activeItems]
+  )
+  const totalAvg = isExpense ? visibleItems.reduce((sum, item) => sum + item.monthlyAvg, 0) : 0
   const slices = useMemo(
     () => (isTreemap ? [] : buildDonutSlices(activeItems, totalVal)),
     [activeItems, isTreemap, totalVal]
@@ -111,9 +120,18 @@ export function CategoryBreakdown() {
     return () => document.removeEventListener("click", onDoc)
   }, [pieSelectedId, setPieSelectedId, setPieHoveredId])
 
+  useEffect(() => {
+    if (!editing) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setEditing(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [editing])
+
   const tree = isTreemap ? computeTreemapRects(activeItems, 0, 0, tmSize.w, tmSize.h) : []
   const focusId = os.pieHoveredId || os.pieSelectedId
-  const focus = focusId ? items.find((item) => item.id === focusId) : null
+  const focus = focusId && !hidden.has(focusId) ? items.find((item) => item.id === focusId) : null
   const pctAvg = totalAvg > 0 ? Math.round((totalVal / totalAvg) * 100) : 0
 
   function showTip(item: PieItem, clientX: number, clientY: number) {
@@ -127,7 +145,7 @@ export function CategoryBreakdown() {
   }
 
   function onCatClick(item: PieItem) {
-    if (suppressClick.current || !isExpense || !month) return
+    if (editing || !isExpense || !month) return
     if (os.pieSelectedId !== item.id) {
       os.setPieSelectedId(item.id)
       return
@@ -138,13 +156,55 @@ export function CategoryBreakdown() {
     navigate("/transactions")
   }
 
+  function toggleHidden(id: string) {
+    if (hidden.has(id)) {
+      os.setPieHiddenIds(os.pieHiddenIds.filter((itemId) => itemId !== id))
+      return
+    }
+    const remaining = activeItems.filter((item) => item.id !== id)
+    if (!remaining.length) {
+      os.toast("Keep one category", "The pie needs at least one visible category", "badge-amber")
+      return
+    }
+    os.setPieHiddenIds([...os.pieHiddenIds, id])
+  }
+
+  function toggleEditing() {
+    setEditing((prev) => {
+      const next = !prev
+      if (next) {
+        os.setPieSelectedId(null)
+        os.setPieHoveredId(null)
+      }
+      return next
+    })
+  }
+
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
-        <div>
+        <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold text-white">
             {isExpense ? "Category Breakdown & Expense Thresholds" : "Asset Allocation Breakdown"}
           </h2>
+          <button
+            type="button"
+            aria-pressed={editing}
+            aria-label={editing ? "Done editing pie categories" : "Edit pie categories"}
+            title={editing ? "Done editing visible pie categories" : "Show or hide categories in the pie"}
+            className={cn(
+              "inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 transition-colors",
+              editing
+                ? "badge-amber hover:opacity-90"
+                : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+            )}
+            onClick={(event) => {
+              event.stopPropagation()
+              toggleEditing()
+            }}
+          >
+            {editing ? <Check className="h-3.5 w-3.5" /> : <SquarePen className="h-3.5 w-3.5" />}
+          </button>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
           <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 text-[11px] font-medium">
@@ -302,54 +362,45 @@ export function CategoryBreakdown() {
                 <div
                   key={item.id}
                   data-cat-id={item.id}
-                  draggable={!os.layoutLocked && isExpense}
                   style={{ ["--cat-color" as string]: item.color }}
                   className={cn(
                     "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-2.5",
                     isCrit ? "border-accent-red/40 threshold-row-crit" : isWarn ? "border-accent-amber/40 threshold-row-warn" : "border-subtle",
                     isHovered && "is-hovered",
                     isSelected && "is-selected",
-                    isHidden && "is-hidden-cat",
-                    dragId === item.id && "cat-dragging",
-                    overId === item.id && "cat-drag-over"
+                    isHidden && "is-hidden-cat"
                   )}
                   onMouseEnter={() => os.setPieHoveredId(item.id)}
                   onMouseLeave={() => { if (os.pieHoveredId === item.id) os.setPieHoveredId(null) }}
-                  onClick={() => onCatClick(item)}
-                  onDragStart={(e) => {
-                    if (os.layoutLocked || !isExpense) {
-                      e.preventDefault()
+                  onClick={() => {
+                    if (editing) {
+                      toggleHidden(item.id)
                       return
                     }
-                    setDragId(item.id)
-                    suppressClick.current = true
-                    e.dataTransfer.effectAllowed = "move"
-                    e.dataTransfer.setData("text/plain", item.id)
-                  }}
-                  onDragEnd={() => {
-                    setDragId(null)
-                    setOverId(null)
-                    window.setTimeout(() => { suppressClick.current = false }, 40)
-                  }}
-                  onDragOver={(e) => {
-                    if (os.layoutLocked || !dragId || dragId === item.id) return
-                    e.preventDefault()
-                    setOverId(item.id)
-                  }}
-                  onDragLeave={() => { if (overId === item.id) setOverId(null) }}
-                  onDrop={(e) => {
-                    if (os.layoutLocked || !dragId || dragId === item.id) return
-                    e.preventDefault()
-                    setOverId(null)
-                    os.reorderCats(dragId, item.id)
+                    onCatClick(item)
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      {isExpense ? (
-                        <svg className="cat-grip h-3 w-3 shrink-0 text-[#64748b]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-                          <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
-                        </svg>
+                      {editing ? (
+                        <button
+                          type="button"
+                          aria-pressed={!isHidden}
+                          aria-label={isHidden ? `Show ${item.name} in pie chart` : `Hide ${item.name} from pie chart`}
+                          title={isHidden ? `Show ${item.name}` : `Hide ${item.name}`}
+                          className={cn(
+                            "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors",
+                            isHidden
+                              ? "border-subtle bg-elevated text-[#64748b] hover:text-white"
+                              : "border-accent-green/40 bg-accent-green/10 text-accent-green hover:bg-accent-green/20"
+                          )}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            toggleHidden(item.id)
+                          }}
+                        >
+                          {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
                       ) : null}
                       <span className={cn("cat-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", item.badge)}>
                         <CategoryIcon name={item.categoryKey} className="h-3.5 w-3.5" />
@@ -372,7 +423,11 @@ export function CategoryBreakdown() {
                                   <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
                                 </span>
                               ) : null}
-                              <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
+                              {!editing ? (
+                                <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
+                              ) : (
+                                <span className="hidden shrink-0 font-mono text-[9px] text-[#94a3b8] sm:inline">{isHidden ? "hidden" : "visible"}</span>
+                              )}
                             </>
                           ) : null}
                         </div>
@@ -401,15 +456,13 @@ export function CategoryBreakdown() {
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
         <span className="text-[#64748b]">
-          {os.layoutLocked
-            ? <>Click once to select · Click again to view transactions · <span className="text-accent-amber">Layout locked</span></>
-            : "Click once to select · Click again to view transactions · Drag cards to reorder"}
+          {editing
+            ? "Toggle categories to include in the pie · at least one stays visible"
+            : "Click once to select · Click again to view transactions"}
         </span>
         {os.pieHiddenIds.length ? (
           <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
-        ) : (
-          <button type="button" id="btn-reset-pie" className="hidden cursor-pointer font-mono text-[11px] text-accent-blue hover:underline">Reset excluded</button>
-        )}
+        ) : null}
       </div>
     </section>
   )

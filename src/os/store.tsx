@@ -46,17 +46,9 @@ import type {
   TxRange,
 } from "@/os/types.ts"
 
-const LOCK_KEY = "cashboard_layout_locked_v1"
 const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
 const CAT_ORDER_KEY = "cashboard_cat_order_v1"
-
-function readLayoutLocked(): boolean {
-  try {
-    return localStorage.getItem(LOCK_KEY) !== "false"
-  } catch {
-    return true
-  }
-}
+const PIE_HIDDEN_KEY = "cashboard_pie_hidden_v1"
 
 function readKpiOrder(): KpiId[] {
   try {
@@ -89,6 +81,24 @@ function readCatOrder(): ExpenseCategory[] {
   return base
 }
 
+function readPieHiddenIds(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PIE_HIDDEN_KEY) || "[]") as unknown
+    if (!Array.isArray(saved)) return []
+    return saved.filter((id): id is string => typeof id === "string")
+  } catch {
+    return []
+  }
+}
+
+function persistPieHidden(ids: string[]) {
+  try {
+    localStorage.setItem(PIE_HIDDEN_KEY, JSON.stringify(ids))
+  } catch {
+    // preview-only
+  }
+}
+
 type OsContextValue = ReturnType<typeof useOsState>
 
 const OsContext = createContext<OsContextValue | null>(null)
@@ -96,24 +106,23 @@ const OsContext = createContext<OsContextValue | null>(null)
 function useOsState() {
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
-  const [layoutLocked, setLayoutLocked] = useState(readLayoutLocked)
   const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
   const [cashAccounts, setCashAccounts] = useState(() => CASH_ACCOUNTS.map((a) => ({ ...a })))
   const [investmentAccounts, setInvestmentAccounts] = useState(() =>
     INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
   )
-  const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
+  const [expenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
   const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
   const [pieView, setPieView] = useState<PieView>("expense")
   const [pieShape, setPieShape] = useState<PieShape>("donut")
   const [catMonthIndex, setCatMonthIndex] = useState(5)
-  const [pieHiddenIds, setPieHiddenIds] = useState<string[]>([])
+  const [pieHiddenIds, setPieHiddenIdsState] = useState<string[]>(readPieHiddenIds)
   const [pieHoveredId, setPieHoveredId] = useState<string | null>(null)
   const [pieSelectedId, setPieSelectedId] = useState<string | null>(null)
-  const [kpiOrder, setKpiOrder] = useState<KpiId[]>(readKpiOrder)
+  const [kpiOrder] = useState<KpiId[]>(readKpiOrder)
   const [creditCards, setCreditCards] = useState<CreditCard[]>(
     CREDIT_CARDS.map((card) => ({ ...card }))
   )
@@ -184,66 +193,16 @@ function useOsState() {
     setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
   }, [])
 
-  const toggleLayoutLock = useCallback(() => {
-    setLayoutLocked((prev) => {
-      const next = !prev
-      try {
-        localStorage.setItem(LOCK_KEY, String(next))
-      } catch {
-        // preview-only
-      }
-      toast(
-        next ? "Layout Locked" : "Layout Unlocked",
-        next
-          ? "KPI & category card dragging disabled"
-          : "Drag KPI or category cards to reorder",
-        next ? "badge-amber" : "badge-green"
-      )
-      return next
-    })
-  }, [toast])
+  const setPieHiddenIds = useCallback((ids: string[]) => {
+    setPieHiddenIdsState(ids)
+    persistPieHidden(ids)
+  }, [])
 
   const setTimeframe = useCallback((tf: Timeframe) => {
     setTimeframeState(tf)
     if (tf === "6M") setComboRange("6M")
     else if (tf === "ALL") setComboRange("ALL")
     else setComboRange("YTD")
-  }, [])
-
-  const reorderCats = useCallback((fromId: string, toId: string) => {
-    setExpenseCategories((prev) => {
-      const next = [...prev]
-      const from = next.findIndex((cat) => cat.id === fromId)
-      const to = next.findIndex((cat) => cat.id === toId)
-      if (from < 0 || to < 0 || from === to) return prev
-      const [moved] = next.splice(from, 1)
-      if (!moved) return prev
-      next.splice(to, 0, moved)
-      try {
-        localStorage.setItem(CAT_ORDER_KEY, JSON.stringify(next.map((cat) => cat.id)))
-      } catch {
-        // preview-only
-      }
-      return next
-    })
-  }, [])
-
-  const reorderKpis = useCallback((fromId: KpiId, toId: KpiId) => {
-    setKpiOrder((prev) => {
-      const next = [...prev]
-      const from = next.indexOf(fromId)
-      const to = next.indexOf(toId)
-      if (from < 0 || to < 0 || from === to) return prev
-      const [moved] = next.splice(from, 1)
-      if (!moved) return prev
-      next.splice(to, 0, moved)
-      try {
-        localStorage.setItem(KPI_ORDER_KEY, JSON.stringify(next))
-      } catch {
-        // preview-only
-      }
-      return next
-    })
   }, [])
 
   const toggleHealth = useCallback(() => {
@@ -305,8 +264,6 @@ function useOsState() {
     setDisplayName,
     initials,
     todayISO,
-    layoutLocked,
-    toggleLayoutLock,
     timeframe,
     setTimeframe,
     comboRange,
@@ -331,8 +288,6 @@ function useOsState() {
     pieSelectedId,
     setPieSelectedId,
     kpiOrder,
-    reorderKpis,
-    reorderCats,
     creditCards,
     setCreditCards,
     bills,

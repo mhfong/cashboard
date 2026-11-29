@@ -736,23 +736,7 @@
   letter-spacing: -0.02em;
   user-select: none;
 }
-.kpi-card { transition: border-color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.2s ease; cursor: grab; user-select: none; }
-.kpi-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
-.kpi-card:active { cursor: grabbing; }
-.kpi-card.kpi-dragging {
-  opacity: 0.42;
-  transform: scale(0.97);
-  border-color: var(--accent-orange) !important;
-  box-shadow: 0 0 0 1px rgba(229, 153, 96, 0.4);
-}
-.kpi-card.kpi-drag-over {
-  border-color: var(--accent-orange) !important;
-  box-shadow: 0 0 0 2px rgba(229, 153, 96, 0.32), 0 10px 26px -8px rgba(0, 0, 0, 0.55);
-}
-.layout-locked .kpi-card { cursor: default; }
-.layout-locked .kpi-card:hover { transform: none; }
-.kpi-grip { opacity: 0.35; }
-.kpi-card:hover .kpi-grip { opacity: 0.85; }
+.kpi-card { transition: border-color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.2s ease; }
 .init-reveal { opacity: 0; animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 @keyframes cardCascadeIn {
   0% { opacity: 0; transform: translateY(14px) scale(0.992); }
@@ -947,22 +931,14 @@
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease, box-shadow 0.22s ease;
 }
 .pie-leg-row .cat-icon-badge { transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.pie-leg-row[draggable="true"] { cursor: grab; user-select: none; }
-.pie-leg-row[draggable="true"]:active { cursor: grabbing; }
-.pie-leg-row.cat-dragging {
-  opacity: 0.42 !important;
-  transform: scale(0.97) !important;
-  border-color: var(--accent-orange) !important;
-  box-shadow: 0 0 0 1px rgba(229, 153, 96, 0.4);
+.pie-leg-row.is-hidden-cat {
+  opacity: 0.52;
 }
-.pie-leg-row.cat-drag-over {
-  border-color: var(--accent-orange) !important;
-  box-shadow: 0 0 0 2px rgba(229, 153, 96, 0.32), 0 10px 26px -8px rgba(0, 0, 0, 0.55);
+.pie-leg-row.is-hidden-cat:hover,
+.pie-leg-row.is-hidden-cat.is-hovered {
+  opacity: 0.92;
+  border-left-color: #68d391;
 }
-.cat-grip { opacity: 0.35; transition: opacity 0.18s ease, color 0.18s ease; }
-.pie-leg-row:hover .cat-grip { opacity: 0.85; color: var(--text-secondary); }
-.layout-locked .pie-leg-row { cursor: pointer; }
-.layout-locked .cat-grip { display: none; }
 .pie-leg-row:hover,
 .pie-leg-row.is-hovered,
 .pie-leg-row.is-selected {
