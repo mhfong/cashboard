@@ -18,18 +18,12 @@ export function SettingsPage() {
       >
         <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
           <div className="border-b border-subtle pb-3">
-            <h2 className="text-base font-semibold text-white">Profile & Currency</h2>
+            <h2 className="text-base font-semibold text-white">Profile</h2>
             <p className="mt-0.5 text-xs text-[#64748b]">Editing your display name immediately updates initials on both gradient-ring avatars</p>
           </div>
-          <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-2">
-            <div>
-              <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-[#94a3b8]">Display Name</label>
-              <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none" />
-            </div>
-            <div>
-              <label htmlFor="settings-currency" className="mb-1.5 block font-medium text-[#94a3b8]">Base Currency <span className="font-normal text-[#64748b]">(read-only)</span></label>
-              <input id="settings-currency" value="HKD (HK$)" readOnly className="w-full cursor-not-allowed rounded-lg border border-subtle bg-chrome px-3.5 py-2 font-mono text-[#94a3b8] focus:outline-none" />
-            </div>
+          <div className="max-w-md text-xs">
+            <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-[#94a3b8]">Display Name</label>
+            <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none" />
           </div>
         </section>
 

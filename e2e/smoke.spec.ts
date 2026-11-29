@@ -79,7 +79,8 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page.getByRole("cell", { name: "VOO" })).toBeVisible()
 
   await page.getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("switch", { name: "Email summaries" }).click()
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible()
+  await expect(page.getByLabel("Base Currency")).toHaveCount(0)
   await page.getByRole("button", { name: "Save preferences" }).click()
   await expect(page.getByText(/preview session only/i).first()).toBeVisible()
 })

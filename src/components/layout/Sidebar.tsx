@@ -61,7 +61,6 @@ export function Sidebar({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-[15px] font-semibold tracking-tight text-white">CashBoard</span>
-                <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">HKD</span>
               </div>
               <div className="font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Personal Finance OS</div>
             </div>
@@ -110,7 +109,6 @@ export function Sidebar({
           </div>
           <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
             <span>CHK + SAV</span>
-            <span className="text-accent-cyan">HKD Base</span>
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 px-1">
@@ -118,7 +116,7 @@ export function Sidebar({
             <GradientAvatar initials={initials} />
             <div className="min-w-0 leading-tight">
               <div className="truncate text-xs font-semibold text-white transition-colors group-hover:text-accent-orange">{displayName}</div>
-              <div className="truncate font-mono text-[10px] text-[#64748b]">Preview · HKD</div>
+              <div className="truncate font-mono text-[10px] text-[#64748b]">Preview</div>
             </div>
           </NavLink>
           <button

@@ -72,4 +72,18 @@ describe("CashBoard shell", () => {
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))
     expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
   })
+
+  it("has no currency switcher in settings or the sidebar", () => {
+    renderAt("/settings")
+    expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/base currency/i)).not.toBeInTheDocument()
+    expect(screen.queryByText("HKD Base")).not.toBeInTheDocument()
+    expect(screen.queryByText("Preview · HKD")).not.toBeInTheDocument()
+  })
+
+  it("quotes US holdings in USD on the investment page", () => {
+    renderAt("/investment")
+    expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("US$ 142.80").length).toBeGreaterThan(0)
+  })
 })

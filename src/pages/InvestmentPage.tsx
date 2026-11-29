@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { PageTitle } from "@/components/ledger/PageTitle.tsx"
 import { IB_PORTFOLIO } from "@/os/dummy.ts"
 import { CountUp } from "@/os/CountUp.tsx"
-import { formatHkdInt, formatMonthYear, formatSignedHkdInt, toIsoDate } from "@/os/format.ts"
+import { formatHkdInt, formatMonthYear, formatQuote, formatSignedHkdInt, toIsoDate } from "@/os/format.ts"
 import { smoothCurvePath } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { IbMarket, IbPerfRange } from "@/os/types.ts"
@@ -271,7 +271,6 @@ export function InvestmentPage() {
             </select>
           </div>
           {positions.map((p) => {
-            const pfx = p.ccy === "USD" ? "$" : "HK$"
             return (
               <div key={p.symbol} className="space-y-2.5 rounded-xl border border-subtle bg-canvas p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -288,7 +287,7 @@ export function InvestmentPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 border-t border-subtle/70 pt-2 font-mono text-[11px] tabular-nums">
-                  <div><div className="text-[10px] text-[#64748b]">Qty / Last</div><div className="text-white">{p.qty} · {pfx}{p.lastPrice.toFixed(2)}</div></div>
+                  <div><div className="text-[10px] text-[#64748b]">Qty / Last</div><div className="text-white">{p.qty} · {formatQuote(p.ccy, p.lastPrice)}</div></div>
                   <div className="text-center"><div className="text-[10px] text-[#64748b]">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
                   <div className="text-right"><div className="text-[10px] text-[#64748b]">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
                 </div>
@@ -327,7 +326,6 @@ export function InvestmentPage() {
             </thead>
             <tbody className="divide-y divide-subtle/60 text-xs">
               {positions.map((p) => {
-                const pfx = p.ccy === "USD" ? "$" : "HK$"
                 return (
                   <tr key={p.symbol} className="transition-colors hover:bg-elevated/50">
                     <td className="py-3 pr-3 pl-3">
@@ -338,8 +336,8 @@ export function InvestmentPage() {
                       <div className="max-w-[200px] truncate text-[11px] text-[#64748b]">{p.name}</div>
                     </td>
                     <td className="px-3 py-3 text-right font-mono text-[#e2e8f0] tabular-nums">{p.qty.toLocaleString()}</td>
-                    <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{pfx}{p.avgPrice.toFixed(2)}</td>
-                    <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{pfx}{p.lastPrice.toFixed(2)}</td>
+                    <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{formatQuote(p.ccy, p.avgPrice)}</td>
+                    <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{formatQuote(p.ccy, p.lastPrice)}</td>
                     <td className="px-3 py-3 text-right font-mono font-semibold text-white tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
                     <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
                     <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>

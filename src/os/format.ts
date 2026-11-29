@@ -41,6 +41,15 @@ export function formatSignedHkdInt(value: number): string {
   return `HK$ ${abs}`
 }
 
+export function formatQuote(ccy: string, value: number): string {
+  const abs = Math.abs(Number(value) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  if (String(ccy).toUpperCase() === "USD") return `US$ ${abs}`
+  return `HK$ ${abs}`
+}
+
 export function formatHkdDec(value: number): string {
   const num = Number(value) || 0
   const abs = Math.abs(num).toLocaleString("en-US", {

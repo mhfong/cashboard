@@ -114,7 +114,7 @@ export function LoginPage() {
           </button>
         </form>
         <div className="mt-6 flex items-center justify-end border-t border-subtle pt-4 font-mono text-[11px] text-[#64748b]">
-          <span>HK$ · HKT (UTC+8)</span>
+          <span>HKT (UTC+8)</span>
         </div>
       </div>
     </div>

@@ -366,7 +366,7 @@ export function TransactionsPage() {
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-white">{os.txModal.id ? "Edit Transaction" : "Add Transaction"}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{os.txModal.id ?? "New Entry · HKD"}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{os.txModal.id ?? "New Entry"}</p>
               </div>
               <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setTxModal(null)}>✕</button>
             </div>
