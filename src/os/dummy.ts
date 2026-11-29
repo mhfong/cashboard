@@ -311,18 +311,3 @@ export const CATEGORY_META: Record<string, { color: string; badge: string; icon:
   "Credit Payment": { color: "#ecc46b", badge: "badge-amber", icon: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
   "Borrow Draw": { color: "#f5c542", badge: "badge-gold", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/>' },
 }
-
-export const TX_CATEGORY_FILTERS = [
-  "All",
-  "Food",
-  "Home",
-  "Travel",
-  "Card Collecting",
-  "Transport",
-  "Entertainment",
-  "Bills",
-  "Salary",
-  "Investments",
-  "Investment",
-  "Others",
-] as const

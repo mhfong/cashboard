@@ -109,9 +109,7 @@ function useOsState() {
   const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
   const [cashAccounts, setCashAccounts] = useState(() => CASH_ACCOUNTS.map((a) => ({ ...a })))
-  const [investmentAccounts, setInvestmentAccounts] = useState(() =>
-    INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
-  )
+  const [investmentAccounts] = useState(() => INVESTMENT_ACCOUNTS.map((a) => ({ ...a })))
   const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
@@ -152,7 +150,6 @@ function useOsState() {
   const [ibCalSelectedDay, setIbCalSelectedDay] = useState(25)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [initKey, setInitKey] = useState(0)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
@@ -237,11 +234,6 @@ function useOsState() {
     )
   }, [health.isCritical, healthSimOverride, toast])
 
-  const replayInit = useCallback(() => {
-    setInitKey((key) => key + 1)
-    toast("Replay Init", "Replaying entrance animations", "badge-purple")
-  }, [toast])
-
   const drillToCategory = useCallback(
     (item: CatDrillItem, month: MonthHistory) => {
       const parts = String(month.key || "2026-11").split("-")
@@ -292,7 +284,6 @@ function useOsState() {
     setShowComboLine,
     health,
     toggleHealth,
-    setHealthSimOverride,
     pieView,
     setPieView,
     pieShape,
@@ -358,8 +349,6 @@ function useOsState() {
     toasts,
     toast,
     dismissToast,
-    initKey,
-    replayInit,
     kpis,
     drillToCategory,
     resetTxFilters,
@@ -377,7 +366,6 @@ function useOsState() {
     cashAccounts,
     setCashAccounts,
     investmentAccounts,
-    setInvestmentAccounts,
     monthlySeries: MONTHLY_SERIES,
   }
 }

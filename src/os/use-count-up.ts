@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-export function useCountUp(target: number, animate: boolean, run = 0) {
+export function useCountUp(target: number, animate: boolean) {
   const [value, setValue] = useState(animate ? 0 : target)
 
   useEffect(() => {
@@ -16,7 +16,7 @@ export function useCountUp(target: number, animate: boolean, run = 0) {
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [animate, target, run])
+  }, [animate, target])
 
   return animate ? value : target
 }

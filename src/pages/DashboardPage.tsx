@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
 import { ComboChart } from "@/components/os/ComboChart.tsx"
@@ -46,7 +46,7 @@ export function DashboardPage() {
                 </span>
               </div>
               <div className="mt-3 sm:mt-4">
-                <CountUp value={value} run={os.initKey} className="font-mono text-lg font-semibold leading-none tracking-tight text-white tabular-nums sm:text-2xl lg:text-[26px]" />
+                <CountUp value={value} className="font-mono text-lg font-semibold leading-none tracking-tight text-white tabular-nums sm:text-2xl lg:text-[26px]" />
                 <div className="mt-2.5 flex items-center gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                   <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta?.up ? "badge-green" : "badge-red")}>
                     {delta?.up ? "▲" : "▼"} {delta && delta.pct > 0 ? "+" : ""}{delta?.pct}%
@@ -67,7 +67,6 @@ export function DashboardPage() {
         showLine={os.showComboLine}
         onToggleBars={() => os.setShowComboBars((v) => !v)}
         onToggleLine={() => os.setShowComboLine((v) => !v)}
-        initKey={os.initKey}
       />
       <CategoryBreakdown />
       <FinancialCalendar />

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react"
 import { useLocation } from "react-router"
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { addDaysIso, daysBetweenIso, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
 import { dueCountdownLabel, getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"

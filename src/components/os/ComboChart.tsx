@@ -19,7 +19,6 @@ export function ComboChart({
   showLine,
   onToggleBars,
   onToggleLine,
-  initKey,
 }: {
   series: MonthlyPoint[]
   range: ComboRange
@@ -28,7 +27,6 @@ export function ComboChart({
   showLine: boolean
   onToggleBars: () => void
   onToggleLine: () => void
-  initKey: number
 }) {
   const data = comboSeries(series, range)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -148,7 +146,7 @@ export function ComboChart({
           {showBars
             ? layout.incPts.map((pt, idx) => (
                 <rect
-                  key={`${pt.d.label}-bar-${initKey}`}
+                  key={`${pt.d.label}-bar`}
                   className="combo-bar-anim"
                   x={pt.x - pt.barW / 2}
                   y={pt.expY}
@@ -178,7 +176,7 @@ export function ComboChart({
           {showLine && layout.incPts.length ? (
             <>
               <path d={layout.area} fill="url(#cbIncArea)" />
-              <path key={`line-${initKey}`} className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
+              <path className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
               {layout.incPts.map((pt) => (
                 <circle key={`${pt.d.label}-dot`} cx={pt.x} cy={pt.y} r="3.8" fill="#16181d" stroke="#68d391" strokeWidth="2" />
               ))}

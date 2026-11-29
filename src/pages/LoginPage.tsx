@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react"
 import { useNavigate } from "react-router"
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { BrandMark } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 

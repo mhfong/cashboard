@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router"
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { useOs } from "@/os/store.tsx"
 
 export function SettingsPage() {

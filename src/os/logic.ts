@@ -161,13 +161,6 @@ export function evaluateFinancialHealth(input: {
   }
 }
 
-export function dueHint(todayISO: string, dueDate: string): string {
-  const delta = daysBetweenIso(todayISO, dueDate)
-  if (delta === 0) return "today"
-  if (delta > 0) return `in ${delta} day${delta === 1 ? "" : "s"}`
-  return `${Math.abs(delta)}d overdue`
-}
-
 export function categoryMeta(name: string) {
   return CATEGORY_META[name] ?? CATEGORY_META.Others
 }
@@ -325,17 +318,6 @@ export function describeDonutArc(
   ].join(" ")
 }
 
-export function donutSlicePath(
-  cx: number,
-  cy: number,
-  rOuter: number,
-  rInner: number,
-  start: number,
-  end: number
-): string {
-  return describeDonutArc(cx, cy, rOuter, rInner, start, end, 3.2)
-}
-
 export function computeTreemapRects<T extends { value: number }>(
   items: T[],
   x: number,
@@ -413,18 +395,4 @@ export function computeTreemapRects<T extends { value: number }>(
   }
 
   return rects
-}
-
-export function treemapLayout(
-  items: { id: string; value: number }[],
-  width: number,
-  height: number
-): { id: string; x: number; y: number; w: number; h: number }[] {
-  return computeTreemapRects(items, 0, 0, width, height).map((rect) => ({
-    id: rect.item.id,
-    x: rect.x,
-    y: rect.y,
-    w: rect.w,
-    h: rect.h,
-  }))
 }

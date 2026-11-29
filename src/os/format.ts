@@ -50,15 +50,6 @@ export function formatQuote(ccy: string, value: number): string {
   return `HK$ ${abs}`
 }
 
-export function formatHkdDec(value: number): string {
-  const num = Number(value) || 0
-  const abs = Math.abs(num).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })
-  return `HK$ ${abs}`
-}
-
 export function formatSignedHkdDec(value: number): string {
   const num = Number(value) || 0
   const abs = Math.abs(num).toLocaleString("en-US", {
@@ -109,15 +100,6 @@ export function daysBetweenIso(isoA: string, isoB: string): number {
   const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
   const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
   return Math.round((utcB - utcA) / 86400000)
-}
-
-export function formatLongDate(iso: string): string {
-  return parseIsoDate(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "Asia/Hong_Kong",
-  })
 }
 
 export function formatMonthYear(year: number, monthIndex: number): string {

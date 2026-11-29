@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { PageTitle } from "@/components/ledger/PageTitle.tsx"
+import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { IB_PORTFOLIO } from "@/os/dummy.ts"
 import { CountUp } from "@/os/CountUp.tsx"
 import { formatHkdInt, formatMonthYear, formatQuote, formatSignedHkdInt, toIsoDate } from "@/os/format.ts"
@@ -137,7 +137,7 @@ export function InvestmentPage() {
                 <span className="text-[11px] font-medium leading-tight text-[#94a3b8] sm:text-xs">{kpi.label}</span>
               </div>
               <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-surface px-2 sm:h-12">
-                <CountUp value={kpi.value} format={kpi.format} run={os.initKey} className={cn("whitespace-nowrap font-mono text-sm font-semibold leading-none tracking-tight tabular-nums sm:text-base lg:text-lg", kpi.cls)} />
+                <CountUp value={kpi.value} format={kpi.format} className={cn("whitespace-nowrap font-mono text-sm font-semibold leading-none tracking-tight tabular-nums sm:text-base lg:text-lg", kpi.cls)} />
               </div>
             </div>
           ))}
