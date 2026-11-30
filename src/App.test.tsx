@@ -137,6 +137,14 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
   })
 
+  it("shows the dummy transaction list without paging", () => {
+    renderAt("/transactions")
+    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 16 entries")
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+  })
+
   it("quotes US holdings in USD on the investment page", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)

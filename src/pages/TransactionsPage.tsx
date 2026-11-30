@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
+import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction, TxFlow, TxRange } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -56,6 +57,11 @@ export function TransactionsPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerMonth, setPickerMonth] = useState(10)
   const [pickerYear, setPickerYear] = useState(2026)
+  const filterKey = [os.txRange, os.txFlow, os.txSearch, os.txCategory, os.txDateStart, os.txDateEnd].join("\0")
+  const [paging, setPaging] = useState({ key: filterKey, count: TX_PAGE_SIZE })
+  if (paging.key !== filterKey) setPaging({ key: filterKey, count: TX_PAGE_SIZE })
+  const visibleCount = paging.key === filterKey ? paging.count : TX_PAGE_SIZE
+  const sentinelRef = useRef<HTMLDivElement>(null)
   const baseScoped = useMemo(
     () =>
       filterTransactions(os.transactions, {
@@ -69,12 +75,15 @@ export function TransactionsPage() {
       }),
     [os.transactions, os.todayISO, os.txRange, os.txFlow, os.txSearch, os.txDateStart, os.txDateEnd]
   )
-  const filtered =
-    os.txCategory === "All"
-      ? baseScoped
-      : baseScoped.filter((tx) =>
-          os.txCategory === "Others" ? tx.category === "Others" || tx.category === "Other" : tx.category === os.txCategory
-        )
+  const filtered = useMemo(
+    () =>
+      os.txCategory === "All"
+        ? baseScoped
+        : baseScoped.filter((tx) =>
+            os.txCategory === "Others" ? tx.category === "Others" || tx.category === "Other" : tx.category === os.txCategory
+          ),
+    [baseScoped, os.txCategory]
+  )
   const catNames = useMemo(() => {
     const names: string[] = []
     for (const cat of os.expenseCategories) {
@@ -93,8 +102,34 @@ export function TransactionsPage() {
     for (const tx of baseScoped) map.set(tx.category, (map.get(tx.category) ?? 0) + 1)
     return map
   }, [baseScoped])
-  const grouped = groupByDate(filtered)
+  const visibleRows = useMemo(
+    () => sliceTransactionPage(filtered, visibleCount),
+    [filtered, visibleCount]
+  )
+  const grouped = groupByDate(visibleRows)
   const net = filtered.reduce((s, tx) => s + tx.amount, 0)
+  const shown = visibleRows.length
+  const hasMore = shown < filtered.length
+  const loadMore = useCallback(() => {
+    setPaging((prev) => {
+      const count = prev.key === filterKey ? prev.count : TX_PAGE_SIZE
+      return { key: filterKey, count: Math.min(filtered.length, count + TX_PAGE_SIZE) }
+    })
+  }, [filterKey, filtered.length])
+
+  useEffect(() => {
+    if (!hasMore) return
+    const node = sentinelRef.current
+    if (!node || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore()
+      },
+      { root: null, rootMargin: "240px 0px", threshold: 0 }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [hasMore, loadMore, shown])
   const drawerTx = os.transactions.find((tx) => tx.id === os.txDrawerId) ?? null
   const drawerShown = drawerTx
   const drawerStatus = drawerShown && drawerShown.amount > 0 ? null : drawerShown ? expenseStatusBadge(drawerShown.status) : null
@@ -269,7 +304,13 @@ export function TransactionsPage() {
               ))}
             </div>
             <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-[#64748b]">
-              <span>Showing <strong className="text-white">{filtered.length}</strong> entries</span>
+              <span>
+                Showing <strong className="text-white">{shown}</strong>
+                {filtered.length > TX_PAGE_SIZE ? (
+                  <> of <strong className="text-white">{filtered.length}</strong></>
+                ) : null}{" "}
+                entries
+              </span>
               <span className={cn("font-semibold tabular-nums", net >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdDec(net)}</span>
             </div>
           </div>
@@ -364,6 +405,21 @@ export function TransactionsPage() {
                 </tbody>
               </table>
             </div>
+            {hasMore ? (
+              <div ref={sentinelRef} className="flex justify-center pt-1 pb-2">
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3.5 py-1.5 font-mono text-[11px] text-[#94a3b8] hover:border-strong hover:text-white"
+                  onClick={loadMore}
+                >
+                  Load more
+                </button>
+              </div>
+            ) : filtered.length > TX_PAGE_SIZE ? (
+              <div className="pt-1 pb-1 text-center font-mono text-[11px] text-[#64748b]">
+                All {filtered.length} entries loaded
+              </div>
+            ) : null}
           </>
         )}
       </section>
