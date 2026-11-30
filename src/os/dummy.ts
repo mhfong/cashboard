@@ -311,7 +311,7 @@ export const CATEGORY_META: Record<string, { color: string; badge: string; icon:
   Investments: { color: "#34d399", badge: "badge-emerald", icon: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>' },
   "Credit Payment": { color: "#ecc46b", badge: "badge-amber", icon: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
   "Borrow Draw": { color: "#f5c542", badge: "badge-gold", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/>' },
-  "IBKR Deposit": { color: "#34d399", badge: "badge-emerald", icon: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>' },
-  "IBKR Withdrawal": { color: "#68d391", badge: "badge-green", icon: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>' },
+  "IBKR Deposit": { color: "#34d399", badge: "badge-emerald", icon: '<path d="M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="M18 12h.01"/><path d="M19 22v-6"/><path d="m22 19-3-3-3 3"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/>' },
+  "IBKR Withdrawal": { color: "#68d391", badge: "badge-green", icon: '<path d="M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="m16 19 3 3 3-3"/><path d="M18 12h.01"/><path d="M19 16v6"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/>' },
   Loan: { color: "#f5c542", badge: "badge-gold", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/>' },
 }
