@@ -167,6 +167,13 @@ export function canonicalCategory(name: string): string {
   return trimmed.toLowerCase() === "other" ? "Others" : trimmed
 }
 
+export function categoryFromLedger(category: string, type: string, description: string): string {
+  const isIncome = String(type ?? "").trim().toLowerCase() === "income"
+  if (isIncome && /salary/i.test(String(description ?? ""))) return "Salary"
+  const folded = canonicalCategory(category)
+  return folded.toLowerCase() === "income" ? "Others" : folded
+}
+
 export function categoryMeta(name: string) {
   return CATEGORY_META[canonicalCategory(name)] ?? CATEGORY_META.Others
 }

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
-import { canonicalCategory, categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
+import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
 import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
@@ -88,8 +88,8 @@ export function TransactionsPage() {
     for (const cat of os.expenseCategories) {
       if (!names.includes(cat.categoryKey)) names.push(cat.categoryKey)
     }
-    for (const inc of ["Salary", "Income", "IBKR Deposit", "IBKR Withdrawal", "Loan"]) {
-      if (!names.includes(inc)) names.push(inc)
+    for (const extra of ["Salary", "IBKR Deposit", "IBKR Withdrawal", "Loan"]) {
+      if (!names.includes(extra)) names.push(extra)
     }
     for (const tx of os.transactions) {
       const key = canonicalCategory(tx.category)
@@ -167,7 +167,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
-            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: canonicalPaymentMethod(draft.source) }
+            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) }
             : tx
         )
       )
@@ -179,7 +179,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) => {
         createdId = nextTxId(prev)
         return [
-          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: canonicalPaymentMethod(draft.source) },
+          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) },
           ...prev,
         ]
       })
@@ -200,7 +200,7 @@ export function TransactionsPage() {
       date: tx.date,
       amount: String(Math.abs(tx.amount)),
       description: tx.description,
-      category: canonicalCategory(tx.category),
+      category: categoryFromLedger(tx.category, tx.amount > 0 ? "income" : "expense", tx.description),
       status: tx.amount > 0 ? "Settled" : tx.status === "Pending" ? "Pending" : "Paid",
       source: canonicalPaymentMethod(tx.source),
     })
@@ -462,7 +462,7 @@ export function TransactionsPage() {
               <div className={cn("grid gap-3", os.txModal.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Category
                   <select value={os.txModal.category} onChange={(e) => os.setTxModal({ ...os.txModal!, category: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
-                    {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "Income", "IBKR Deposit", "IBKR Withdrawal", "Loan"].map((c) => <option key={c}>{c}</option>)}
+                    {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "IBKR Deposit", "IBKR Withdrawal", "Loan"].map((c) => <option key={c}>{c}</option>)}
                   </select>
                 </label>
                 {os.txModal.flow === "expense" ? (

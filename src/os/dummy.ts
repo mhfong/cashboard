@@ -194,7 +194,7 @@ export const TRANSACTIONS: Transaction[] = [
   { id: "tx-104", date: "2026-11-16", description: "IBKR Deposit", category: "IBKR Deposit", status: "Settled", amount: -16240, source: "IBKR" },
   { id: "tx-103", date: "2026-11-15", description: "Monthly Salary Direct Credit", category: "Salary", status: "Settled", amount: 58000, source: "Others" },
   { id: "tx-102", date: "2026-11-10", description: "Kowloon Residence Monthly Rent", category: "Home", status: "Paid", amount: -14500, source: "Others" },
-  { id: "tx-101", date: "2026-11-05", description: "Mox High-Yield Savings Interest", category: "Income", status: "Settled", amount: 1120.4, source: "MOX" },
+  { id: "tx-101", date: "2026-11-05", description: "Mox High-Yield Savings Interest", category: "Others", status: "Settled", amount: 1120.4, source: "MOX" },
   { id: "tx-100", date: "2026-10-18", description: "Autumn Japan JR Pass & Hotel Deposit", category: "Travel", status: "Paid", amount: -3420, source: "HSBC Red" },
   { id: "tx-099", date: "2026-10-15", description: "October Salary Direct Credit", category: "Salary", status: "Settled", amount: 56400, source: "Others" },
 ]

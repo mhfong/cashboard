@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
-import { canonicalCategory, comboAxis } from "@/os/logic.ts"
+import { canonicalCategory, categoryFromLedger, comboAxis } from "@/os/logic.ts"
 import { chartsFromTransactions, parseLedgerCsv, parseLedgerDate } from "@/os/ledger-import.ts"
 
 const REMAP_FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
@@ -62,7 +62,7 @@ describe("parseLedgerCsv", () => {
     expect(transactions[2]).toMatchObject({
       amount: 80,
       status: "Settled",
-      category: "Income",
+      category: "Others",
     })
     expect(transactions.some((tx) => "userId" in tx)).toBe(false)
     expect(JSON.stringify(transactions)).not.toMatch(/fixture-user/)
@@ -115,6 +115,14 @@ describe("chartsFromTransactions", () => {
     expect(canonicalCategory("other")).toBe("Others")
     expect(canonicalCategory("Others")).toBe("Others")
     expect(canonicalCategory("Food")).toBe("Food")
+  })
+
+  it("maps income salary descriptions to Salary and remaining Income to Others", () => {
+    expect(categoryFromLedger("Income", "income", "fixture salary")).toBe("Salary")
+    expect(categoryFromLedger("Income", "income", "Monthly Salary Direct Credit")).toBe("Salary")
+    expect(categoryFromLedger("Income", "income", "fixture credit interest")).toBe("Others")
+    expect(categoryFromLedger("Food", "income", "dinner")).toBe("Food")
+    expect(categoryFromLedger("Income", "expense", "not a payroll")).toBe("Others")
   })
 
   it("folds Other into the existing Others category for pie spend", () => {

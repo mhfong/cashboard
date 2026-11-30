@@ -159,6 +159,8 @@ describe("CashBoard shell", () => {
     expect(within(categorySelect).getByRole("option", { name: "IBKR Deposit" })).toBeInTheDocument()
     expect(within(categorySelect).getByRole("option", { name: "IBKR Withdrawal" })).toBeInTheDocument()
     expect(within(categorySelect).getByRole("option", { name: "Loan" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "Salary" })).toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Income" })).not.toBeInTheDocument()
     expect(within(categorySelect).queryByRole("option", { name: "Investments" })).not.toBeInTheDocument()
     expect(within(categorySelect).queryByRole("option", { name: "Borrow Draw" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Cancel" }))
