@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest"
+import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
 import { comboAxis } from "@/os/logic.ts"
 import { chartsFromTransactions, parseLedgerCsv, parseLedgerDate } from "@/os/ledger-import.ts"
+
+const REMAP_FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
+fixture-ent,9,Other,1999-07-01,1999-07-01,fixture beyblade,false,Cash,expense,fixture-user
+fixture-film-photo,4,Other,1999-07-02,1999-07-02,film photo,false,Cash,expense,fixture-user
+fixture-cardshow,4,Other,1999-07-03,1999-07-03,cardshow,false,Cash,expense,fixture-user
+fixture-show,4,Other,1999-07-04,1999-07-04,show,false,Cash,expense,fixture-user
+fixture-dup-a,7,Other,1999-07-05,1999-07-05,fixture steam,false,Cash,expense,fixture-user
+fixture-dup-b,7,Other,1999-07-01,1999-07-05,fixture steam,false,Cash,expense,fixture-user
+fixture-income,11,Other,1999-07-06,1999-07-06,fixture concert,false,Cash,income,fixture-user
+fixture-food,6,Food,1999-07-07,1999-07-07,fixture concert,false,Cash,expense,fixture-user
+fixture-allow,5,Others,1999-07-08,1999-07-08,fixture-allowlist-only,false,Cash,expense,fixture-user
+`
 
 const FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
 fixture-a,12.5,Food,3 March 1999 at 08:00:00 UTC+8,3 March 1999 at 00:00:00 UTC+8,fixture meal,false,Cash,expense,fixture-user
@@ -64,6 +77,27 @@ describe("parseLedgerCsv", () => {
     expect(transactions.filter((tx) => tx.date === "1999-04-01").map((tx) => tx.id)).toEqual(["fixture-f"])
   })
 
+  it("remaps matching Other expense rows to Entertainment and keeps exclusions", () => {
+    const { transactions, catHistory } = parseLedgerCsv(REMAP_FIXTURE, {
+      allowlist: ["fixture-allowlist-only"],
+    })
+    const byId = Object.fromEntries(transactions.map((tx) => [tx.id, tx]))
+    expect(byId["fixture-ent"]?.category).toBe("Entertainment")
+    expect(byId["fixture-film-photo"]?.category).toBe("Other")
+    expect(byId["fixture-cardshow"]?.category).toBe("Other")
+    expect(byId["fixture-show"]?.category).toBe("Entertainment")
+    expect(byId["fixture-income"]?.category).toBe("Other")
+    expect(byId["fixture-food"]?.category).toBe("Food")
+    expect(byId["fixture-allow"]?.category).toBe("Entertainment")
+    const steam = transactions.filter((tx) => tx.description === "fixture steam")
+    expect(steam).toHaveLength(1)
+    expect(steam[0]?.id).toBe("fixture-dup-b")
+    expect(steam[0]?.category).toBe("Entertainment")
+    expect(catHistory[0]?.spentById["cat-entertainment"]).toBe(9 + 4 + 7 + 5)
+    expect(catHistory[0]?.spentById["cat-other"]).toBe(4 + 4)
+    expect(JSON.stringify(transactions)).not.toMatch(/fixture-user/)
+  })
+
   it("omits excluded rows from charts but keeps them in the ledger", () => {
     const parsed = parseLedgerCsv(FIXTURE)
     expect(parsed.transactions.some((tx) => tx.id === "fixture-d" && tx.excludeFromChart)).toBe(true)
@@ -95,5 +129,12 @@ describe("chartsFromTransactions", () => {
 describe("comboAxis", () => {
   it("keeps the dummy chart scale when values fit", () => {
     expect(comboAxis(58000)).toEqual({ maxVal: 65000, ticks: [65000, 50000, 35000, 20000, 0] })
+  })
+})
+
+describe("combo month labels", () => {
+  it("round-trips combo labels to pie history keys", () => {
+    expect(comboLabelToYearMonth("Oct26")).toBe("2026-10")
+    expect(yearMonthToComboLabel("2026-10")).toBe("Oct26")
   })
 })

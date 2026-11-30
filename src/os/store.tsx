@@ -21,6 +21,7 @@ import {
   TRANSACTIONS,
 } from "@/os/dummy.ts"
 import { computeInitials } from "@/os/format.ts"
+import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { parseLedgerCsv } from "@/os/ledger-import.ts"
 import {
   computeKpis,
@@ -175,9 +176,20 @@ function useOsState() {
     let cancelled = false
     void (async () => {
       try {
-        const response = await fetch("/__local/transactions.csv")
-        if (!response.ok) return
-        const parsed = parseLedgerCsv(await response.text())
+        const [csvResponse, remapResponse] = await Promise.all([
+          fetch("/__local/transactions.csv"),
+          fetch("/__local/category-remap.json").catch(() => null),
+        ])
+        if (!csvResponse.ok) return
+        let remap = {}
+        if (remapResponse?.ok) {
+          try {
+            remap = parseEntertainmentRemapFile(await remapResponse.json())
+          } catch {
+            remap = {}
+          }
+        }
+        const parsed = parseLedgerCsv(await csvResponse.text(), remap)
         if (cancelled || !parsed.transactions.length) return
         setTransactions(parsed.transactions)
         setMonthlySeries(parsed.monthlySeries)

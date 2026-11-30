@@ -1,4 +1,5 @@
 import { EXPENSE_CATEGORIES } from "@/os/dummy.ts"
+import { remapImportedCategory, type EntertainmentRemapOptions } from "@/os/category-remap.ts"
 import type { ExpenseCategory, MonthlyPoint, MonthHistory, Transaction } from "@/os/types.ts"
 
 const MONTH_INDEX: Record<string, number> = {
@@ -121,7 +122,10 @@ function monthLabel(yearMonth: string) {
   }
 }
 
-export function transactionsFromLedgerRows(rows: Record<string, string>[]): Transaction[] {
+export function transactionsFromLedgerRows(
+  rows: Record<string, string>[],
+  remap: EntertainmentRemapOptions = {}
+): Transaction[] {
   const out: Transaction[] = []
   const seen = new Map<string, { index: number; createdAt: string | null }>()
   for (const row of rows) {
@@ -129,15 +133,17 @@ export function transactionsFromLedgerRows(rows: Record<string, string>[]): Tran
     const date = parseLedgerDate(row.date ?? "")
     if (!id || !date) continue
     const abs = Math.abs(Number(row.amount) || 0)
-    const isIncome = String(row.type ?? "").trim().toLowerCase() === "income"
+    const type = String(row.type ?? "").trim()
+    const isIncome = type.toLowerCase() === "income"
     const excluded = String(row.excludeFromChart ?? "").trim().toLowerCase() === "true"
     const createdAt = parseLedgerDate(row.createdAt ?? "") ?? undefined
     const createdAtSort = parseLedgerDateTime(row.createdAt ?? "")
+    const description = row.description ?? ""
     const tx: Transaction = {
       id,
       date,
-      description: row.description ?? "",
-      category: row.category ?? "",
+      description,
+      category: remapImportedCategory(row.category ?? "", type, description, remap),
       status: isIncome ? "Settled" : "Paid",
       amount: isIncome ? abs : -abs,
       source: row.paymentMethod ?? "",
@@ -201,7 +207,7 @@ export function chartsFromTransactions(
   return { monthlySeries, catHistory, categories }
 }
 
-export function parseLedgerCsv(text: string) {
+export function parseLedgerCsv(text: string, remap: EntertainmentRemapOptions = {}) {
   const table = parseCsv(text)
   const header = table[0] ?? []
   const index = new Map(header.map((name, i) => [name, i]))
@@ -210,7 +216,7 @@ export function parseLedgerCsv(text: string) {
     for (const [name, i] of index) row[name] = cells[i] ?? ""
     return row
   })
-  const transactions = transactionsFromLedgerRows(rows)
+  const transactions = transactionsFromLedgerRows(rows, remap)
   const charts = chartsFromTransactions(transactions)
   return { transactions, ...charts }
 }
