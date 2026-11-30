@@ -4,7 +4,6 @@ import { CommandPalette } from "@/components/os/CommandPalette.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
 import { Sidebar } from "@/components/layout/Sidebar.tsx"
-import { Toasts } from "@/components/os/Toasts.tsx"
 import { useOs } from "@/os/store.tsx"
 
 export function AppShell() {
@@ -51,7 +50,6 @@ export function AppShell() {
       </div>
       <MobileFab />
       <CommandPalette />
-      <Toasts />
     </div>
   )
 }

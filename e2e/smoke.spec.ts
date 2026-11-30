@@ -80,6 +80,10 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
 
   await page.getByRole("link", { name: "Settings" }).click()
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Password" })).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "Current password" })).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "New password", exact: true })).toBeVisible()
+  await expect(page.getByRole("textbox", { name: "Confirm new password" })).toBeVisible()
   await expect(page.getByLabel("Base Currency")).toHaveCount(0)
   await page.getByRole("button", { name: "Save preferences" }).click()
   await expect(page.getByText(/preview session only/i).first()).toBeVisible()

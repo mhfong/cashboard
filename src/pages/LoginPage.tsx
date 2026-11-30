@@ -6,7 +6,7 @@ import { useOs } from "@/os/store.tsx"
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { loginMode, setLoginMode, setDisplayName, toast } = useOs()
+  const { loginMode, setLoginMode, setDisplayName, toast, hasSessionPassword, passwordMatches } = useOs()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const isDev = loginMode === "dev"
@@ -15,6 +15,10 @@ export function LoginPage() {
     event.preventDefault()
     if (!isDev && (!email.trim() || !password.trim())) {
       toast("Sign-In Required", "Enter email and password or switch to Dev mode", "badge-amber")
+      return
+    }
+    if (!isDev && hasSessionPassword && !passwordMatches(password)) {
+      toast("Incorrect password", "Use the password from Settings, or switch to Dev mode", "badge-amber")
       return
     }
     if (email.includes("@")) {

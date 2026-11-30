@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router"
 import { AppShell } from "@/components/layout/AppShell.tsx"
+import { Toasts } from "@/components/os/Toasts.tsx"
 import { OsProvider } from "@/os/store.tsx"
 import { BillingPage } from "@/pages/BillingPage.tsx"
 import { DashboardPage } from "@/pages/DashboardPage.tsx"
@@ -23,6 +24,7 @@ export function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <Toasts />
     </OsProvider>
   )
 }

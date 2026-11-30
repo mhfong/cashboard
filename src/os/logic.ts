@@ -396,3 +396,45 @@ export function computeTreemapRects<T extends { value: number }>(
 
   return rects
 }
+
+export type PasswordChangeResult =
+  | { ok: true; password: string }
+  | { ok: false; title: string; message: string }
+
+export function validatePasswordChange(input: {
+  current: string
+  next: string
+  confirm: string
+  existing: string
+}): PasswordChangeResult {
+  if (input.current !== input.existing) {
+    return {
+      ok: false,
+      title: "Current password incorrect",
+      message: input.existing
+        ? "That does not match this preview session"
+        : "No password is set yet — leave current password blank",
+    }
+  }
+  if (!input.next) {
+    return { ok: false, title: "New password required", message: "Enter a new password" }
+  }
+  if (input.next.length < 8) {
+    return { ok: false, title: "Password too short", message: "Use at least 8 characters" }
+  }
+  if (input.next !== input.confirm) {
+    return {
+      ok: false,
+      title: "Passwords do not match",
+      message: "New password and confirmation must be the same",
+    }
+  }
+  if (input.next === input.existing) {
+    return {
+      ok: false,
+      title: "Choose a different password",
+      message: "New password must be different from the current one",
+    }
+  }
+  return { ok: true, password: input.next }
+}

@@ -95,12 +95,14 @@ function ToastItem({
 
 export function Toasts() {
   const { toasts, dismissToast } = useOs()
-  const onTx = useLocation().pathname === "/transactions"
+  const path = useLocation().pathname
+  const onTx = path === "/transactions"
+  const onLogin = path === "/" || path === "/login"
   return (
     <div
       className={cn(
         "pointer-events-none fixed right-5 z-[70] flex flex-col gap-2",
-        onTx ? "bottom-[9.5rem] lg:bottom-24" : "bottom-24 lg:bottom-5"
+        onTx ? "bottom-[9.5rem] lg:bottom-24" : onLogin ? "bottom-5" : "bottom-24 lg:bottom-5"
       )}
     >
       {toasts.map((toast) => (

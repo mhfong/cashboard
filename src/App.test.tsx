@@ -97,6 +97,38 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("Preview · HKD")).not.toBeInTheDocument()
   })
 
+  it("lets the user set a preview password on settings", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+    expect(screen.getByRole("heading", { name: "Password" })).toBeInTheDocument()
+    await user.type(screen.getByLabelText("New password"), "preview-pass")
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-other")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    expect(screen.getByText("Passwords do not match")).toBeInTheDocument()
+    await user.clear(screen.getByLabelText("Confirm new password"))
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-pass")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    expect(screen.getByText("Password updated")).toBeInTheDocument()
+    expect(screen.getByLabelText("New password")).toHaveValue("")
+    expect(Object.keys(window.localStorage).some((key) => /pass/i.test(key))).toBe(false)
+  })
+
+  it("shows a login error when the preview password does not match", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+    await user.type(screen.getByLabelText("New password"), "preview-pass")
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-pass")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Log out" }))
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Dev" }))
+    await user.type(screen.getByLabelText(/email/i), "owen.pang@cashboard.hk")
+    await user.type(screen.getByLabelText("Password"), "wrong-pass")
+    await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
+    expect(screen.getByText("Incorrect password")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
+  })
+
   it("quotes US holdings in USD on the investment page", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)

@@ -22,6 +22,7 @@ import { computeInitials } from "@/os/format.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
+  validatePasswordChange,
 } from "@/os/logic.ts"
 import type {
   Bill,
@@ -105,6 +106,7 @@ const OsContext = createContext<OsContextValue | null>(null)
 
 function useOsState() {
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
+  const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
   const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
@@ -190,6 +192,27 @@ function useOsState() {
     setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
   }, [])
 
+  const hasSessionPassword = sessionPassword.length > 0
+  const passwordMatches = useCallback((value: string) => value === sessionPassword, [sessionPassword])
+  const changePassword = useCallback(
+    (current: string, next: string, confirm: string) => {
+      const result = validatePasswordChange({
+        current,
+        next,
+        confirm,
+        existing: sessionPassword,
+      })
+      if (!result.ok) {
+        toast(result.title, result.message, "badge-amber")
+        return false
+      }
+      setSessionPassword(result.password)
+      toast("Password updated", "Preview session only — nothing is stored", "badge-green")
+      return true
+    },
+    [sessionPassword, toast]
+  )
+
   const setPieHiddenIds = useCallback((ids: string[]) => {
     setPieHiddenIdsState(ids)
     persistPieHidden(ids)
@@ -270,6 +293,9 @@ function useOsState() {
   return {
     loginMode,
     setLoginMode,
+    hasSessionPassword,
+    passwordMatches,
+    changePassword,
     displayName,
     setDisplayName,
     initials,
