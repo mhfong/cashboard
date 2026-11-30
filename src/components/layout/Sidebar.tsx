@@ -100,36 +100,43 @@ export function Sidebar({
         <div className="space-y-2 rounded-xl border border-subtle bg-surface p-2.5" aria-label="Net Balance mix">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="font-medium text-[#94a3b8]">Net Balance</span>
-            <span
-              className={cn(
-                "font-mono font-semibold tabular-nums",
-                kpis.netBalance >= 0 ? "text-accent-green" : "text-accent-red"
-              )}
-            >
+            <span className="font-mono font-semibold tabular-nums text-white">
               {formatHkdInt(kpis.netBalance)}
             </span>
           </div>
-          <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-chrome" aria-hidden="true">
+          <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-chrome">
             {kpis.totalCash > 0 ? (
-              <div className="h-full min-w-0 bg-accent-green" style={{ flexGrow: kpis.totalCash, flexBasis: 0 }} />
+              <div
+                title={`Cash: ${formatHkdInt(kpis.totalCash)}`}
+                className="h-full min-w-0 bg-accent-green"
+                style={{ flexGrow: kpis.totalCash, flexBasis: 0 }}
+              />
             ) : null}
             {kpis.investmentBalance > 0 ? (
-              <div className="h-full min-w-0 bg-accent-blue" style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }} />
+              <div
+                title={`Investment: ${formatHkdInt(kpis.investmentBalance)}`}
+                className="h-full min-w-0 bg-accent-blue"
+                style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }}
+              />
             ) : null}
             {kpis.monthlyLoan > 0 ? (
-              <div className="h-full min-w-0 bg-accent-orange" style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }} />
+              <div
+                title={`Loan: ${formatHkdInt(kpis.monthlyLoan)}`}
+                className="h-full min-w-0 bg-accent-orange"
+                style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }}
+              />
             ) : null}
           </div>
           <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1" title={`Cash: ${formatHkdInt(kpis.totalCash)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-accent-green" />
               Cash
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1" title={`Investment: ${formatHkdInt(kpis.investmentBalance)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
               Investment
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1" title={`Loan: ${formatHkdInt(kpis.monthlyLoan)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" />
               Loan
             </span>
