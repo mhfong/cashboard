@@ -1,5 +1,6 @@
 import { EXPENSE_CATEGORIES } from "@/os/dummy.ts"
 import { remapImportedCategory, type EntertainmentRemapOptions } from "@/os/category-remap.ts"
+import { canonicalCategory } from "@/os/logic.ts"
 import type { ExpenseCategory, MonthlyPoint, MonthHistory, Transaction } from "@/os/types.ts"
 
 const MONTH_INDEX: Record<string, number> = {
@@ -107,10 +108,6 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-function chartCategoryKey(name: string) {
-  return name === "Other" ? "Others" : name
-}
-
 function monthLabel(yearMonth: string) {
   const [year, month] = yearMonth.split("-")
   const monthIdx = Number.parseInt(month ?? "1", 10) - 1
@@ -143,7 +140,7 @@ export function transactionsFromLedgerRows(
       id,
       date,
       description,
-      category: remapImportedCategory(row.category ?? "", type, description, remap),
+      category: canonicalCategory(remapImportedCategory(row.category ?? "", type, description, remap)),
       status: isIncome ? "Settled" : "Paid",
       amount: isIncome ? abs : -abs,
       source: row.paymentMethod ?? "",
@@ -181,7 +178,7 @@ export function chartsFromTransactions(
     if (tx.amount > 0) rec.income += tx.amount
     else if (tx.amount < 0) {
       rec.expense += Math.abs(tx.amount)
-      const key = chartCategoryKey(tx.category)
+      const key = canonicalCategory(tx.category)
       const catId = idByKey.get(key) ?? "cat-other"
       rec.spentById[catId] = (rec.spentById[catId] ?? 0) + Math.abs(tx.amount)
     }

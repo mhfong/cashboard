@@ -3,7 +3,7 @@ import { useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
-import { categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
+import { canonicalCategory, categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
 import { paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
@@ -80,9 +80,7 @@ export function TransactionsPage() {
     () =>
       os.txCategory === "All"
         ? baseScoped
-        : baseScoped.filter((tx) =>
-            os.txCategory === "Others" ? tx.category === "Others" || tx.category === "Other" : tx.category === os.txCategory
-          ),
+        : baseScoped.filter((tx) => canonicalCategory(tx.category) === canonicalCategory(os.txCategory)),
     [baseScoped, os.txCategory]
   )
   const catNames = useMemo(() => {
@@ -94,13 +92,17 @@ export function TransactionsPage() {
       if (!names.includes(inc)) names.push(inc)
     }
     for (const tx of os.transactions) {
-      if (tx.category && !names.includes(tx.category)) names.push(tx.category)
+      const key = canonicalCategory(tx.category)
+      if (key && !names.includes(key)) names.push(key)
     }
     return names
   }, [os.expenseCategories, os.transactions])
   const catCounts = useMemo(() => {
     const map = new Map<string, number>()
-    for (const tx of baseScoped) map.set(tx.category, (map.get(tx.category) ?? 0) + 1)
+    for (const tx of baseScoped) {
+      const key = canonicalCategory(tx.category)
+      map.set(key, (map.get(key) ?? 0) + 1)
+    }
     return map
   }, [baseScoped])
   const methodOptions = useMemo(
@@ -171,7 +173,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
-            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: draft.category, status, source: draft.source }
+            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: draft.source }
             : tx
         )
       )
@@ -183,7 +185,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) => {
         createdId = nextTxId(prev)
         return [
-          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: draft.category, status, source: draft.source },
+          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: draft.source },
           ...prev,
         ]
       })
@@ -204,7 +206,7 @@ export function TransactionsPage() {
       date: tx.date,
       amount: String(Math.abs(tx.amount)),
       description: tx.description,
-      category: tx.category,
+      category: canonicalCategory(tx.category),
       status: tx.amount > 0 ? "Settled" : tx.status === "Pending" ? "Pending" : "Paid",
       source: tx.source,
     })

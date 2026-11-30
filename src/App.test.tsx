@@ -165,6 +165,17 @@ describe("CashBoard shell", () => {
     await user.click(screen.getByRole("button", { name: "Undo" }))
   })
 
+  it("keeps Others rows labeled Others, not Food, when that filter is on", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Others" }))
+    expect(screen.getAllByText("Apple Store Causeway Bay Accessory").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    await user.click(screen.getAllByText("Apple Store Causeway Bay Accessory")[0]!)
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveDisplayValue("Others")
+    expect(screen.getByRole("combobox", { name: "Category" })).not.toHaveDisplayValue("Food")
+  })
+
   it("shows the dummy transaction list without paging", () => {
     renderAt("/transactions")
     expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 16 entries")

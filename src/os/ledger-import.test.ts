@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
-import { comboAxis } from "@/os/logic.ts"
+import { canonicalCategory, comboAxis } from "@/os/logic.ts"
 import { chartsFromTransactions, parseLedgerCsv, parseLedgerDate } from "@/os/ledger-import.ts"
 
 const REMAP_FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
@@ -83,10 +83,10 @@ describe("parseLedgerCsv", () => {
     })
     const byId = Object.fromEntries(transactions.map((tx) => [tx.id, tx]))
     expect(byId["fixture-ent"]?.category).toBe("Entertainment")
-    expect(byId["fixture-film-photo"]?.category).toBe("Other")
-    expect(byId["fixture-cardshow"]?.category).toBe("Other")
+    expect(byId["fixture-film-photo"]?.category).toBe("Others")
+    expect(byId["fixture-cardshow"]?.category).toBe("Others")
     expect(byId["fixture-show"]?.category).toBe("Entertainment")
-    expect(byId["fixture-income"]?.category).toBe("Other")
+    expect(byId["fixture-income"]?.category).toBe("Others")
     expect(byId["fixture-food"]?.category).toBe("Food")
     expect(byId["fixture-allow"]?.category).toBe("Entertainment")
     const steam = transactions.filter((tx) => tx.description === "fixture steam")
@@ -110,6 +110,13 @@ describe("parseLedgerCsv", () => {
 })
 
 describe("chartsFromTransactions", () => {
+  it("folds Other onto the app Others category name", () => {
+    expect(canonicalCategory("Other")).toBe("Others")
+    expect(canonicalCategory("other")).toBe("Others")
+    expect(canonicalCategory("Others")).toBe("Others")
+    expect(canonicalCategory("Food")).toBe("Food")
+  })
+
   it("folds Other into the existing Others category for pie spend", () => {
     const charts = chartsFromTransactions([
       {

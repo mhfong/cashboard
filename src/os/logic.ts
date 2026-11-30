@@ -162,8 +162,13 @@ export function evaluateFinancialHealth(input: {
   }
 }
 
+export function canonicalCategory(name: string): string {
+  const trimmed = String(name ?? "").trim()
+  return trimmed.toLowerCase() === "other" ? "Others" : trimmed
+}
+
 export function categoryMeta(name: string) {
-  return CATEGORY_META[name] ?? CATEGORY_META.Others
+  return CATEGORY_META[canonicalCategory(name)] ?? CATEGORY_META.Others
 }
 
 export function comboSeries(series: MonthlyPoint[], range: "6M" | "YTD" | "ALL") {
@@ -219,7 +224,12 @@ export function filterTransactions(
     }
     if (opts.flow === "Expense" && tx.amount >= 0) return false
     if (opts.flow === "Income" && tx.amount <= 0) return false
-    if (opts.category !== "All" && tx.category !== opts.category) return false
+    if (
+      opts.category !== "All" &&
+      canonicalCategory(tx.category) !== canonicalCategory(opts.category)
+    ) {
+      return false
+    }
     if (search) {
       const hay = `${tx.description} ${tx.category} ${tx.source}`.toLowerCase()
       if (!hay.includes(search)) return false
