@@ -63,6 +63,8 @@ export type Transaction = {
   status: string
   amount: number
   source: string
+  createdAt?: string
+  excludeFromChart?: boolean
 }
 
 export type TimelineAction = {

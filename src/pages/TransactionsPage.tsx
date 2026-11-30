@@ -69,17 +69,25 @@ export function TransactionsPage() {
       }),
     [os.transactions, os.todayISO, os.txRange, os.txFlow, os.txSearch, os.txDateStart, os.txDateEnd]
   )
-  const filtered = os.txCategory === "All" ? baseScoped : baseScoped.filter((tx) => tx.category === os.txCategory)
+  const filtered =
+    os.txCategory === "All"
+      ? baseScoped
+      : baseScoped.filter((tx) =>
+          os.txCategory === "Others" ? tx.category === "Others" || tx.category === "Other" : tx.category === os.txCategory
+        )
   const catNames = useMemo(() => {
     const names: string[] = []
     for (const cat of os.expenseCategories) {
       if (!names.includes(cat.categoryKey)) names.push(cat.categoryKey)
     }
-    for (const inc of ["Salary", "Investment"]) {
+    for (const inc of ["Salary", "Investment", "Income"]) {
       if (!names.includes(inc)) names.push(inc)
     }
+    for (const tx of os.transactions) {
+      if (tx.category && !names.includes(tx.category)) names.push(tx.category)
+    }
     return names
-  }, [os.expenseCategories])
+  }, [os.expenseCategories, os.transactions])
   const catCounts = useMemo(() => {
     const map = new Map<string, number>()
     for (const tx of baseScoped) map.set(tx.category, (map.get(tx.category) ?? 0) + 1)

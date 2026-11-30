@@ -8,6 +8,7 @@ import type {
   HealthResult,
   KpiValues,
   MonthlyPoint,
+  MonthHistory,
   TimelineAction,
   Transaction,
   TxFlow,
@@ -173,14 +174,24 @@ export function comboSeries(series: MonthlyPoint[], range: "6M" | "YTD" | "ALL")
 
 export function monthCategorySpend(
   categories: ExpenseCategory[],
-  monthIndex: number
+  monthIndex: number,
+  history: MonthHistory[] = CAT_MONTHLY_HISTORY
 ): ExpenseCategory[] {
-  const month = CAT_MONTHLY_HISTORY[monthIndex] ?? CAT_MONTHLY_HISTORY[CAT_MONTHLY_HISTORY.length - 1]
+  const month = history[monthIndex] ?? history[history.length - 1]
   return categories.map((category) => ({
     ...category,
     spent: month?.spentById[category.id] ?? category.spent,
     baseSpent: month?.spentById[category.id] ?? category.baseSpent,
   }))
+}
+
+export function comboAxis(peak: number) {
+  if (peak <= 65000) {
+    return { maxVal: 65000, ticks: [65000, 50000, 35000, 20000, 0] }
+  }
+  const maxVal = Math.ceil(peak / 20000) * 20000
+  const step = maxVal / 4
+  return { maxVal, ticks: [maxVal, step * 3, step * 2, step, 0] }
 }
 
 export function filterTransactions(

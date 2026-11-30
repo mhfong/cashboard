@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { Check, Eye, EyeOff, SquarePen } from "lucide-react"
-import { CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
 import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategorySpend } from "@/os/logic.ts"
@@ -44,8 +43,9 @@ export function CategoryBreakdown() {
   const { pieSelectedId, setPieSelectedId, setPieHoveredId } = os
   const isExpense = os.pieView === "expense"
   const isTreemap = os.pieShape === "treemap"
-  const month = CAT_MONTHLY_HISTORY[Math.max(0, Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex))]
-  const cats = monthCategorySpend(os.expenseCategories, os.catMonthIndex)
+  const history = os.catMonthlyHistory
+  const month = history[Math.max(0, Math.min(history.length - 1, os.catMonthIndex))]
+  const cats = monthCategorySpend(os.expenseCategories, os.catMonthIndex, history)
   const hidden = useMemo(() => new Set(os.pieHiddenIds), [os.pieHiddenIds])
   const wrapperRef = useRef<HTMLDivElement>(null)
   const treemapRef = useRef<HTMLDivElement>(null)
@@ -204,7 +204,7 @@ export function CategoryBreakdown() {
             <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
               <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
               <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
-              <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= CAT_MONTHLY_HISTORY.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(CAT_MONTHLY_HISTORY.length - 1, os.catMonthIndex + 1))}>›</button>
+              <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
             </div>
           ) : null}
           <button

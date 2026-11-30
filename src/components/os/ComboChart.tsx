@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react"
-import { comboSeries, smoothCurvePath } from "@/os/logic.ts"
+import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
 import { comboMonthTitle, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -8,8 +8,6 @@ const CHART_LEFT = 58
 const CHART_RIGHT = 1076
 const CHART_TOP = 18
 const CHART_BOTTOM = 210
-const MAX_VAL = 65000
-const TICKS = [65000, 50000, 35000, 20000, 0]
 
 export function ComboChart({
   series,
@@ -31,6 +29,10 @@ export function ComboChart({
   const data = comboSeries(series, range)
   const containerRef = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
+  const axis = useMemo(() => {
+    const peak = Math.max(0, ...data.map((point) => Math.max(point.income, point.expense)))
+    return comboAxis(peak)
+  }, [data])
 
   const layout = useMemo(() => {
     const plotW = CHART_RIGHT - CHART_LEFT
@@ -39,9 +41,9 @@ export function ComboChart({
     const barW = Math.min(34, Math.max(14, slotW * 0.42))
     const incPts = data.map((d, idx) => {
       const cx = CHART_LEFT + slotW * idx + slotW / 2
-      const expH = Math.max(2, (d.expense / MAX_VAL) * plotH)
+      const expH = Math.max(2, (d.expense / axis.maxVal) * plotH)
       const expY = CHART_BOTTOM - expH
-      const incY = CHART_BOTTOM - (d.income / MAX_VAL) * plotH
+      const incY = CHART_BOTTOM - (d.income / axis.maxVal) * plotH
       return {
         x: +cx.toFixed(1),
         y: +incY.toFixed(1),
@@ -56,7 +58,7 @@ export function ComboChart({
       ? `${curve} L ${incPts[incPts.length - 1]?.x} ${CHART_BOTTOM} L ${incPts[0]?.x} ${CHART_BOTTOM} Z`
       : ""
     return { plotW, plotH, incPts, curve, area, barW }
-  }, [data])
+  }, [axis.maxVal, data])
 
   function showAt(clientX: number) {
     const container = containerRef.current
@@ -124,8 +126,8 @@ export function ComboChart({
               <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {TICKS.map((v, idx) => {
-            const y = CHART_BOTTOM - (v / MAX_VAL) * layout.plotH
+          {axis.ticks.map((v, idx) => {
+            const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
             const lbl = v === 0 ? "$0k" : `$${Math.round(v / 1000)}k`
             return (
               <g key={v}>
@@ -135,7 +137,7 @@ export function ComboChart({
                   x2={CHART_RIGHT}
                   y2={y}
                   stroke="#282c37"
-                  strokeDasharray={idx < TICKS.length - 1 ? "3 3" : undefined}
+                  strokeDasharray={idx < axis.ticks.length - 1 ? "3 3" : undefined}
                 />
                 <text x="4" y={y + 4} fontSize="11" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="#64748b">
                   {lbl}

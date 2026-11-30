@@ -19,6 +19,7 @@ test-results/
 blob-report/
 coverage/
 *.tsbuildinfo
+data/*.local.csv
 
 # Editor directories and files
 .vscode/*

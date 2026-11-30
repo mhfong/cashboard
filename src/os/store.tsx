@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -9,6 +10,7 @@ import {
 import {
   BILLS,
   CASH_ACCOUNTS,
+  CAT_MONTHLY_HISTORY,
   CREDIT_CARDS,
   DEFAULT_DISPLAY_NAME,
   DEFAULT_KPI_ORDER,
@@ -19,6 +21,7 @@ import {
   TRANSACTIONS,
 } from "@/os/dummy.ts"
 import { computeInitials } from "@/os/format.ts"
+import { parseLedgerCsv } from "@/os/ledger-import.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
@@ -36,6 +39,7 @@ import type {
   IbPerfRange,
   KpiId,
   LoginMode,
+  MonthlyPoint,
   MonthHistory,
   PieShape,
   PieView,
@@ -130,6 +134,12 @@ function useOsState() {
   const [transactions, setTransactions] = useState<Transaction[]>(
     TRANSACTIONS.map((tx) => ({ ...tx }))
   )
+  const [monthlySeries, setMonthlySeries] = useState<MonthlyPoint[]>(() =>
+    MONTHLY_SERIES.map((point) => ({ ...point }))
+  )
+  const [catMonthlyHistory, setCatMonthlyHistory] = useState<MonthHistory[]>(() =>
+    CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
+  )
   const [borrowLoanBalance, setBorrowLoanBalance] = useState(10000)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
   const [tlFilter, setTlFilter] = useState<"all" | "due" | "borrow">("all")
@@ -160,16 +170,39 @@ function useOsState() {
 
   const todayISO = TODAY_ISO
   const initials = computeInitials(displayName)
+  useEffect(() => {
+    if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch("/__local/transactions.csv")
+        if (!response.ok) return
+        const parsed = parseLedgerCsv(await response.text())
+        if (cancelled || !parsed.transactions.length) return
+        setTransactions(parsed.transactions)
+        setMonthlySeries(parsed.monthlySeries)
+        setCatMonthlyHistory(parsed.catHistory)
+        setExpenseCategories(parsed.categories)
+        setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
+      } catch {
+        // Keep dummy data when the gitignored local file is absent.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const kpis = useMemo(
     () =>
       computeKpis(
         cashAccounts,
         investmentAccounts,
         creditCards,
-        MONTHLY_SERIES,
+        monthlySeries,
         borrowLoanBalance
       ),
-    [cashAccounts, investmentAccounts, creditCards, borrowLoanBalance]
+    [cashAccounts, investmentAccounts, creditCards, monthlySeries, borrowLoanBalance]
   )
   const health = useMemo(
     () =>
@@ -392,7 +425,8 @@ function useOsState() {
     cashAccounts,
     setCashAccounts,
     investmentAccounts,
-    monthlySeries: MONTHLY_SERIES,
+    monthlySeries,
+    catMonthlyHistory,
   }
 }
 
