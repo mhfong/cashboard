@@ -40,7 +40,10 @@ function localLedgerPlugin(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  // Production `vite build` always uses /cashboard/. Preview serves that build.
+  // The Vite dev server stays at / so local 5173 routes are unchanged.
+  base: command === "build" || isPreview ? "/cashboard/" : "/",
   plugins: [react(), tailwindcss(), localLedgerPlugin()],
   resolve: {
     alias: {
@@ -61,4 +64,4 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 700,
   },
-})
+}))

@@ -4,9 +4,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
+  type SetStateAction,
 } from "react"
+import type { Session, User } from "@supabase/supabase-js"
 import {
   BILLS,
   CASH_ACCOUNTS,
@@ -22,8 +25,10 @@ import {
 } from "@/os/dummy.ts"
 import { computeInitials } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
-import { parseLedgerCsv } from "@/os/ledger-import.ts"
+import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
+import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
+import { loadLedger, persistCreditCards, persistTransactions } from "@/os/supabase-sync.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
@@ -112,12 +117,24 @@ function isoDateParts(iso: string) {
   return { year, month, day }
 }
 
+function displayNameFromUser(user: User): string {
+  const meta = user.user_metadata as { display_name?: string; full_name?: string } | undefined
+  const named = String(meta?.display_name || meta?.full_name || "").trim()
+  if (named) return named
+  const raw = String(user.email ?? "").split("@")[0]?.replace(/[._-]+/g, " ").trim()
+  if (raw) return raw.replace(/\b\w/g, (ch) => ch.toUpperCase())
+  return DEFAULT_DISPLAY_NAME
+}
+
 type OsContextValue = ReturnType<typeof useOsState>
 
 const OsContext = createContext<OsContextValue | null>(null)
 
 function useOsState() {
+  const supabaseEnabled = isSupabaseConfigured()
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
+  const [session, setSession] = useState<Session | null>(null)
+  const [authReady, setAuthReady] = useState(!supabaseEnabled)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
   const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
@@ -135,12 +152,12 @@ function useOsState() {
   const [pieHoveredId, setPieHoveredId] = useState<string | null>(null)
   const [pieSelectedId, setPieSelectedId] = useState<string | null>(null)
   const [kpiOrder] = useState<KpiId[]>(readKpiOrder)
-  const [creditCards, setCreditCards] = useState<CreditCard[]>(
-    CREDIT_CARDS.map((card) => ({ ...card }))
+  const [creditCards, setCreditCardsState] = useState<CreditCard[]>(
+    supabaseEnabled ? [] : CREDIT_CARDS.map((card) => ({ ...card }))
   )
   const [bills, setBills] = useState<Bill[]>(BILLS.map((bill) => ({ ...bill })))
-  const [transactions, setTransactions] = useState<Transaction[]>(
-    TRANSACTIONS.map((tx) => ({ ...tx }))
+  const [transactions, setTransactionsState] = useState<Transaction[]>(
+    supabaseEnabled ? [] : TRANSACTIONS.map((tx) => ({ ...tx }))
   )
   const [monthlySeries, setMonthlySeries] = useState<MonthlyPoint[]>(() =>
     MONTHLY_SERIES.map((point) => ({ ...point }))
@@ -175,11 +192,119 @@ function useOsState() {
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
   const [stmtNotice, setStmtNotice] = useState(false)
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
-  const [todayISO, setTodayISO] = useState(TODAY_ISO)
+  const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [viewEpoch, setViewEpoch] = useState(0)
+  const persistReady = useRef(false)
+  const userIdRef = useRef<string | null>(null)
+  const txPersist = useRef(Promise.resolve())
+  const cardPersist = useRef(Promise.resolve())
 
   const initials = computeInitials(displayName)
+  const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
+    const id = Date.now() + Math.random()
+    setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
+  }, [])
+
+  const setTransactions = useCallback((updater: SetStateAction<Transaction[]>) => {
+    setTransactionsState((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater
+      if (next === prev) return prev
+      const userId = userIdRef.current
+      if (persistReady.current && userId) {
+        txPersist.current = txPersist.current
+          .then(() => persistTransactions(userId, prev, next))
+          .catch(() => {
+            toast("Save failed", "Could not save to your ledger. Try again.", "badge-amber")
+          })
+      }
+      return next
+    })
+  }, [toast])
+
+  const setCreditCards = useCallback((updater: SetStateAction<CreditCard[]>) => {
+    setCreditCardsState((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater
+      if (next === prev) return prev
+      const userId = userIdRef.current
+      if (persistReady.current && userId) {
+        cardPersist.current = cardPersist.current
+          .then(() => persistCreditCards(userId, prev, next))
+          .catch(() => {
+            toast("Save failed", "Could not save card changes. Try again.", "badge-amber")
+          })
+      }
+      return next
+    })
+  }, [toast])
+
   useEffect(() => {
+    const supabase = getSupabase()
+    if (!supabase) return
+    let cancelled = false
+    let loadedFor: string | null = null
+    const applySession = async (event: string, nextSession: Session | null) => {
+      if (cancelled) return
+      if (event === "TOKEN_REFRESHED") {
+        setSession(nextSession)
+        return
+      }
+      setSession(nextSession)
+      const userId = nextSession?.user.id ?? null
+      userIdRef.current = userId
+      persistReady.current = false
+      if (!nextSession) {
+        loadedFor = null
+        setTransactionsState([])
+        setCreditCardsState([])
+        setAuthReady(true)
+        return
+      }
+      setDisplayName(displayNameFromUser(nextSession.user))
+      if (loadedFor === userId) {
+        persistReady.current = true
+        setAuthReady(true)
+        return
+      }
+      try {
+        const ledger = await loadLedger(nextSession.user.id)
+        if (cancelled) return
+        loadedFor = userId
+        setTransactionsState(ledger.transactions)
+        setCreditCardsState(ledger.creditCards)
+        const charts = chartsFromTransactions(ledger.transactions)
+        setMonthlySeries(charts.monthlySeries)
+        setCatMonthlyHistory(charts.catHistory)
+        setExpenseCategories(charts.categories)
+        setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
+        const today = hongKongTodayIso()
+        setTodayISO(today)
+        const parts = isoDateParts(today)
+        if (parts) {
+          setCalYear(parts.year)
+          setCalMonth(parts.month - 1)
+          setSelectedCalDay(parts.day)
+        }
+        persistReady.current = true
+      } catch {
+        if (!cancelled) toast("Couldn't load ledger", "Sign in again or try later.", "badge-amber")
+      } finally {
+        if (!cancelled) setAuthReady(true)
+      }
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      void applySession(event, nextSession)
+    })
+    void supabase.auth.getSession().then(({ data: sessionData }) => {
+      void applySession("INITIAL_SESSION", sessionData.session)
+    })
+    return () => {
+      cancelled = true
+      data.subscription.unsubscribe()
+    }
+  }, [toast])
+
+  useEffect(() => {
+    if (supabaseEnabled) return
     if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
     let cancelled = false
     void (async () => {
@@ -241,7 +366,15 @@ function useOsState() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setCreditCards, setTransactions, supabaseEnabled])
+
+  const liveCharts = useMemo(
+    () => (supabaseEnabled ? chartsFromTransactions(transactions) : null),
+    [supabaseEnabled, transactions]
+  )
+  const monthlySeriesView = liveCharts?.monthlySeries ?? monthlySeries
+  const catMonthlyHistoryView = liveCharts?.catHistory ?? catMonthlyHistory
+  const expenseCategoriesView = liveCharts?.categories ?? expenseCategories
 
   const kpis = useMemo(
     () =>
@@ -249,10 +382,10 @@ function useOsState() {
         cashAccounts,
         investmentAccounts,
         creditCards,
-        monthlySeries,
+        monthlySeriesView,
         borrowLoanBalance
       ),
-    [cashAccounts, investmentAccounts, creditCards, monthlySeries, borrowLoanBalance]
+    [cashAccounts, investmentAccounts, creditCards, monthlySeriesView, borrowLoanBalance]
   )
   const health = useMemo(
     () =>
@@ -270,10 +403,46 @@ function useOsState() {
     setToasts((prev) => prev.filter((item) => item.id !== id))
   }, [])
 
-  const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
-    const id = Date.now() + Math.random()
-    setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
+  const signIn = useCallback(async (email: string, password: string) => {
+    const supabase = getSupabase()
+    if (!supabase) return { ok: true as const }
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) return { ok: false as const, message: "Email or password is incorrect" }
+    return { ok: true as const }
   }, [])
+
+  const signOut = useCallback(async () => {
+    persistReady.current = false
+    userIdRef.current = null
+    const supabase = getSupabase()
+    if (supabase) await supabase.auth.signOut()
+    setSession(null)
+  }, [])
+
+  const updateAccountPassword = useCallback(
+    async (next: string, confirm: string) => {
+      const supabase = getSupabase()
+      if (!supabase) return false
+      const result = validatePasswordChange({
+        current: "",
+        next,
+        confirm,
+        existing: "",
+      })
+      if (!result.ok) {
+        toast(result.title, result.message, "badge-amber")
+        return false
+      }
+      const { error } = await supabase.auth.updateUser({ password: result.password })
+      if (error) {
+        toast("Password not updated", "Try a longer password and try again.", "badge-amber")
+        return false
+      }
+      toast("Password updated", "Your account password was changed.", "badge-green")
+      return true
+    },
+    [toast]
+  )
 
   const hasSessionPassword = sessionPassword.length > 0
   const passwordMatches = useCallback((value: string) => value === sessionPassword, [sessionPassword])
@@ -382,7 +551,7 @@ function useOsState() {
     setPieShape("donut")
     setPieHoveredId(null)
     setPieSelectedId(null)
-    setCatMonthIndex(Math.max(0, catMonthlyHistory.length - 1))
+    setCatMonthIndex(Math.max(0, catMonthlyHistoryView.length - 1))
     setExpandedCardIds([])
     setTlFilter("all")
     const today = isoDateParts(todayISO)
@@ -403,9 +572,15 @@ function useOsState() {
     setTxDrawerId(null)
     setDeleteTxId(null)
     setViewEpoch((epoch) => epoch + 1)
-  }, [catMonthlyHistory.length, resetTxFilters, todayISO])
+  }, [catMonthlyHistoryView.length, resetTxFilters, todayISO])
 
   return {
+    supabaseEnabled,
+    authReady,
+    session,
+    signIn,
+    signOut,
+    updateAccountPassword,
     loginMode,
     setLoginMode,
     hasSessionPassword,
@@ -505,12 +680,12 @@ function useOsState() {
     setStmtNotice,
     deleteTxId,
     setDeleteTxId,
-    expenseCategories,
+    expenseCategories: expenseCategoriesView,
     cashAccounts,
     setCashAccounts,
     investmentAccounts,
-    monthlySeries,
-    catMonthlyHistory,
+    monthlySeries: monthlySeriesView,
+    catMonthlyHistory: catMonthlyHistoryView,
   }
 }
 

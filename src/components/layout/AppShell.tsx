@@ -17,6 +17,7 @@ export function AppShell() {
     setDeleteTxId,
     resetPageFilters,
     viewEpoch,
+    signOut,
   } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -54,7 +55,9 @@ export function AppShell() {
           resetPageFilters()
           setMenuOpen(false)
         }}
-        onLogout={() => navigate("/login")}
+        onLogout={() => {
+          void signOut().then(() => navigate("/login"))
+        }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <ShellHeader onMenu={() => setMenuOpen(true)} />

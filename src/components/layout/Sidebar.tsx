@@ -43,7 +43,7 @@ export function Sidebar({
   onLogout?: () => void
   className?: string
 }) {
-  const { kpis, displayName, initials } = useOs()
+  const { kpis, displayName, initials, supabaseEnabled } = useOs()
 
   return (
     <aside
@@ -147,7 +147,7 @@ export function Sidebar({
             <GradientAvatar initials={initials} />
             <div className="min-w-0 leading-tight">
               <div className="truncate text-xs font-semibold text-white transition-colors group-hover:text-accent-orange">{displayName}</div>
-              <div className="truncate font-mono text-[10px] text-[#64748b]">Preview</div>
+              <div className="truncate font-mono text-[10px] text-[#64748b]">{supabaseEnabled ? "Signed in" : "Preview"}</div>
             </div>
           </NavLink>
           <button

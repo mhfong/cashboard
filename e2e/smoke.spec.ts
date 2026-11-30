@@ -1,19 +1,20 @@
 import { expect, test } from "@playwright/test"
 
 // Unauthenticated smoke tests. Do not type passwords or add credentials.
+const APP = "/cashboard"
 
 const PUBLIC_ROUTES = [
-  ["/", "Welcome back"],
-  ["/login", "Welcome back"],
-  ["/dashboard", "Dashboard"],
-  ["/transactions", "Transactions"],
-  ["/billing", "Billing"],
-  ["/investment", "Investment"],
-  ["/settings", "Settings"],
+  [`${APP}/`, "Welcome back"],
+  [`${APP}/login`, "Welcome back"],
+  [`${APP}/dashboard`, "Dashboard"],
+  [`${APP}/transactions`, "Transactions"],
+  [`${APP}/billing`, "Billing"],
+  [`${APP}/investment`, "Investment"],
+  [`${APP}/settings`, "Settings"],
 ] as const
 
 test("page load shows the login screen", async ({ page }) => {
-  await page.goto("/")
+  await page.goto(`${APP}/`)
   await expect(
     page.getByRole("heading", { name: "Welcome back" })
   ).toBeVisible()
@@ -33,7 +34,7 @@ test("public routes render without authentication", async ({ page }) => {
     ).toBeVisible()
   }
 
-  await page.goto("/unknown")
+  await page.goto(`${APP}/unknown`)
   await expect(
     page.getByRole("heading", { name: "Welcome back" })
   ).toBeVisible()
@@ -42,9 +43,9 @@ test("public routes render without authentication", async ({ page }) => {
 test("an unauthenticated visitor can browse and use sample controls", async ({
   page,
 }) => {
-  await page.goto("/")
+  await page.goto(`${APP}/`)
   await page.getByRole("button", { name: "Enter CashBoard" }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/cashboard\/dashboard$/)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   await expect(page.getByText("Net Balance").first()).toBeVisible()
   await expect(page.getByText("Critical").first()).toBeVisible()
@@ -55,7 +56,7 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Transactions" }).click()
-  await expect(page).toHaveURL(/\/transactions$/)
+  await expect(page).toHaveURL(/\/cashboard\/transactions$/)
   await page
     .getByRole("searchbox", { name: "Search transactions" })
     .fill("deliveroo")

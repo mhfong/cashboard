@@ -14,6 +14,7 @@ import {
   timelineCycleForCard,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
+import { newRecordId } from "@/os/supabase.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -143,7 +144,7 @@ export function BillingPage() {
       os.setCreditCards((prev) => [
         ...prev,
         {
-          id: `cc-${Date.now()}`,
+          id: newRecordId(),
           name: d.name || "New Card",
           last4: d.last4 || "0000",
           creditLimit: Number(d.creditLimit) || 80000,

@@ -1,18 +1,49 @@
 import { type FormEvent, useState } from "react"
-import { useNavigate } from "react-router"
+import { Navigate, useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { BrandMark } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { loginMode, setLoginMode, setDisplayName, toast, hasSessionPassword, passwordMatches } = useOs()
+  const {
+    loginMode,
+    setLoginMode,
+    setDisplayName,
+    toast,
+    hasSessionPassword,
+    passwordMatches,
+    supabaseEnabled,
+    authReady,
+    session,
+    signIn,
+  } = useOs()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const isDev = loginMode === "dev"
+  const [busy, setBusy] = useState(false)
+  const isDev = !supabaseEnabled && loginMode === "dev"
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  if (supabaseEnabled && authReady && session) {
+    return <Navigate to="/dashboard" replace />
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (supabaseEnabled) {
+      if (!email.trim() || !password.trim()) {
+        toast("Sign-In Required", "Enter email and password", "badge-amber")
+        return
+      }
+      setBusy(true)
+      const result = await signIn(email.trim(), password)
+      setBusy(false)
+      if (!result.ok) {
+        toast("Incorrect password", result.message, "badge-amber")
+        return
+      }
+      navigate("/dashboard")
+      return
+    }
     if (!isDev && (!email.trim() || !password.trim())) {
       toast("Sign-In Required", "Enter email and password or switch to Dev mode", "badge-amber")
       return
@@ -47,21 +78,23 @@ export function LoginPage() {
               <p className="font-mono text-[11px] tracking-wider text-[#64748b] uppercase">Personal Financial Dashboard</p>
             </div>
           </div>
-          <button
-            type="button"
-            title="Click to switch between Dev and Prod mode"
-            className={`shrink-0 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[10px] transition-opacity hover:opacity-90 ${isDev ? "badge-cyan" : "badge-amber"}`}
-            onClick={() => setLoginMode(isDev ? "prod" : "dev")}
-          >
-            {isDev ? "Dev" : "Prod"}
-          </button>
+          {supabaseEnabled ? null : (
+            <button
+              type="button"
+              title="Click to switch between Dev and Prod mode"
+              className={`shrink-0 cursor-pointer rounded-full px-2.5 py-1 font-mono text-[10px] transition-opacity hover:opacity-90 ${isDev ? "badge-cyan" : "badge-amber"}`}
+              onClick={() => setLoginMode(isDev ? "prod" : "dev")}
+            >
+              {isDev ? "Dev" : "Prod"}
+            </button>
+          )}
         </div>
 
         <div className="mb-6">
           <h1 className="text-xl font-semibold tracking-tight text-white">Welcome back</h1>
         </div>
 
-        <form className="space-y-4" noValidate onSubmit={onSubmit}>
+        <form className="space-y-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           <div>
             <label htmlFor="email" className="mb-1.5 block text-xs font-medium text-[#94a3b8]">
               Email address {isDev ? <span className="font-normal text-[#64748b]">(optional in dev)</span> : null}
@@ -69,8 +102,8 @@ export function LoginPage() {
             <input
               id="email"
               type="email"
-              autoComplete="off"
-              placeholder="owen.pang@cashboard.hk"
+              autoComplete="username"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] transition-colors focus:border-strong focus:outline-none sm:text-sm"
@@ -86,7 +119,7 @@ export function LoginPage() {
             <input
               id="password"
               type="password"
-              autoComplete="off"
+              autoComplete="current-password"
               placeholder="••••••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -94,10 +127,14 @@ export function LoginPage() {
             />
           </div>
           <div className="flex items-start gap-2.5 rounded-xl border border-subtle bg-canvas p-3 text-[11px] text-[#94a3b8]">
-            <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${isDev ? "bg-accent-cyan" : "bg-accent-amber"}`} />
+            <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${supabaseEnabled ? "bg-accent-amber" : isDev ? "bg-accent-cyan" : "bg-accent-amber"}`} />
             <span>
-              <strong className="font-medium text-white">{isDev ? "Dev Mode:" : "Prod Mode:"}</strong>{" "}
-              {isDev ? (
+              <strong className="font-medium text-white">
+                {supabaseEnabled ? "Sign in:" : isDev ? "Dev Mode:" : "Prod Mode:"}
+              </strong>{" "}
+              {supabaseEnabled ? (
+                "Use your CashBoard email and password. App pages stay closed until the session is valid."
+              ) : isDev ? (
                 <>
                   Credentials are never validated, stored, or transmitted. Click{" "}
                   <strong className="text-accent-orange">Enter CashBoard</strong> or press{" "}
@@ -111,9 +148,10 @@ export function LoginPage() {
           <button
             type="submit"
             aria-label="Enter CashBoard"
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent-orange px-4 py-2.5 text-sm font-semibold text-[#13151a] shadow-sm transition-colors hover:bg-[#eda772]"
+            disabled={busy}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent-orange px-4 py-2.5 text-sm font-semibold text-[#13151a] shadow-sm transition-colors hover:bg-[#eda772] disabled:opacity-60"
           >
-            <span>Enter CashBoard</span>
+            <span>{busy ? "Signing in…" : "Enter CashBoard"}</span>
             <span aria-hidden="true">→</span>
           </button>
         </form>

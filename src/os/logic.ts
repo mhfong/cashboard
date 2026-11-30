@@ -1,5 +1,6 @@
 import { CATEGORY_META, CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
 import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt } from "@/os/format.ts"
+import { isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
 import type {
   Bill,
   CreditCard,
@@ -293,6 +294,7 @@ export function filterTransactions(
 }
 
 export function nextTxId(transactions: Transaction[]): string {
+  if (isSupabaseConfigured()) return newRecordId()
   const nums = transactions.map((tx) => Number.parseInt(tx.id.replace(/\D/g, ""), 10) || 0)
   const next = Math.max(0, ...nums) + 1
   return `tx-${String(next).padStart(3, "0")}`
