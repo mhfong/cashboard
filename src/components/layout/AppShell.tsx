@@ -8,7 +8,16 @@ import { useOs } from "@/os/store.tsx"
 
 export function AppShell() {
   const navigate = useNavigate()
-  const { paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal, setDeleteTxId } = useOs()
+  const {
+    paletteOpen,
+    setPaletteOpen,
+    setTxDrawerId,
+    setCardModal,
+    setTxModal,
+    setDeleteTxId,
+    resetPageFilters,
+    viewEpoch,
+  } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -41,12 +50,15 @@ export function AppShell() {
       ) : null}
       <Sidebar
         className={menuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
-        onNavigate={() => setMenuOpen(false)}
+        onNavigate={() => {
+          resetPageFilters()
+          setMenuOpen(false)
+        }}
         onLogout={() => navigate("/login")}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <ShellHeader onMenu={() => setMenuOpen(true)} />
-        <Outlet />
+        <Outlet key={viewEpoch} />
       </div>
       <MobileFab />
       <CommandPalette />

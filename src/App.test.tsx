@@ -186,6 +186,42 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("combobox", { name: "Category" })).not.toHaveDisplayValue("Food")
   })
 
+  it("clears page filters when opening a page from the menu or bubble", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Others" }))
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Others" })).toHaveAttribute("aria-pressed", "true")
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Transactions",
+      })
+    )
+    expect(screen.getByRole("button", { name: "Others" })).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole("button", { name: "Income" }))
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Transactions" }))
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Dashboard",
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
+    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Dashboard",
+      })
+    )
+    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+  })
+
   it("shows the dummy transaction list without paging", () => {
     renderAt("/transactions")
     expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 16 entries")

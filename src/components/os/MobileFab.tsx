@@ -14,7 +14,7 @@ const ITEMS = [
 export function MobileFab() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { setTxModal, todayISO } = useOs()
+  const { setTxModal, todayISO, resetPageFilters } = useOs()
   const [open, setOpen] = useState(false)
   const [ripple, setRipple] = useState(false)
   const onTx = location.pathname === "/transactions"
@@ -89,6 +89,7 @@ export function MobileFab() {
             }}
             onClick={() => {
               setOpen(false)
+              resetPageFilters()
               navigate(item.to)
             }}
           >

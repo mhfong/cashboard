@@ -106,6 +106,12 @@ function persistPieHidden(ids: string[]) {
   }
 }
 
+function isoDateParts(iso: string) {
+  const [year, month, day] = iso.split("-").map((part) => Number.parseInt(part, 10))
+  if (!year || !month || !day) return null
+  return { year, month, day }
+}
+
 type OsContextValue = ReturnType<typeof useOsState>
 
 const OsContext = createContext<OsContextValue | null>(null)
@@ -170,6 +176,7 @@ function useOsState() {
   const [stmtNotice, setStmtNotice] = useState(false)
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(TODAY_ISO)
+  const [viewEpoch, setViewEpoch] = useState(0)
 
   const initials = computeInitials(displayName)
   useEffect(() => {
@@ -196,11 +203,11 @@ function useOsState() {
               setCreditCards(overlay.creditCards)
               if (overlay.previewTodayISO) {
                 setTodayISO(overlay.previewTodayISO)
-                const [year, month, day] = overlay.previewTodayISO.split("-").map((part) => Number.parseInt(part, 10))
-                if (year && month && day) {
-                  setCalYear(year)
-                  setCalMonth(month - 1)
-                  setSelectedCalDay(day)
+                const parts = isoDateParts(overlay.previewTodayISO)
+                if (parts) {
+                  setCalYear(parts.year)
+                  setCalMonth(parts.month - 1)
+                  setSelectedCalDay(parts.day)
                 }
               }
             }
@@ -366,6 +373,38 @@ function useOsState() {
     setTxReturnContext(null)
   }, [])
 
+  const resetPageFilters = useCallback(() => {
+    setTimeframeState("1Y")
+    setComboRange("YTD")
+    setShowComboBars(true)
+    setShowComboLine(true)
+    setPieView("expense")
+    setPieShape("donut")
+    setPieHoveredId(null)
+    setPieSelectedId(null)
+    setCatMonthIndex(Math.max(0, catMonthlyHistory.length - 1))
+    setExpandedCardIds([])
+    setTlFilter("all")
+    const today = isoDateParts(todayISO)
+    if (today) {
+      setCalYear(today.year)
+      setCalMonth(today.month - 1)
+      setSelectedCalDay(today.day)
+    }
+    resetTxFilters()
+    setIbPerfRange("YTD")
+    setIbPosMarket("All")
+    setIbPosSearch("")
+    setIbCalYear(2026)
+    setIbCalMonth(10)
+    setIbCalSelectedDay(25)
+    setTxModal(null)
+    setCardModal(null)
+    setTxDrawerId(null)
+    setDeleteTxId(null)
+    setViewEpoch((epoch) => epoch + 1)
+  }, [catMonthlyHistory.length, resetTxFilters, todayISO])
+
   return {
     loginMode,
     setLoginMode,
@@ -454,6 +493,8 @@ function useOsState() {
     kpis,
     drillToCategory,
     resetTxFilters,
+    resetPageFilters,
+    viewEpoch,
     txModal,
     setTxModal,
     cardModal,
