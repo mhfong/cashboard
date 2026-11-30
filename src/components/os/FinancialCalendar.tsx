@@ -1,7 +1,7 @@
 import { useMemo, type CSSProperties } from "react"
 import { useNavigate } from "react-router"
 import { formatCompactCalendarHkd, formatHkdInt, formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
-import { categoryMeta, getCardBorrowDate, getCardStatementDue } from "@/os/logic.ts"
+import { categoryMeta, getCardBorrowDate, getCardStatementDue, timelineCycleForCard } from "@/os/logic.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 import type { Transaction } from "@/os/types.ts"
@@ -49,11 +49,18 @@ function buildCalendarMonthData(
   })
   os.creditCards.forEach((c) => {
     const stmtDue = getCardStatementDue(c)
-    addEv(c.statementDate, { title: `${c.name} Statement Cut`, amount: formatHkdInt(stmtDue), color: "blue", badge: "badge-blue", kind: "statement" })
-    addEv(c.dueDate, { title: `${c.name} Payment Due`, amount: `-${formatHkdInt(stmtDue)}`, color: "amber", badge: "badge-amber", kind: "due" })
-    const bDate = getCardBorrowDate(c)
-    if (bDate) {
-      addEv(bDate, { title: `${c.name} Borrow Window`, amount: formatHkdInt(c.maxBorrowCredit), color: "purple", badge: "badge-purple", kind: "borrow" })
+    const cycle = timelineCycleForCard(c, os.todayISO)
+    const statementDates = new Set([c.statementDate, cycle.statementDate])
+    const dueDates = new Set([c.dueDate, cycle.dueDate])
+    for (const iso of statementDates) {
+      addEv(iso, { title: `${c.name} Statement Cut`, amount: formatHkdInt(stmtDue), color: "blue", badge: "badge-blue", kind: "statement" })
+    }
+    for (const iso of dueDates) {
+      addEv(iso, { title: `${c.name} Payment Due`, amount: `-${formatHkdInt(stmtDue)}`, color: "amber", badge: "badge-amber", kind: "due" })
+    }
+    const borrowDates = new Set([getCardBorrowDate(c), cycle.borrowDate].filter((iso): iso is string => Boolean(iso)))
+    for (const iso of borrowDates) {
+      addEv(iso, { title: `${c.name} Borrow Window`, amount: formatHkdInt(c.maxBorrowCredit), color: "purple", badge: "badge-purple", kind: "borrow" })
     }
   })
   os.bills.forEach((b) => {

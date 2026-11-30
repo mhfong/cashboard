@@ -126,6 +126,15 @@ export function addDaysIso(iso: string, days: number): string {
   return toIsoDate(dt)
 }
 
+export function addMonthsIso(iso: string, months: number): string {
+  const dt = parseIsoDate(iso)
+  const day = dt.getDate()
+  const cursor = new Date(dt.getFullYear(), dt.getMonth() + (Number(months) || 0), 1)
+  const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()
+  cursor.setDate(Math.min(day, lastDay))
+  return toIsoDate(cursor)
+}
+
 export function daysBetweenIso(isoA: string, isoB: string): number {
   const a = parseIsoDate(isoA)
   const b = parseIsoDate(isoB)

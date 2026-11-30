@@ -1,5 +1,5 @@
 import { CATEGORY_META, CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
-import { addDaysIso, daysBetweenIso, formatHkdInt } from "@/os/format.ts"
+import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt } from "@/os/format.ts"
 import type {
   Bill,
   CreditCard,
@@ -30,6 +30,42 @@ export function getCardTotalSpent(card: CreditCard): number {
 export function getCardBorrowDate(card: CreditCard): string | null {
   if (!card || (Number(card.maxBorrowCredit) || 0) <= 0) return null
   return addDaysIso(card.statementDate, 1)
+}
+
+const TIMELINE_LEAD_DAYS = 13
+const TIMELINE_TRAIL_DAYS = 22
+
+export function upcomingCycleDate(iso: string, todayISO: string): string {
+  const date = String(iso ?? "").slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+  const horizon = addDaysIso(todayISO, -TIMELINE_LEAD_DAYS)
+  let next = date
+  for (let i = 0; i < 24 && next < horizon; i += 1) next = addMonthsIso(next, 1)
+  return next
+}
+
+export function nextIncomeIso(todayISO: string): string {
+  const yearMonth = String(todayISO ?? "").slice(0, 8)
+  const thisMonth = `${yearMonth}28`
+  if (/^\d{4}-\d{2}-\d{2}$/.test(thisMonth) && thisMonth >= todayISO) return thisMonth
+  return addMonthsIso(`${yearMonth}28`, 1)
+}
+
+export function timelineCycleForCard(card: CreditCard, todayISO: string) {
+  const statementDate = upcomingCycleDate(card.statementDate, todayISO)
+  const dueDate = upcomingCycleDate(card.dueDate, todayISO)
+  const borrowDate =
+    (Number(card.maxBorrowCredit) || 0) > 0 ? addDaysIso(statementDate, 1) : null
+  return { statementDate, dueDate, borrowDate }
+}
+
+export function creditTimelineWindow(todayISO: string, eventDates: string[]) {
+  const lead = addDaysIso(todayISO, -TIMELINE_LEAD_DAYS)
+  const trail = addDaysIso(todayISO, TIMELINE_TRAIL_DAYS)
+  const dates = [lead, trail, ...eventDates.filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))]
+  const start = dates.reduce((earliest, iso) => (iso < earliest ? iso : earliest))
+  const end = dates.reduce((latest, iso) => (iso > latest ? iso : latest))
+  return { start, days: Math.max(1, daysBetweenIso(start, end) + 1) }
 }
 
 export function computeKpis(

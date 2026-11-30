@@ -3,17 +3,22 @@ import { useLocation } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
-import { dueCountdownLabel, getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
+import {
+  creditTimelineWindow,
+  dueCountdownLabel,
+  getCardPostSpent,
+  getCardStatementDue,
+  nextIncomeIso,
+  nextTxId,
+  timelineCycleForCard,
+} from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
-const TL_START = "2026-11-10"
-const TL_DAYS = 36
 const TL_COL = 86
 const TL_LABEL = 140
-const TL_INCOME = "2026-11-28"
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 export function BillingPage() {
@@ -493,45 +498,52 @@ function TimelineSection() {
   const location = useLocation()
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
-  const todayIdx = daysBetweenIso(TL_START, os.todayISO)
-  const incomeIdx = daysBetweenIso(TL_START, TL_INCOME)
-  const totalW = TL_LABEL + TL_DAYS * TL_COL
-  const todayLineLeft = TL_LABEL + todayIdx * TL_COL + Math.floor(TL_COL / 2)
-  const incomeLineLeft = TL_LABEL + incomeIdx * TL_COL + Math.floor(TL_COL / 2)
-
+  const incomeISO = nextIncomeIso(os.todayISO)
   const lanes = useMemo(() => {
     return os.creditCards.map((c) => {
+      const cycle = timelineCycleForCard(c, os.todayISO)
       const events: { date: string; label: string; amtStr: string; fullTitle: string; badge: string }[] = []
       const dueAmt = getCardStatementDue(c)
       if (dueAmt > 0 && (os.tlFilter === "all" || os.tlFilter === "due")) {
         events.push({
-          date: c.dueDate,
+          date: cycle.dueDate,
           label: "Due",
           amtStr: `$${Math.round(dueAmt).toLocaleString("en-US")}`,
-          fullTitle: `${c.name} Payment Due · ${formatHkdInt(dueAmt)} (${c.dueDate})`,
+          fullTitle: `${c.name} Payment Due · ${formatHkdInt(dueAmt)} (${cycle.dueDate})`,
           badge: "badge-red",
         })
       }
-      const bDate = getCardBorrowDate(c)
-      if (bDate && c.maxBorrowCredit > 0 && (os.tlFilter === "all" || os.tlFilter === "borrow")) {
+      if (cycle.borrowDate && c.maxBorrowCredit > 0 && (os.tlFilter === "all" || os.tlFilter === "borrow")) {
         events.push({
-          date: bDate,
+          date: cycle.borrowDate,
           label: "Borrow",
           amtStr: `$${Math.round(c.maxBorrowCredit).toLocaleString("en-US")}`,
-          fullTitle: `${c.name} Borrow Window · ${formatHkdInt(c.maxBorrowCredit)} (${bDate})`,
+          fullTitle: `${c.name} Borrow Window · ${formatHkdInt(c.maxBorrowCredit)} (${cycle.borrowDate})`,
           badge: "badge-green",
         })
       }
       return {
         name: c.name,
         sub: formatCardLast4(c.last4)
-          ? `${formatCardLast4(c.last4)} · Cut ${c.statementDate.slice(5)}`
-          : `Cut ${c.statementDate.slice(5)}`,
-        statementDate: c.statementDate,
+          ? `${formatCardLast4(c.last4)} · Cut ${cycle.statementDate.slice(5)}`
+          : `Cut ${cycle.statementDate.slice(5)}`,
+        statementDate: cycle.statementDate,
         events,
       }
     })
-  }, [os.creditCards, os.tlFilter])
+  }, [os.creditCards, os.tlFilter, os.todayISO])
+  const { start: tlStart, days: tlDays } = useMemo(() => {
+    const eventDates = lanes.flatMap((lane) => [
+      lane.statementDate,
+      ...lane.events.map((event) => event.date),
+    ])
+    return creditTimelineWindow(os.todayISO, [...eventDates, incomeISO])
+  }, [incomeISO, lanes, os.todayISO])
+  const todayIdx = daysBetweenIso(tlStart, os.todayISO)
+  const incomeIdx = daysBetweenIso(tlStart, incomeISO)
+  const totalW = TL_LABEL + tlDays * TL_COL
+  const todayLineLeft = TL_LABEL + todayIdx * TL_COL + Math.floor(TL_COL / 2)
+  const incomeLineLeft = TL_LABEL + incomeIdx * TL_COL + Math.floor(TL_COL / 2)
 
   useEffect(() => {
     const vp = canvasRef.current
@@ -615,15 +627,15 @@ function TimelineSection() {
           <div className="flex items-stretch border-b border-subtle bg-surface/80">
             <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-3 py-2 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Account</div>
             <div className="flex">
-              {Array.from({ length: TL_DAYS }, (_, i) => {
-                const iso = addDaysIso(TL_START, i)
+              {Array.from({ length: tlDays }, (_, i) => {
+                const iso = addDaysIso(tlStart, i)
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
                 const isIncome = i === incomeIdx
                 return (
                   <div
                     key={iso}
-                    title={isIncome ? `Monthly Salary Direct Credit · +HK$ 58,000 (${TL_INCOME})` : undefined}
+                    title={isIncome ? `Monthly Salary Direct Credit · +HK$ 58,000 (${incomeISO})` : undefined}
                     style={{ width: TL_COL }}
                     className={cn(
                       "shrink-0 border-l border-subtle/50 py-2 text-center font-mono text-[10px]",
@@ -645,7 +657,7 @@ function TimelineSection() {
           </div>
           <div className="relative">
             {lanes.map((lane) => {
-              const stmtIdx = lane.statementDate ? daysBetweenIso(TL_START, lane.statementDate) : -1
+              const stmtIdx = lane.statementDate ? daysBetweenIso(tlStart, lane.statementDate) : -1
               const hasStmtCut = Boolean(lane.statementDate)
               return (
                 <div key={lane.name} className="flex h-14 items-stretch border-t border-subtle/60">
@@ -654,7 +666,7 @@ function TimelineSection() {
                     <div className="truncate font-mono text-[10px] text-[#64748b]">{lane.sub}</div>
                   </div>
                   <div className="relative flex flex-1">
-                    {Array.from({ length: TL_DAYS }, (_, i) => {
+                    {Array.from({ length: tlDays }, (_, i) => {
                       const isBeforeStmt = hasStmtCut && i <= stmtIdx
                       const cellStyle = hasStmtCut
                         ? isBeforeStmt
@@ -670,7 +682,7 @@ function TimelineSection() {
                         />
                       )
                     })}
-                    {hasStmtCut && stmtIdx >= 0 && stmtIdx < TL_DAYS - 1 ? (
+                    {hasStmtCut && stmtIdx >= 0 && stmtIdx < tlDays - 1 ? (
                       <div
                         title={`Statement Cut: ${lane.statementDate}`}
                         style={{ left: (stmtIdx + 1) * TL_COL }}
@@ -678,8 +690,8 @@ function TimelineSection() {
                       />
                     ) : null}
                     {lane.events.map((ev) => {
-                      const idx = daysBetweenIso(TL_START, ev.date)
-                      if (idx < 0 || idx >= TL_DAYS) return null
+                      const idx = daysBetweenIso(tlStart, ev.date)
+                      if (idx < 0 || idx >= tlDays) return null
                       return (
                         <div
                           key={`${lane.name}-${ev.date}-${ev.label}`}
@@ -697,9 +709,9 @@ function TimelineSection() {
               )
             })}
             <div style={{ left: todayLineLeft }} className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]" />
-            {incomeIdx >= 0 && incomeIdx < TL_DAYS ? (
+            {incomeIdx >= 0 && incomeIdx < tlDays ? (
               <div
-                title={`Monthly Salary Direct Credit · +HK$ 58,000 (${TL_INCOME})`}
+                title={`Monthly Salary Direct Credit · +HK$ 58,000 (${incomeISO})`}
                 style={{ left: incomeLineLeft }}
                 className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green shadow-[0_0_8px_rgba(104,211,145,0.65)]"
               />

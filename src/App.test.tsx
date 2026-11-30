@@ -252,6 +252,16 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
   })
 
+  it("keeps the dummy billing timeline on the November window", () => {
+    renderAt("/billing")
+    expect(screen.getByRole("heading", { name: "Credit Card Due, Borrow & Income Timeline" })).toBeInTheDocument()
+    expect(screen.getByText("Nov 10")).toBeInTheDocument()
+    expect(screen.getByText("Dec 15")).toBeInTheDocument()
+    expect(screen.getAllByTitle("Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)").length).toBeGreaterThan(0)
+    expect(screen.getByTitle("Statement Cut: 2026-11-20")).toBeInTheDocument()
+    expect(screen.getByTitle("HSBC Red Payment Due · HK$ 12,580 (2026-11-26)")).toBeInTheDocument()
+  })
+
   it("quotes US holdings in USD on the investment page", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)
