@@ -86,32 +86,7 @@ export const CREDIT_CARDS: CreditCard[] = [
   },
 ]
 
-export const BILLS: Bill[] = [
-  {
-    id: "bill-clp",
-    name: "CLP Power & Towngas Utilities",
-    dueDate: "2026-11-25",
-    amount: 1241.2,
-    status: "Due Soon",
-    category: "Bills",
-  },
-  {
-    id: "bill-mgmt",
-    name: "Property Management Fee",
-    dueDate: "2026-11-28",
-    amount: 3450,
-    status: "Scheduled",
-    category: "Home",
-  },
-  {
-    id: "bill-fiber",
-    name: "HKBN 1000M Fiber Broadband",
-    dueDate: "2026-11-18",
-    amount: 268,
-    status: "Paid",
-    category: "Bills",
-  },
-]
+export const BILLS: Bill[] = []
 
 export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   { id: "cat-food", name: "Food", categoryKey: "Food", spent: 7140, baseSpent: 7140, monthlyAvg: 6000 },
@@ -190,7 +165,6 @@ export const TRANSACTIONS: Transaction[] = [
   { id: "tx-108", date: "2026-11-21", description: "Pokemon TCG Booster Box (PSA Grading)", category: "Card Collecting", status: "Pending", amount: -2300, source: "SC Mastercard" },
   { id: "tx-107", date: "2026-11-20", description: "CitySuper & Omakase Dinner", category: "Food", status: "Paid", amount: -1480.5, source: "HSBC Red" },
   { id: "tx-106", date: "2026-11-19", description: "MTR Monthly Pass & Airport Express", category: "Transport", status: "Paid", amount: -840, source: "DBS Eminent" },
-  { id: "tx-105", date: "2026-11-18", description: "HKBN 1000M Fiber Broadband", category: "Bills", status: "Paid", amount: -268, source: "Others" },
   { id: "tx-104", date: "2026-11-16", description: "IBKR Deposit", category: "IBKR Deposit", status: "Settled", amount: -16240, source: "IBKR" },
   { id: "tx-103", date: "2026-11-15", description: "Monthly Salary Direct Credit", category: "Salary", status: "Settled", amount: 58000, source: "Others" },
   { id: "tx-102", date: "2026-11-10", description: "Kowloon Residence Monthly Rent", category: "Home", status: "Paid", amount: -14500, source: "Others" },

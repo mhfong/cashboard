@@ -68,7 +68,7 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible()
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Credit Cards" })).toBeVisible()
-  await expect(page.getByText("CLP Power & Towngas Utilities")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Upcoming & Recurring Bills" })).toHaveCount(0)
   await page.getByRole("button", { name: "Pay Due" }).first().click()
   await expect(page.getByText(/Statement Paid|settled/i).first()).toBeVisible()
 

@@ -224,7 +224,7 @@ describe("CashBoard shell", () => {
 
   it("shows the dummy transaction list without paging", () => {
     renderAt("/transactions")
-    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 16 entries")
+    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 15 entries")
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
     expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
@@ -254,6 +254,7 @@ describe("CashBoard shell", () => {
 
   it("keeps dummy billing events on a ±30 day timeline", () => {
     renderAt("/billing")
+    expect(screen.queryByRole("heading", { name: "Upcoming & Recurring Bills" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Credit Card Due, Borrow & Income Timeline" })).toBeInTheDocument()
     expect(screen.getByTitle("Oct 24")).toBeInTheDocument()
     expect(screen.getByTitle("Dec 23")).toBeInTheDocument()

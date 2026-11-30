@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { useLocation } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
-import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
+import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, parseIsoDate } from "@/os/format.ts"
 import {
   TL_COL_EVENT,
   dueCountdownLabel,
@@ -221,63 +221,6 @@ export function BillingPage() {
       </section>
 
       <TimelineSection />
-
-      <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.22s" }}>
-        <div className="flex flex-col justify-between gap-2 border-b border-subtle pb-3.5 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-base font-semibold text-white">Upcoming & Recurring Bills</h2>
-            <p className="mt-0.5 text-xs text-[#64748b]">Marking a bill as paid updates status and automatically creates a matching outflow transaction</p>
-          </div>
-          <span className="self-start rounded badge-amber px-2 py-0.5 font-mono text-[10px] sm:self-center">Auto-Syncs Ledger</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-subtle text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
-                <th className="py-2.5 pr-3 pl-3">Bill Name</th>
-                <th className="px-3 py-2.5">Due Date</th>
-                <th className="px-3 py-2.5 text-right">Amount (HK$)</th>
-                <th className="px-3 py-2.5">Status</th>
-                <th className="pr-2 pl-3 py-2.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-subtle/60 text-xs">
-              {os.bills.map((bill) => (
-                <tr key={bill.id} className="transition-colors hover:bg-elevated/50">
-                  <td className="py-3 pr-3 pl-3 font-medium text-white">{bill.name}</td>
-                  <td className="whitespace-nowrap px-3 py-3 font-mono text-[#94a3b8]">{bill.dueDate}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold text-accent-red tabular-nums">{formatSignedHkdDec(-bill.amount)}</td>
-                  <td className="whitespace-nowrap px-3 py-3"><span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", bill.status === "Paid" ? "badge-green" : bill.status === "Due Soon" ? "badge-red" : "badge-amber")}>{bill.status}</span></td>
-                  <td className="whitespace-nowrap py-3 pr-2 pl-3 text-right">
-                    {bill.status === "Paid" ? (
-                      <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-surface px-2.5 py-1 font-mono text-[11px] text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => os.setStmtNotice(true)}>Preview</button>
-                    ) : (
-                      <button type="button" className="cursor-pointer rounded-lg badge-green px-2.5 py-1 font-mono text-[11px] font-semibold hover:opacity-90" onClick={() => {
-                        const prevBill = bill
-                        const prevCash = os.cashAccounts[0]?.balance
-                        let txId = ""
-                        os.setBills((prev) => prev.map((b) => b.id === bill.id ? { ...b, status: "Paid" } : b))
-                        os.setCashAccounts((prev) => prev.map((account, i) => i === 0 ? { ...account, balance: account.balance - bill.amount } : account))
-                        os.setTransactions((prev) => {
-                          txId = nextTxId(prev)
-                          return [{ id: txId, date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "Others" }, ...prev]
-                        })
-                        os.toast("Bill Marked Paid", `${bill.name} synced to Transactions`, "badge-green", () => {
-                          os.setBills((prev) => prev.map((b) => (b.id === prevBill.id ? prevBill : b)))
-                          os.setCashAccounts((prev) =>
-                            prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
-                          )
-                          os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
-                        })
-                      }}>Mark Paid</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
 
       {os.cardModal ? (
         <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => os.setCardModal(null)}>

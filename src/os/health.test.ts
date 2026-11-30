@@ -15,7 +15,7 @@ describe("2-state financial health", () => {
     expect(result.isAtRisk).toBe(true)
     expect(result.statusLabel).toBe("Critical · Due Soon")
     expect(result.nextCard?.name).toBe("HSBC Red")
-    expect(result.nextAction.title).toContain("CLP Power")
+    expect(result.nextAction.title).toContain("HSBC Red")
   })
 
   it("can simulate Normal without changing dummy due dates", () => {
