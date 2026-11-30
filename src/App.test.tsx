@@ -153,6 +153,12 @@ describe("CashBoard shell", () => {
     expect(addSelect).toHaveDisplayValue("HSBC Red")
     expect(within(addSelect).getByRole("option", { name: "HSBC Checking" })).toBeInTheDocument()
     expect(within(addSelect).getByRole("option", { name: "Mox" })).toBeInTheDocument()
+    const categorySelect = screen.getByRole("combobox", { name: "Category" })
+    expect(within(categorySelect).getByRole("option", { name: "IBKR Deposit" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "IBKR Withdrawal" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "Loan" })).toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Investments" })).not.toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Borrow Draw" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Cancel" }))
 
     await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
@@ -182,6 +188,8 @@ describe("CashBoard shell", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
     expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("IBKR Deposit").length).toBeGreaterThan(0)
+    expect(screen.queryByText("2800.HK & VOO Monthly ETF DCA")).not.toBeInTheDocument()
   })
 
   it("pins popup notices to the top-right and undoes a transaction update", async () => {

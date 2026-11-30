@@ -191,10 +191,10 @@ export const TRANSACTIONS: Transaction[] = [
   { id: "tx-107", date: "2026-11-20", description: "CitySuper & Omakase Dinner", category: "Food", status: "Paid", amount: -1480.5, source: "HSBC Red" },
   { id: "tx-106", date: "2026-11-19", description: "MTR Monthly Pass & Airport Express", category: "Transport", status: "Paid", amount: -840, source: "DBS Eminent" },
   { id: "tx-105", date: "2026-11-18", description: "HKBN 1000M Fiber Broadband", category: "Bills", status: "Paid", amount: -268, source: "HSBC Checking" },
-  { id: "tx-104", date: "2026-11-16", description: "2800.HK & VOO Monthly ETF DCA", category: "Investments", status: "Settled", amount: -16240, source: "IBKR HKD" },
+  { id: "tx-104", date: "2026-11-16", description: "IBKR Deposit", category: "IBKR Deposit", status: "Settled", amount: -16240, source: "IBKR HKD" },
   { id: "tx-103", date: "2026-11-15", description: "Monthly Salary Direct Credit", category: "Salary", status: "Settled", amount: 58000, source: "HSBC Checking" },
   { id: "tx-102", date: "2026-11-10", description: "Kowloon Residence Monthly Rent", category: "Home", status: "Paid", amount: -14500, source: "HSBC Checking" },
-  { id: "tx-101", date: "2026-11-05", description: "Mox High-Yield Savings Interest", category: "Investment", status: "Settled", amount: 1120.4, source: "Mox Savings Vault" },
+  { id: "tx-101", date: "2026-11-05", description: "Mox High-Yield Savings Interest", category: "Income", status: "Settled", amount: 1120.4, source: "Mox Savings Vault" },
   { id: "tx-100", date: "2026-10-18", description: "Autumn Japan JR Pass & Hotel Deposit", category: "Travel", status: "Paid", amount: -3420, source: "HSBC Red" },
   { id: "tx-099", date: "2026-10-15", description: "October Salary Direct Credit", category: "Salary", status: "Settled", amount: 56400, source: "HSBC Checking" },
 ]
@@ -311,4 +311,7 @@ export const CATEGORY_META: Record<string, { color: string; badge: string; icon:
   Investments: { color: "#34d399", badge: "badge-emerald", icon: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>' },
   "Credit Payment": { color: "#ecc46b", badge: "badge-amber", icon: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
   "Borrow Draw": { color: "#f5c542", badge: "badge-gold", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/>' },
+  "IBKR Deposit": { color: "#34d399", badge: "badge-emerald", icon: '<path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/>' },
+  "IBKR Withdrawal": { color: "#68d391", badge: "badge-green", icon: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>' },
+  Loan: { color: "#f5c542", badge: "badge-gold", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/>' },
 }

@@ -39,9 +39,9 @@ function buildCalendarMonthData(
     const d = dt.getDate()
     txByDay[d] = [...(txByDay[d] ?? []), tx]
     const amt = Number(tx.amount) || 0
-    if (amt < 0 && tx.category !== "Investments" && tx.category !== "Credit Payment") {
+    if (amt < 0 && tx.category !== "Investments" && tx.category !== "IBKR Deposit" && tx.category !== "Credit Payment") {
       spendByDay[d] = (spendByDay[d] || 0) + Math.abs(amt)
-    } else if (amt < 0 && tx.category === "Investments") {
+    } else if (amt < 0 && (tx.category === "Investments" || tx.category === "IBKR Deposit")) {
       addEv(tx.date, { title: tx.description, amount: formatSignedHkdDec(amt), color: "blue", badge: "badge-blue", kind: "invest" })
     } else if (amt > 0) {
       incomeByDay[d] = (incomeByDay[d] || 0) + amt

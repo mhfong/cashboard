@@ -88,7 +88,7 @@ export function TransactionsPage() {
     for (const cat of os.expenseCategories) {
       if (!names.includes(cat.categoryKey)) names.push(cat.categoryKey)
     }
-    for (const inc of ["Salary", "Investment", "Income"]) {
+    for (const inc of ["Salary", "Income", "IBKR Deposit", "IBKR Withdrawal", "Loan"]) {
       if (!names.includes(inc)) names.push(inc)
     }
     for (const tx of os.transactions) {
@@ -468,7 +468,7 @@ export function TransactionsPage() {
               <div className={cn("grid gap-3", os.txModal.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Category
                   <select value={os.txModal.category} onChange={(e) => os.setTxModal({ ...os.txModal!, category: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none">
-                    {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "Investment", "Income", "Investments", "Credit Payment", "Borrow Draw"].map((c) => <option key={c}>{c}</option>)}
+                    {["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "Income", "IBKR Deposit", "IBKR Withdrawal", "Loan"].map((c) => <option key={c}>{c}</option>)}
                   </select>
                 </label>
                 {os.txModal.flow === "expense" ? (

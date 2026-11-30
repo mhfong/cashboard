@@ -89,7 +89,7 @@ export function BillingPage() {
           id: txId,
           date: os.todayISO,
           description: `${card.name} Max Borrow Draw`,
-          category: "Borrow Draw",
+          category: "Loan",
           status: "Cleared",
           amount: maxBorrow,
           source: card.name,
