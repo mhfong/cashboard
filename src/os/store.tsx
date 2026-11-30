@@ -23,6 +23,7 @@ import {
 import { computeInitials } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { parseLedgerCsv } from "@/os/ledger-import.ts"
+import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
@@ -168,18 +169,45 @@ function useOsState() {
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
   const [stmtNotice, setStmtNotice] = useState(false)
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
+  const [todayISO, setTodayISO] = useState(TODAY_ISO)
 
-  const todayISO = TODAY_ISO
   const initials = computeInitials(displayName)
   useEffect(() => {
     if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
     let cancelled = false
     void (async () => {
       try {
-        const [csvResponse, remapResponse] = await Promise.all([
+        const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
           fetch("/__local/transactions.csv"),
           fetch("/__local/category-remap.json").catch(() => null),
+          fetch("/__local/balances.json").catch(() => null),
         ])
+        let overlaidCards: CreditCard[] | null = null
+        if (balancesResponse?.ok) {
+          try {
+            const overlay = applyPreviewBalancesOverlay(
+              CASH_ACCOUNTS.map((account) => ({ ...account })),
+              CREDIT_CARDS.map((card) => ({ ...card })),
+              await balancesResponse.json()
+            )
+            if (!cancelled) {
+              overlaidCards = overlay.creditCards
+              setCashAccounts(overlay.cashAccounts)
+              setCreditCards(overlay.creditCards)
+              if (overlay.previewTodayISO) {
+                setTodayISO(overlay.previewTodayISO)
+                const [year, month, day] = overlay.previewTodayISO.split("-").map((part) => Number.parseInt(part, 10))
+                if (year && month && day) {
+                  setCalYear(year)
+                  setCalMonth(month - 1)
+                  setSelectedCalDay(day)
+                }
+              }
+            }
+          } catch {
+            overlaidCards = null
+          }
+        }
         if (!csvResponse.ok) return
         let remap = {}
         if (remapResponse?.ok) {
@@ -191,7 +219,10 @@ function useOsState() {
         }
         const parsed = parseLedgerCsv(await csvResponse.text(), remap)
         if (cancelled || !parsed.transactions.length) return
-        setTransactions(parsed.transactions)
+        const transactions = overlaidCards
+          ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
+          : parsed.transactions
+        setTransactions(transactions)
         setMonthlySeries(parsed.monthlySeries)
         setCatMonthlyHistory(parsed.catHistory)
         setExpenseCategories(parsed.categories)

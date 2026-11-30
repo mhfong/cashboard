@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router"
 import { dueCountdownLabel } from "@/os/logic.ts"
-import { formatHkdInt } from "@/os/format.ts"
+import { formatCardLast4, formatHkdInt } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -81,7 +81,9 @@ export function AlignedReminderBanner({
             {nextCard ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="text-sm font-semibold tracking-tight text-white sm:text-base">{nextCard.name}</span>
-                <span className="font-mono text-[11px] text-[#64748b]">•••• {nextCard.last4}</span>
+                {formatCardLast4(nextCard.last4) ? (
+                  <span className="font-mono text-[11px] text-[#64748b]">{formatCardLast4(nextCard.last4)}</span>
+                ) : null}
                 <span className={cn("rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold", statusBadgeCls)}>
                   {dueCountdown}
                 </span>

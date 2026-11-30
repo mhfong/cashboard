@@ -1,11 +1,20 @@
+function formatHkdAbs(value: number): { num: number; absStr: string } {
+  const num = Math.round((Number(value) || 0) * 100) / 100
+  const whole = Number.isInteger(num)
+  const absStr = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  })
+  return { num, absStr }
+}
+
 export function formatHkdInt(value: number): string {
-  const num = Math.round(Number(value) || 0)
-  const absStr = Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })
+  const { num, absStr } = formatHkdAbs(value)
   return (num < 0 ? "-HK$ " : "HK$ ") + absStr
 }
 
 export function formatHkdIntRaw(value: number): string {
-  return `HK$ ${Math.round(Number(value) || 0).toLocaleString("en-US")}`
+  return `HK$ ${formatHkdAbs(value).absStr}`
 }
 
 export function formatComboNet(net: number): string {
@@ -53,11 +62,15 @@ export function yearMonthToComboLabel(key: string): string | null {
 }
 
 export function formatSignedHkdInt(value: number): string {
-  const num = Math.round(Number(value) || 0)
-  const abs = Math.abs(num).toLocaleString("en-US", { maximumFractionDigits: 0 })
-  if (num > 0) return `+HK$ ${abs}`
-  if (num < 0) return `-HK$ ${abs}`
-  return `HK$ ${abs}`
+  const { num, absStr } = formatHkdAbs(value)
+  if (num > 0) return `+HK$ ${absStr}`
+  if (num < 0) return `-HK$ ${absStr}`
+  return `HK$ ${absStr}`
+}
+
+export function formatCardLast4(last4: string | null | undefined): string {
+  const digits = String(last4 ?? "").trim()
+  return digits ? `•••• ${digits}` : ""
 }
 
 export function formatQuote(ccy: string, value: number): string {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { useLocation } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
-import { addDaysIso, daysBetweenIso, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
+import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
 import { dueCountdownLabel, getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
@@ -406,7 +406,9 @@ function BillingCardItem({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-white">{card.name}</span>
-            <span className="billing-card-text shrink-0 font-mono text-[11px] text-[#64748b]">•••• {card.last4}</span>
+            {formatCardLast4(card.last4) ? (
+              <span className="billing-card-text shrink-0 font-mono text-[11px] text-[#64748b]">{formatCardLast4(card.last4)}</span>
+            ) : null}
             <button
               type="button"
               title="Edit card details"
@@ -521,7 +523,9 @@ function TimelineSection() {
       }
       return {
         name: c.name,
-        sub: `•••• ${c.last4} · Cut ${c.statementDate.slice(5)}`,
+        sub: formatCardLast4(c.last4)
+          ? `${formatCardLast4(c.last4)} · Cut ${c.statementDate.slice(5)}`
+          : `Cut ${c.statementDate.slice(5)}`,
         statementDate: c.statementDate,
         events,
       }

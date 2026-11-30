@@ -28,11 +28,13 @@ function serveLocalFile(server: ViteDevServer, url: string, file: string, conten
 function localLedgerPlugin(): Plugin {
   const csv = resolve(import.meta.dirname, "data/transactions.local.csv")
   const remap = resolve(import.meta.dirname, "data/category-remap.local.json")
+  const balances = resolve(import.meta.dirname, "data/balances.local.json")
   return {
     name: "local-ledger",
     configureServer(server) {
       serveLocalFile(server, "/__local/transactions.csv", csv, "text/csv; charset=utf-8")
       serveLocalFile(server, "/__local/category-remap.json", remap, "application/json; charset=utf-8")
+      serveLocalFile(server, "/__local/balances.json", balances, "application/json; charset=utf-8")
     },
   }
 }
