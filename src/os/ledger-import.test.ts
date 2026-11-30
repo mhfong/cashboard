@@ -7,7 +7,9 @@ fixture-a,12.5,Food,3 March 1999 at 08:00:00 UTC+8,3 March 1999 at 00:00:00 UTC+
 fixture-b,8,Food,1999-03-04,1999-03-04,fixture snack,,Cash,expense,fixture-user
 fixture-c,80,Income,1999-03-05,1999-03-05,fixture credit,false,Cash,income,fixture-user
 fixture-d,5,Food,1999-03-06,1999-03-06,fixture hidden,true,Cash,expense,fixture-user
-fixture-e,9,Food,1999-03-04,1999-03-04,fixture snack,,Cash,expense,fixture-user
+fixture-e,8,Food,1999-03-03,1999-03-04,fixture snack,,Cash,expense,fixture-user
+fixture-f,3,Food,,1999-04-01,fixture first,,Cash,expense,fixture-user
+fixture-g,3,Food,,1999-04-01,fixture first,,Cash,expense,fixture-user
 `
 
 describe("parseLedgerDate", () => {
@@ -31,10 +33,10 @@ describe("parseLedgerCsv", () => {
     expect(transactions).toHaveLength(5)
     expect(transactions.map((tx) => tx.id)).toEqual([
       "fixture-a",
-      "fixture-b",
+      "fixture-e",
       "fixture-c",
       "fixture-d",
-      "fixture-e",
+      "fixture-f",
     ])
     expect(transactions[0]).toMatchObject({
       date: "1999-03-03",
@@ -53,11 +55,13 @@ describe("parseLedgerCsv", () => {
     expect(JSON.stringify(transactions)).not.toMatch(/fixture-user/)
   })
 
-  it("keeps rows that share date amount category description method and type", () => {
+  it("drops extra rows that share date amount category description method and type", () => {
     const { transactions } = parseLedgerCsv(FIXTURE)
-    const sameDay = transactions.filter((tx) => tx.date === "1999-03-04")
-    expect(sameDay).toHaveLength(2)
-    expect(sameDay.map((tx) => tx.id).sort()).toEqual(["fixture-b", "fixture-e"])
+    const sameKey = transactions.filter((tx) => tx.date === "1999-03-04" && tx.amount === -8)
+    expect(sameKey).toHaveLength(1)
+    expect(sameKey[0]?.id).toBe("fixture-e")
+    expect(transactions.map((tx) => tx.id)).not.toContain("fixture-b")
+    expect(transactions.filter((tx) => tx.date === "1999-04-01").map((tx) => tx.id)).toEqual(["fixture-f"])
   })
 
   it("omits excluded rows from charts but keeps them in the ledger", () => {
@@ -65,7 +69,9 @@ describe("parseLedgerCsv", () => {
     expect(parsed.transactions.some((tx) => tx.id === "fixture-d" && tx.excludeFromChart)).toBe(true)
     const march = parsed.monthlySeries.find((point) => point.label === "Mar99")
     expect(march?.income).toBe(80)
-    expect(march?.expense).toBe(12.5 + 8 + 9)
+    expect(march?.expense).toBe(12.5 + 8)
+    const april = parsed.monthlySeries.find((point) => point.label === "Apr99")
+    expect(april?.expense).toBe(3)
   })
 })
 

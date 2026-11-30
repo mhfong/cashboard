@@ -21,6 +21,10 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const LONG_HK_DATE = /^(\d{1,2}) ([A-Za-z]+) (\d{4}) at (\d{1,2}):(\d{2}):(\d{2}) UTC\+8$/
 
+function pad2(value: number) {
+  return String(value).padStart(2, "0")
+}
+
 export function parseLedgerDate(raw: string): string | null {
   const value = String(raw ?? "").trim()
   const iso = ISO_DATE.exec(value)
@@ -31,7 +35,29 @@ export function parseLedgerDate(raw: string): string | null {
   const day = Number.parseInt(long[1] ?? "", 10)
   const year = Number.parseInt(long[3] ?? "", 10)
   if (!month || !year || !Number.isFinite(day) || day < 1 || day > 31) return null
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+  return `${year}-${pad2(month)}-${pad2(day)}`
+}
+
+export function parseLedgerDateTime(raw: string): string | null {
+  const value = String(raw ?? "").trim()
+  const iso = ISO_DATE.exec(value)
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}T00:00:00`
+  const long = LONG_HK_DATE.exec(value)
+  if (!long) return null
+  const month = MONTH_INDEX[long[2].toLowerCase()]
+  const day = Number.parseInt(long[1] ?? "", 10)
+  const year = Number.parseInt(long[3] ?? "", 10)
+  const hour = Number.parseInt(long[4] ?? "", 10)
+  const minute = Number.parseInt(long[5] ?? "", 10)
+  const second = Number.parseInt(long[6] ?? "", 10)
+  if (!month || !year || !Number.isFinite(day) || day < 1 || day > 31) return null
+  if (![hour, minute, second].every((part) => Number.isFinite(part))) return null
+  return `${year}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}`
+}
+
+function duplicateKey(tx: Transaction) {
+  const flow = tx.amount > 0 ? "income" : "expense"
+  return [tx.date, String(Math.abs(tx.amount)), tx.category, tx.description, tx.source, flow].join("\0")
 }
 
 export function parseCsv(text: string): string[][] {
@@ -97,6 +123,7 @@ function monthLabel(yearMonth: string) {
 
 export function transactionsFromLedgerRows(rows: Record<string, string>[]): Transaction[] {
   const out: Transaction[] = []
+  const seen = new Map<string, { index: number; createdAt: string | null }>()
   for (const row of rows) {
     const id = (row["Document ID"] ?? "").trim()
     const date = parseLedgerDate(row.date ?? "")
@@ -105,7 +132,8 @@ export function transactionsFromLedgerRows(rows: Record<string, string>[]): Tran
     const isIncome = String(row.type ?? "").trim().toLowerCase() === "income"
     const excluded = String(row.excludeFromChart ?? "").trim().toLowerCase() === "true"
     const createdAt = parseLedgerDate(row.createdAt ?? "") ?? undefined
-    out.push({
+    const createdAtSort = parseLedgerDateTime(row.createdAt ?? "")
+    const tx: Transaction = {
       id,
       date,
       description: row.description ?? "",
@@ -115,7 +143,21 @@ export function transactionsFromLedgerRows(rows: Record<string, string>[]): Tran
       source: row.paymentMethod ?? "",
       createdAt,
       excludeFromChart: excluded,
-    })
+    }
+    const key = duplicateKey(tx)
+    const existing = seen.get(key)
+    if (!existing) {
+      seen.set(key, { index: out.length, createdAt: createdAtSort })
+      out.push(tx)
+      continue
+    }
+    if (
+      createdAtSort &&
+      (!existing.createdAt || createdAtSort < existing.createdAt)
+    ) {
+      out[existing.index] = tx
+      existing.createdAt = createdAtSort
+    }
   }
   return out
 }
