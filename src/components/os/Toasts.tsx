@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react"
-import { useLocation } from "react-router"
 import { Undo2 } from "lucide-react"
 import { useOs } from "@/os/store.tsx"
 import type { Toast } from "@/os/types.ts"
-import { cn } from "@/lib/utils.ts"
 
 const TOAST_MS = 5000
 
@@ -95,15 +93,11 @@ function ToastItem({
 
 export function Toasts() {
   const { toasts, dismissToast } = useOs()
-  const path = useLocation().pathname
-  const onTx = path === "/transactions"
-  const onLogin = path === "/" || path === "/login"
   return (
     <div
-      className={cn(
-        "pointer-events-none fixed right-5 z-[70] flex flex-col gap-2",
-        onTx ? "bottom-[9.5rem] lg:bottom-24" : onLogin ? "bottom-5" : "bottom-24 lg:bottom-5"
-      )}
+      className="pointer-events-none fixed top-5 right-5 z-[70] flex flex-col-reverse gap-2"
+      aria-label="Notices"
+      aria-live="polite"
     >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} dismissToast={dismissToast} />

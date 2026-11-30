@@ -154,6 +154,9 @@ export function TransactionsPage() {
     const signed = draft.flow === "income" ? amount : -amount
     const status = draft.flow === "income" ? "Settled" : draft.status === "Paid" ? "Paid" : "Pending"
     if (draft.id) {
+      const previous = os.transactions.find((tx) => tx.id === draft.id)
+      if (!previous) return
+      const snapshot = { ...previous }
       os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
@@ -161,7 +164,9 @@ export function TransactionsPage() {
             : tx
         )
       )
-      os.toast("Transaction Updated", draft.description, "badge-blue")
+      os.toast("Transaction Updated", draft.description, "badge-blue", () => {
+        os.setTransactions((prev) => prev.map((tx) => (tx.id === snapshot.id ? snapshot : tx)))
+      })
     } else {
       let createdId = ""
       os.setTransactions((prev) => {

@@ -152,6 +152,26 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
   })
 
+  it("pins popup notices to the top-right and undoes a transaction update", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    const notices = screen.getByLabelText("Notices")
+    expect(notices).toHaveClass("top-5", "right-5")
+    expect(notices.className).not.toMatch(/\bbottom-/)
+
+    await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
+    const description = screen.getByPlaceholderText("e.g., Specialty Coffee or Salary")
+    await user.clear(description)
+    await user.type(description, "Edited coffee run")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(screen.getByText("Transaction Updated")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+    expect(screen.getAllByText("Edited coffee run").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    expect(screen.queryByText("Edited coffee run")).not.toBeInTheDocument()
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+  })
+
   it("quotes US holdings in USD on the investment page", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)
