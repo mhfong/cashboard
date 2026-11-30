@@ -91,6 +91,8 @@ describe("CashBoard shell", () => {
     expect(within(mix).getByText("Cash")).toBeInTheDocument()
     expect(within(mix).getByText("Investment")).toBeInTheDocument()
     expect(within(mix).getByText("Loan")).toBeInTheDocument()
+    expect(mix.querySelector(".bg-accent-blue")).toBeTruthy()
+    expect(mix.querySelector(".bg-accent-cyan")).toBeFalsy()
     expect(within(mix).queryByText("HK$ 68,400")).not.toBeInTheDocument()
     expect(within(mix).queryByText("HK$ 424,000")).not.toBeInTheDocument()
     expect(within(mix).queryByText("-HK$ 43,300")).not.toBeInTheDocument()

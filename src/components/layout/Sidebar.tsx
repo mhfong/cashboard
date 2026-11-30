@@ -114,7 +114,7 @@ export function Sidebar({
               <div className="h-full min-w-0 bg-accent-green" style={{ flexGrow: kpis.totalCash, flexBasis: 0 }} />
             ) : null}
             {kpis.investmentBalance > 0 ? (
-              <div className="h-full min-w-0 bg-accent-cyan" style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }} />
+              <div className="h-full min-w-0 bg-accent-blue" style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }} />
             ) : null}
             {kpis.monthlyLoan > 0 ? (
               <div className="h-full min-w-0 bg-accent-orange" style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }} />
@@ -126,7 +126,7 @@ export function Sidebar({
               Cash
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent-cyan" />
+              <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
               Investment
             </span>
             <span className="flex items-center gap-1">
