@@ -144,6 +144,27 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
   })
 
+  it("uses a Payment Method dropdown on add and edit", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const addSelect = screen.getByRole("combobox", { name: "Payment Method" })
+    expect(screen.queryByRole("textbox", { name: "Account / Source" })).not.toBeInTheDocument()
+    expect(addSelect).toHaveDisplayValue("HSBC Red")
+    expect(within(addSelect).getByRole("option", { name: "HSBC Checking" })).toBeInTheDocument()
+    expect(within(addSelect).getByRole("option", { name: "Mox" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
+    const editSelect = screen.getByRole("combobox", { name: "Payment Method" })
+    expect(editSelect).toHaveDisplayValue("Mox")
+    await user.selectOptions(editSelect, "HSBC Checking")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(screen.getByText("Transaction Updated")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+  })
+
   it("shows the dummy transaction list without paging", () => {
     renderAt("/transactions")
     expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 16 entries")

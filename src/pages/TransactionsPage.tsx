@@ -4,6 +4,7 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
+import { paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction, TxFlow, TxRange } from "@/os/types.ts"
@@ -102,6 +103,16 @@ export function TransactionsPage() {
     for (const tx of baseScoped) map.set(tx.category, (map.get(tx.category) ?? 0) + 1)
     return map
   }, [baseScoped])
+  const methodOptions = useMemo(
+    () =>
+      paymentMethodOptions({
+        cashAccounts: os.cashAccounts,
+        creditCards: os.creditCards,
+        transactions: os.transactions,
+        current: os.txModal?.source,
+      }),
+    [os.cashAccounts, os.creditCards, os.transactions, os.txModal?.source]
+  )
   const visibleRows = useMemo(
     () => sliceTransactionPage(filtered, visibleCount),
     [filtered, visibleCount]
@@ -467,7 +478,25 @@ export function TransactionsPage() {
                   </label>
                 ) : null}
               </div>
-              <label className="mb-1 block font-medium text-[#94a3b8]">Account / Source<input required placeholder="e.g., HSBC Red, Mox, HSBC Checking" value={os.txModal.source} onChange={(e) => os.setTxModal({ ...os.txModal!, source: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
+              <label className="mb-1 block font-medium text-[#94a3b8]">Payment Method
+                <select
+                  required
+                  value={os.txModal.source}
+                  onChange={(e) => os.setTxModal({ ...os.txModal!, source: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white focus:border-strong focus:outline-none"
+                >
+                  {!os.txModal.source ? (
+                    <option value="" disabled>
+                      Select a payment method
+                    </option>
+                  ) : null}
+                  {methodOptions.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="flex items-center justify-between gap-2 border-t border-subtle pt-2">
                 {os.txModal.id ? (
                   <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg badge-red px-3 py-1.5 font-semibold hover:opacity-90" onClick={() => {
@@ -518,7 +547,7 @@ export function TransactionsPage() {
                   <div className="mt-1 font-mono text-xs font-semibold text-white">{drawerShown.date}</div>
                 </div>
                 <div className="rounded-xl border border-subtle bg-surface p-3">
-                  <div className="font-mono text-[10px] text-[#64748b] uppercase">Account</div>
+                  <div className="font-mono text-[10px] text-[#64748b] uppercase">Payment Method</div>
                   <div className="mt-1 truncate font-mono text-xs font-semibold text-white">{drawerShown.source}</div>
                 </div>
               </div>
