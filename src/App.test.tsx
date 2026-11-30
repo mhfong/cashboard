@@ -61,6 +61,14 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
   })
 
+  it("syncs the pie month when a combo month bar is selected", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
+    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+  })
+
   it("edits which categories appear in the pie chart", async () => {
     const user = userEvent.setup()
     window.localStorage.removeItem("cashboard_pie_hidden_v1")

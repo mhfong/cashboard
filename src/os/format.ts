@@ -29,8 +29,27 @@ export function getShortMonthCode(label: string): string {
   return mon + yr
 }
 
+const COMBO_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
 export function comboMonthTitle(label: string): string {
   return `${label.slice(0, 3)} 20${label.slice(3)}`
+}
+
+export function comboLabelToYearMonth(label: string): string | null {
+  const mon = String(label || "").slice(0, 3)
+  const yy = String(label || "").slice(3)
+  const month = COMBO_MONTHS.indexOf(mon)
+  if (month < 0 || !/^\d{2}$/.test(yy)) return null
+  return `20${yy}-${String(month + 1).padStart(2, "0")}`
+}
+
+export function yearMonthToComboLabel(key: string): string | null {
+  const [year, month] = String(key || "").split("-")
+  const monthIdx = Number.parseInt(month ?? "", 10) - 1
+  const yy = String(year || "").slice(-2)
+  const mon = COMBO_MONTHS[monthIdx]
+  if (!mon || !/^\d{2}$/.test(yy)) return null
+  return `${mon}${yy}`
 }
 
 export function formatSignedHkdInt(value: number): string {

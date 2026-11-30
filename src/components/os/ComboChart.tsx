@@ -17,6 +17,8 @@ export function ComboChart({
   showLine,
   onToggleBars,
   onToggleLine,
+  selectedLabel,
+  onSelectMonth,
 }: {
   series: MonthlyPoint[]
   range: ComboRange
@@ -25,6 +27,8 @@ export function ComboChart({
   showLine: boolean
   onToggleBars: () => void
   onToggleLine: () => void
+  selectedLabel?: string | null
+  onSelectMonth?: (label: string) => void
 }) {
   const data = comboSeries(series, range)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -60,16 +64,29 @@ export function ComboChart({
     return { plotW, plotH, incPts, curve, area, barW }
   }, [axis.maxVal, data])
 
-  function showAt(clientX: number) {
+  function indexAt(clientX: number) {
     const container = containerRef.current
-    if (!container || !layout.incPts.length) return
+    if (!container || !layout.incPts.length) return null
     const rect = container.querySelector("#combo-hit-rect")?.getBoundingClientRect()
-    if (!rect?.width) return
+    if (!rect?.width) return null
     const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left))
-    const idx = Math.min(layout.incPts.length - 1, Math.floor((relX / rect.width) * layout.incPts.length))
+    return Math.min(layout.incPts.length - 1, Math.floor((relX / rect.width) * layout.incPts.length))
+  }
+
+  function showAt(clientX: number) {
+    const idx = indexAt(clientX)
+    if (idx == null) return
+    const container = containerRef.current
+    if (!container) return
     const cRect = container.getBoundingClientRect()
     const leftPx = Math.min(cRect.width - 220, Math.max(12, clientX - cRect.left + 14))
     setHover({ idx, leftPx })
+  }
+
+  function selectAt(clientX: number) {
+    const idx = indexAt(clientX)
+    const label = idx == null ? undefined : layout.incPts[idx]?.d.label
+    if (label) onSelectMonth?.(label)
   }
 
   const hovered = hover ? layout.incPts[hover.idx] : null
@@ -146,31 +163,45 @@ export function ComboChart({
             )
           })}
           {showBars
-            ? layout.incPts.map((pt, idx) => (
-                <rect
-                  key={`${pt.d.label}-bar`}
-                  className="combo-bar-anim"
-                  x={pt.x - pt.barW / 2}
-                  y={pt.expY}
-                  width={pt.barW}
-                  height={pt.expH}
-                  rx="4"
-                  fill="url(#cbExpGrad)"
-                  stroke="#f07178"
-                  strokeWidth="1"
-                  style={{ animationDelay: `${idx * 30}ms` }}
-                />
-              ))
+            ? layout.incPts.map((pt, idx) => {
+                const selected = selectedLabel === pt.d.label
+                return (
+                  <rect
+                    key={`${pt.d.label}-bar`}
+                    className="combo-bar-anim"
+                    x={pt.x - pt.barW / 2}
+                    y={pt.expY}
+                    width={pt.barW}
+                    height={pt.expH}
+                    rx="4"
+                    fill="url(#cbExpGrad)"
+                    stroke={selected ? "#e59960" : "#f07178"}
+                    strokeWidth={selected ? 2 : 1}
+                    style={{ animationDelay: `${idx * 30}ms` }}
+                  />
+                )
+              })
             : null}
           {layout.incPts.map((pt) => (
             <text
               key={`${pt.d.label}-lbl`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Show expenses for ${comboMonthTitle(pt.d.label)}`}
               x={pt.x}
               y="232"
               textAnchor="middle"
               fontSize="11"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fill="#64748b"
+              fill={selectedLabel === pt.d.label ? "#e2e8f0" : "#64748b"}
+              className="cursor-pointer"
+              onClick={() => onSelectMonth?.(pt.d.label)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  onSelectMonth?.(pt.d.label)
+                }
+              }}
             >
               {pt.d.label}
             </text>
@@ -194,9 +225,10 @@ export function ComboChart({
             width={layout.plotW}
             height={layout.plotH}
             fill="transparent"
-            className="cursor-crosshair"
+            className={onSelectMonth ? "cursor-pointer" : "cursor-crosshair"}
             onMouseMove={(e) => showAt(e.clientX)}
             onMouseLeave={() => setHover(null)}
+            onClick={(e) => selectAt(e.clientX)}
             onTouchStart={(e) => {
               const touch = e.touches[0]
               if (touch) showAt(touch.clientX)
@@ -204,6 +236,10 @@ export function ComboChart({
             onTouchMove={(e) => {
               const touch = e.touches[0]
               if (touch) showAt(touch.clientX)
+            }}
+            onTouchEnd={(e) => {
+              const touch = e.changedTouches[0]
+              if (touch) selectAt(touch.clientX)
             }}
           />
         </svg>

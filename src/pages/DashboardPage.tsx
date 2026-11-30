@@ -5,6 +5,7 @@ import { ComboChart } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { KPI_DELTAS } from "@/os/dummy.ts"
+import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import type { KpiId, KpiValues } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -20,6 +21,16 @@ const KPI_META: Record<KpiId, { label: string; badge: string; icon: string; valu
 
 export function DashboardPage() {
   const os = useOs()
+  const selectedComboLabel = yearMonthToComboLabel(os.catMonthlyHistory[os.catMonthIndex]?.key ?? "")
+
+  function selectPieMonth(label: string) {
+    const key = comboLabelToYearMonth(label)
+    if (!key) return
+    const index = os.catMonthlyHistory.findIndex((month) => month.key === key)
+    if (index < 0) return
+    os.setCatMonthIndex(index)
+    os.setPieView("expense")
+  }
 
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6">
@@ -67,6 +78,8 @@ export function DashboardPage() {
         showLine={os.showComboLine}
         onToggleBars={() => os.setShowComboBars((v) => !v)}
         onToggleLine={() => os.setShowComboLine((v) => !v)}
+        selectedLabel={selectedComboLabel}
+        onSelectMonth={selectPieMonth}
       />
       <CategoryBreakdown />
       <FinancialCalendar />
