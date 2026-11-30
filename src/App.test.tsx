@@ -252,11 +252,12 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
   })
 
-  it("keeps the dummy billing timeline on the November window", () => {
+  it("keeps dummy billing events on a ±30 day timeline", () => {
     renderAt("/billing")
     expect(screen.getByRole("heading", { name: "Credit Card Due, Borrow & Income Timeline" })).toBeInTheDocument()
-    expect(screen.getByText("Nov 10")).toBeInTheDocument()
-    expect(screen.getByText("Dec 15")).toBeInTheDocument()
+    expect(screen.getByTitle("Oct 24")).toBeInTheDocument()
+    expect(screen.getByTitle("Dec 23")).toBeInTheDocument()
+    expect(screen.getByText("Nov 23")).toBeInTheDocument()
     expect(screen.getAllByTitle("Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)").length).toBeGreaterThan(0)
     expect(screen.getByTitle("Statement Cut: 2026-11-20")).toBeInTheDocument()
     expect(screen.getByTitle("HSBC Red Payment Due · HK$ 12,580 (2026-11-26)")).toBeInTheDocument()

@@ -4,12 +4,13 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
 import {
-  creditTimelineWindow,
+  TL_COL_EVENT,
   dueCountdownLabel,
   getCardPostSpent,
   getCardStatementDue,
   nextIncomeIso,
   nextTxId,
+  timelineColumnLayout,
   timelineCycleForCard,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
@@ -17,7 +18,6 @@ import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
-const TL_COL = 86
 const TL_LABEL = 140
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -532,18 +532,37 @@ function TimelineSection() {
       }
     })
   }, [os.creditCards, os.tlFilter, os.todayISO])
-  const { start: tlStart, days: tlDays } = useMemo(() => {
-    const eventDates = lanes.flatMap((lane) => [
-      lane.statementDate,
-      ...lane.events.map((event) => event.date),
-    ])
-    return creditTimelineWindow(os.todayISO, [...eventDates, incomeISO])
+  const layout = useMemo(() => {
+    const eventDates = [
+      incomeISO,
+      ...lanes.flatMap((lane) => [lane.statementDate, ...lane.events.map((event) => event.date)]),
+    ]
+    return timelineColumnLayout(os.todayISO, eventDates)
   }, [incomeISO, lanes, os.todayISO])
+  const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
   const todayIdx = daysBetweenIso(tlStart, os.todayISO)
   const incomeIdx = daysBetweenIso(tlStart, incomeISO)
-  const totalW = TL_LABEL + tlDays * TL_COL
-  const todayLineLeft = TL_LABEL + todayIdx * TL_COL + Math.floor(TL_COL / 2)
-  const incomeLineLeft = TL_LABEL + incomeIdx * TL_COL + Math.floor(TL_COL / 2)
+  const totalW = TL_LABEL + layout.total
+  const todayLineLeft = TL_LABEL + (colOffsets[todayIdx] ?? 0) + Math.floor((colWidths[todayIdx] ?? 0) / 2)
+  const incomeLineLeft = TL_LABEL + (colOffsets[incomeIdx] ?? 0) + Math.floor((colWidths[incomeIdx] ?? 0) / 2)
+
+  function panDays(direction: -1 | 1) {
+    const el = canvasRef.current
+    if (!el) return
+    let i = 0
+    let acc = 0
+    while (i < colWidths.length && acc + (colWidths[i] ?? 0) <= el.scrollLeft) {
+      acc += colWidths[i] ?? 0
+      i += 1
+    }
+    let dist = 0
+    if (direction > 0) {
+      for (let n = 0; n < 7 && i + n < colWidths.length; n += 1) dist += colWidths[i + n] ?? 0
+    } else {
+      for (let n = 1; n <= 7 && i - n >= 0; n += 1) dist += colWidths[i - n] ?? 0
+    }
+    el.scrollBy({ left: direction * dist, behavior: "smooth" })
+  }
 
   useEffect(() => {
     const vp = canvasRef.current
@@ -597,9 +616,9 @@ function TimelineSection() {
             ))}
           </div>
           <div className="inline-flex items-center rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" title="Pan left 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => canvasRef.current?.scrollBy({ left: -602, behavior: "smooth" })}>‹ 7d</button>
+            <button type="button" title="Pan left 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(-1)}>‹ 7d</button>
             <button type="button" title="Center on Today" className="cursor-pointer rounded-md px-2 py-1 text-accent-red hover:bg-elevated" onClick={() => os.setTlRecenter((n) => n + 1)}>Today</button>
-            <button type="button" title="Pan right 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => canvasRef.current?.scrollBy({ left: 602, behavior: "smooth" })}>7d ›</button>
+            <button type="button" title="Pan right 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(1)}>7d ›</button>
           </div>
         </div>
       </div>
@@ -632,17 +651,21 @@ function TimelineSection() {
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
                 const isIncome = i === incomeIdx
+                const colW = colWidths[i] ?? TL_COL_EVENT
+                const isEventCol = colW >= TL_COL_EVENT
+                const monthLabel = `${MONTH_SHORT[dt.getMonth()]} ${dt.getDate()}`
                 return (
                   <div
                     key={iso}
-                    title={isIncome ? `Monthly Salary Direct Credit · +HK$ 58,000 (${incomeISO})` : undefined}
-                    style={{ width: TL_COL }}
+                    title={isIncome ? `Monthly Salary Direct Credit · +HK$ 58,000 (${incomeISO})` : monthLabel}
+                    style={{ width: colW }}
                     className={cn(
-                      "shrink-0 border-l border-subtle/50 py-2 text-center font-mono text-[10px]",
+                      "shrink-0 overflow-hidden border-l border-subtle/50 py-2 text-center font-mono",
+                      isEventCol ? "text-[10px]" : "px-0 text-[9px]",
                       isToday ? "bg-[#f07178]/15 font-bold text-accent-red" : isIncome ? "bg-[#68d391]/15 font-bold text-accent-green" : "text-[#64748b]"
                     )}
                   >
-                    <div>{MONTH_SHORT[dt.getMonth()]} {dt.getDate()}</div>
+                    <div className="truncate">{isEventCol ? monthLabel : dt.getDate()}</div>
                     {isToday && isIncome ? (
                       <div className="text-[9px] uppercase"><span className="text-accent-red">Today</span> · <span className="text-accent-green">Income</span></div>
                     ) : isToday ? (
@@ -668,11 +691,12 @@ function TimelineSection() {
                   <div className="relative flex flex-1">
                     {Array.from({ length: tlDays }, (_, i) => {
                       const isBeforeStmt = hasStmtCut && i <= stmtIdx
+                      const colW = colWidths[i] ?? 0
                       const cellStyle = hasStmtCut
                         ? isBeforeStmt
-                          ? { width: TL_COL, backgroundColor: "rgba(240,113,120,0.065)", boxShadow: "inset 0 2px 0 rgba(240,113,120,0.24)" }
-                          : { width: TL_COL, backgroundColor: "rgba(118,185,240,0.075)", boxShadow: "inset 0 2px 0 rgba(118,185,240,0.28)" }
-                        : { width: TL_COL }
+                          ? { width: colW, backgroundColor: "rgba(240,113,120,0.065)", boxShadow: "inset 0 2px 0 rgba(240,113,120,0.24)" }
+                          : { width: colW, backgroundColor: "rgba(118,185,240,0.075)", boxShadow: "inset 0 2px 0 rgba(118,185,240,0.28)" }
+                        : { width: colW }
                       return (
                         <div
                           key={i}
@@ -685,18 +709,19 @@ function TimelineSection() {
                     {hasStmtCut && stmtIdx >= 0 && stmtIdx < tlDays - 1 ? (
                       <div
                         title={`Statement Cut: ${lane.statementDate}`}
-                        style={{ left: (stmtIdx + 1) * TL_COL }}
+                        style={{ left: colOffsets[stmtIdx + 1] }}
                         className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0 border-l-[1.5px] border-dashed border-accent-blue/50"
                       />
                     ) : null}
                     {lane.events.map((ev) => {
                       const idx = daysBetweenIso(tlStart, ev.date)
                       if (idx < 0 || idx >= tlDays) return null
+                      const colW = colWidths[idx] ?? 0
                       return (
                         <div
                           key={`${lane.name}-${ev.date}-${ev.label}`}
                           title={ev.fullTitle}
-                          style={{ left: idx * TL_COL + 3, width: TL_COL - 6 }}
+                          style={{ left: (colOffsets[idx] ?? 0) + 3, width: Math.max(16, colW - 6) }}
                           className={cn("absolute top-1.5 bottom-1.5 flex flex-col items-center justify-center overflow-hidden rounded-lg px-1.5 text-center font-mono leading-tight", ev.badge)}
                         >
                           <span className="max-w-full truncate text-[9px] font-semibold tracking-wide uppercase">{ev.label}</span>

@@ -32,13 +32,14 @@ export function getCardBorrowDate(card: CreditCard): string | null {
   return addDaysIso(card.statementDate, 1)
 }
 
-const TIMELINE_LEAD_DAYS = 13
-const TIMELINE_TRAIL_DAYS = 22
+export const TIMELINE_RANGE_DAYS = 30
+export const TL_COL_EVENT = 86
+export const TL_COL_EMPTY = 28
 
 export function upcomingCycleDate(iso: string, todayISO: string): string {
   const date = String(iso ?? "").slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
-  const horizon = addDaysIso(todayISO, -TIMELINE_LEAD_DAYS)
+  const horizon = addDaysIso(todayISO, -TIMELINE_RANGE_DAYS)
   let next = date
   for (let i = 0; i < 24 && next < horizon; i += 1) next = addMonthsIso(next, 1)
   return next
@@ -59,13 +60,23 @@ export function timelineCycleForCard(card: CreditCard, todayISO: string) {
   return { statementDate, dueDate, borrowDate }
 }
 
-export function creditTimelineWindow(todayISO: string, eventDates: string[]) {
-  const lead = addDaysIso(todayISO, -TIMELINE_LEAD_DAYS)
-  const trail = addDaysIso(todayISO, TIMELINE_TRAIL_DAYS)
-  const dates = [lead, trail, ...eventDates.filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))]
-  const start = dates.reduce((earliest, iso) => (iso < earliest ? iso : earliest))
-  const end = dates.reduce((latest, iso) => (iso > latest ? iso : latest))
-  return { start, days: Math.max(1, daysBetweenIso(start, end) + 1) }
+export function creditTimelineWindow(todayISO: string) {
+  return {
+    start: addDaysIso(todayISO, -TIMELINE_RANGE_DAYS),
+    days: TIMELINE_RANGE_DAYS * 2 + 1,
+  }
+}
+
+export function timelineColumnLayout(todayISO: string, eventDates: Iterable<string>) {
+  const { start, days } = creditTimelineWindow(todayISO)
+  const events = new Set(eventDates)
+  const widths = Array.from({ length: days }, (_, i) => {
+    const iso = addDaysIso(start, i)
+    return iso === todayISO || events.has(iso) ? TL_COL_EVENT : TL_COL_EMPTY
+  })
+  const offsets: number[] = [0]
+  for (const width of widths) offsets.push(offsets[offsets.length - 1]! + width)
+  return { start, days, widths, offsets, total: offsets[days]! }
 }
 
 export function computeKpis(
