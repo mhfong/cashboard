@@ -1,26 +1,22 @@
 import { describe, expect, it } from "vitest"
-import { paymentMethodOptions } from "@/os/payment-methods.ts"
+import {
+  canonicalPaymentMethod,
+  PAYMENT_METHODS,
+  paymentMethodOptions,
+} from "@/os/payment-methods.ts"
 
 describe("payment method options", () => {
-  it("lists cash and cards first, then other unique sources", () => {
-    expect(
-      paymentMethodOptions({
-        cashAccounts: [{ name: "Fixture Bank" }],
-        creditCards: [{ name: "Fixture Card" }, { name: "fixture card" }],
-        transactions: [{ source: "Cash" }, { source: "Fixture Bank" }, { source: "  " }],
-        current: "Octopus Fixture",
-      })
-    ).toEqual(["Fixture Bank", "Fixture Card", "Cash", "Octopus Fixture"])
+  it("uses the closed payment-method list", () => {
+    expect(paymentMethodOptions()).toEqual([...PAYMENT_METHODS])
+    expect(paymentMethodOptions("Legacy Method")).toEqual([...PAYMENT_METHODS, "Legacy Method"])
   })
 
-  it("keeps an unknown current value so an edit row still has a selection", () => {
-    expect(
-      paymentMethodOptions({
-        cashAccounts: [],
-        creditCards: [{ name: "Fixture Card" }],
-        transactions: [],
-        current: "Legacy Method",
-      })
-    ).toEqual(["Fixture Card", "Legacy Method"])
+  it("folds aliases onto the closed list", () => {
+    expect(canonicalPaymentMethod("Other")).toBe("Others")
+    expect(canonicalPaymentMethod("Payme")).toBe("PayMe")
+    expect(canonicalPaymentMethod("Mox Credit")).toBe("MOX")
+    expect(canonicalPaymentMethod("IBKR HKD")).toBe("IBKR")
+    expect(canonicalPaymentMethod("HSBC Checking")).toBe("Others")
+    expect(canonicalPaymentMethod("DBS Eminent")).toBe("DBS Eminent")
   })
 })

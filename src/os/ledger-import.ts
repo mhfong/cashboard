@@ -1,6 +1,7 @@
 import { EXPENSE_CATEGORIES } from "@/os/dummy.ts"
 import { remapImportedCategory, type EntertainmentRemapOptions } from "@/os/category-remap.ts"
 import { canonicalCategory } from "@/os/logic.ts"
+import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import type { ExpenseCategory, MonthlyPoint, MonthHistory, Transaction } from "@/os/types.ts"
 
 const MONTH_INDEX: Record<string, number> = {
@@ -143,7 +144,7 @@ export function transactionsFromLedgerRows(
       category: canonicalCategory(remapImportedCategory(row.category ?? "", type, description, remap)),
       status: isIncome ? "Settled" : "Paid",
       amount: isIncome ? abs : -abs,
-      source: row.paymentMethod ?? "",
+      source: canonicalPaymentMethod(row.paymentMethod ?? ""),
       createdAt,
       excludeFromChart: excluded,
     }

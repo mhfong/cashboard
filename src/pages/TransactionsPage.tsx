@@ -4,7 +4,7 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { canonicalCategory, categoryMeta, filterTransactions, nextTxId } from "@/os/logic.ts"
-import { paymentMethodOptions } from "@/os/payment-methods.ts"
+import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction, TxFlow, TxRange } from "@/os/types.ts"
@@ -106,14 +106,8 @@ export function TransactionsPage() {
     return map
   }, [baseScoped])
   const methodOptions = useMemo(
-    () =>
-      paymentMethodOptions({
-        cashAccounts: os.cashAccounts,
-        creditCards: os.creditCards,
-        transactions: os.transactions,
-        current: os.txModal?.source,
-      }),
-    [os.cashAccounts, os.creditCards, os.transactions, os.txModal?.source]
+    () => paymentMethodOptions(os.txModal?.source),
+    [os.txModal?.source]
   )
   const visibleRows = useMemo(
     () => sliceTransactionPage(filtered, visibleCount),
@@ -173,7 +167,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
-            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: draft.source }
+            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: canonicalPaymentMethod(draft.source) }
             : tx
         )
       )
@@ -185,7 +179,7 @@ export function TransactionsPage() {
       os.setTransactions((prev) => {
         createdId = nextTxId(prev)
         return [
-          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: draft.source },
+          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: canonicalCategory(draft.category), status, source: canonicalPaymentMethod(draft.source) },
           ...prev,
         ]
       })
@@ -208,7 +202,7 @@ export function TransactionsPage() {
       description: tx.description,
       category: canonicalCategory(tx.category),
       status: tx.amount > 0 ? "Settled" : tx.status === "Pending" ? "Pending" : "Paid",
-      source: tx.source,
+      source: canonicalPaymentMethod(tx.source),
     })
   }
 

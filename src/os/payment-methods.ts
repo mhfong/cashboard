@@ -1,27 +1,44 @@
-export function paymentMethodOptions(input: {
-  cashAccounts: { name: string }[]
-  creditCards: { name: string }[]
-  transactions: { source: string }[]
-  current?: string
-}): string[] {
-  const primary: string[] = []
-  const extras: string[] = []
-  const seen = new Set<string>()
+export const PAYMENT_METHODS = [
+  "HSBC Red",
+  "SC Mastercard",
+  "PayMe",
+  "FPS",
+  "Octopus",
+  "IBKR",
+  "MOX",
+  "DBS Eminent",
+  "Cash",
+  "Others",
+] as const
 
-  function add(list: string[], raw: string | undefined) {
-    const name = String(raw ?? "").trim()
-    if (!name) return
-    const key = name.toLowerCase()
-    if (seen.has(key)) return
-    seen.add(key)
-    list.push(name)
+const ALIASES: Record<string, string> = {
+  other: "Others",
+  others: "Others",
+  "cash & others": "Others",
+  payme: "PayMe",
+  mox: "MOX",
+  "mox credit": "MOX",
+  "mox savings vault": "MOX",
+  ibkr: "IBKR",
+  "ibkr hkd": "IBKR",
+  "sc cathay mastercard": "SC Mastercard",
+  "hsbc checking": "Others",
+}
+
+export function canonicalPaymentMethod(name: string): string {
+  const trimmed = String(name ?? "").trim()
+  if (!trimmed) return trimmed
+  const mapped = ALIASES[trimmed.toLowerCase()]
+  if (mapped) return mapped
+  const exact = PAYMENT_METHODS.find((method) => method.toLowerCase() === trimmed.toLowerCase())
+  return exact ?? trimmed
+}
+
+export function paymentMethodOptions(current?: string): string[] {
+  const list: string[] = [...PAYMENT_METHODS]
+  const cur = canonicalPaymentMethod(current ?? "")
+  if (cur && !list.some((method) => method.toLowerCase() === cur.toLowerCase())) {
+    list.push(cur)
   }
-
-  for (const account of input.cashAccounts) add(primary, account.name)
-  for (const card of input.creditCards) add(primary, card.name)
-  for (const tx of input.transactions) add(extras, tx.source)
-  add(extras, input.current)
-
-  extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-  return [...primary, ...extras]
+  return list
 }

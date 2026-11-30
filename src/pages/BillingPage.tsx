@@ -4,6 +4,7 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, formatSignedHkdDec, parseIsoDate } from "@/os/format.ts"
 import { dueCountdownLabel, getCardBorrowDate, getCardPostSpent, getCardStatementDue, nextTxId } from "@/os/logic.ts"
+import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -44,7 +45,7 @@ export function BillingPage() {
           category: "Credit Payment",
           status: "Paid",
           amount: -due,
-          source: "HSBC Checking",
+          source: "Others",
         },
         ...prev,
       ]
@@ -92,7 +93,7 @@ export function BillingPage() {
           category: "Loan",
           status: "Cleared",
           amount: maxBorrow,
-          source: card.name,
+          source: canonicalPaymentMethod(card.name),
         },
         ...prev,
       ]
@@ -254,7 +255,7 @@ export function BillingPage() {
                         os.setCashAccounts((prev) => prev.map((account, i) => i === 0 ? { ...account, balance: account.balance - bill.amount } : account))
                         os.setTransactions((prev) => {
                           txId = nextTxId(prev)
-                          return [{ id: txId, date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "HSBC Checking" }, ...prev]
+                          return [{ id: txId, date: os.todayISO, description: `${bill.name} (Bill Payment)`, category: bill.category || "Bills", status: "Paid", amount: -bill.amount, source: "Others" }, ...prev]
                         })
                         os.toast("Bill Marked Paid", `${bill.name} synced to Transactions`, "badge-green", () => {
                           os.setBills((prev) => prev.map((b) => (b.id === prevBill.id ? prevBill : b)))
