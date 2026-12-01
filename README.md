@@ -1,6 +1,6 @@
 # CashBoard
 
-CashBoard is a personal-finance SPA (Vite, React, TypeScript, Tailwind). The GitHub repository is `mhfong/CashBoard`. The hosting target is GitHub Pages at `https://mhfong.github.io/cashboard/` (app base `/cashboard/`).
+CashBoard is a personal-finance SPA (Vite, React, TypeScript, Tailwind). The GitHub repository is `mhfong/cashboard`. The hosting target is GitHub Pages at `https://mhfong.github.io/cashboard/` (app base `/cashboard/`).
 
 The real ledger lives only in Supabase (Postgres, email/password Auth, per-user RLS). This repo holds dummy sample data only. Never commit personal ledger data, secrets, passwords, tokens, or a `service_role` key. The client uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (anon/publishable only).
 

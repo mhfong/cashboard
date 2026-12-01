@@ -85,7 +85,8 @@ export function computeKpis(
   investmentAccounts: { balance: number }[],
   creditCards: CreditCard[],
   monthlySeries: MonthlyPoint[],
-  borrowLoanBalance: number
+  borrowLoanBalance: number,
+  cashFlowAdjustment = 2000
 ): KpiValues {
   const totalCash = cashAccounts.reduce((sum, account) => sum + account.balance, 0)
   const totalInv = investmentAccounts.reduce((sum, account) => sum + account.balance, 0)
@@ -96,7 +97,7 @@ export function computeKpis(
   return {
     totalCash,
     netBalance: totalCash + totalInv - unpaidCc,
-    cashFlow: latest ? income - expense - 2000 : 0,
+    cashFlow: latest ? income - expense - cashFlowAdjustment : 0,
     monthlyLoan: unpaidCc + (Number(borrowLoanBalance) || 0),
     investmentBalance: totalInv,
     monthlySaving: latest ? Math.max(0, income - expense) : 0,

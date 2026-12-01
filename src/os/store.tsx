@@ -177,10 +177,10 @@ function useOsState() {
     supabaseEnabled ? [] : TRANSACTIONS.map((tx) => ({ ...tx }))
   )
   const [monthlySeries, setMonthlySeries] = useState<MonthlyPoint[]>(() =>
-    MONTHLY_SERIES.map((point) => ({ ...point }))
+    supabaseEnabled ? [] : MONTHLY_SERIES.map((point) => ({ ...point }))
   )
   const [catMonthlyHistory, setCatMonthlyHistory] = useState<MonthHistory[]>(() =>
-    CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
+    supabaseEnabled ? [] : CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
   )
   const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(supabaseEnabled ? 0 : 10000)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
@@ -531,9 +531,10 @@ function useOsState() {
         investmentAccounts,
         creditCards,
         monthlySeriesView,
-        borrowLoanBalance
+        borrowLoanBalance,
+        supabaseEnabled ? 0 : 2000
       ),
-    [cashAccounts, investmentAccounts, creditCards, monthlySeriesView, borrowLoanBalance]
+    [cashAccounts, creditCards, investmentAccounts, monthlySeriesView, borrowLoanBalance, supabaseEnabled]
   )
   const health = useMemo(
     () =>

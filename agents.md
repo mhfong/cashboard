@@ -1,6 +1,6 @@
 # Agents
 
-CashBoard is a Vite + React + TypeScript personal-finance SPA. The GitHub repository is `mhfong/CashBoard`. The UI product name is CashBoard. The hosting target is GitHub Pages at `https://mhfong.github.io/cashboard/` with Vite base `/cashboard/`.
+CashBoard is a Vite + React + TypeScript personal-finance SPA. The GitHub repository is `mhfong/cashboard`. The UI product name is CashBoard. The hosting target is GitHub Pages at `https://mhfong.github.io/cashboard/` with Vite base `/cashboard/`.
 
 The real ledger lives only in Supabase. Git holds dummy sample data only. Never commit personal ledger data, secrets, passwords, tokens, populated env files, or a `service_role` key.
 
@@ -68,7 +68,7 @@ Target: GitHub Pages as a static SPA, workflow `.github/workflows/pages.yml`.
 - Build command: `npm run build`, with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` injected from repository Actions secrets.
 - Output directory: `dist`. The workflow copies `dist/index.html` to `dist/404.html` so client-side routes work on Pages.
 - Repo Settings → Pages → Source must be GitHub Actions. This may still be unset.
-- The GitHub repo name is `CashBoard`; the app is built for the lowercase path `/cashboard/`. Confirm the live URL after Pages is enabled.
+- The GitHub repository is `mhfong/cashboard`. The app is built for `/cashboard/`. Confirm the live URL after Pages is enabled.
 
 ## Branch flow
 
@@ -86,6 +86,7 @@ For all code we build or modify:
 - Avoid unnecessary code and AI slop.
 - Prefer small, focused modules.
 - Make it easy to extend later.
+- Do not take screenshots, screen recordings, or walkthrough videos unless the user explicitly asked for them in the current request. Do not start a local or hosted preview in order to capture them. A request to test, preview, or verify the UI is not permission to screenshot.
 
 The same convention is in `.cursor/rules/ledger.mdc`.
 
@@ -99,3 +100,5 @@ Never commit secrets, passwords, tokens, or filled-in env files. `.env` and `.en
 - Production CI (`.github/workflows/ci-production.yml`) runs on pushes to `main` and on pull requests targeting `main`.
 
 Both run the same hard gate: `npm ci`, typecheck, lint, unit tests, production build, and the unauthenticated Playwright smoke tests. The check name is `hard-gate`. A repository admin still has to mark those checks as required in branch protection; this repo does not commit that setting.
+
+Secret scan (`.github/workflows/secret-scan.yml`) runs on every push and pull request. It scans full git history with Gitleaks and rejects tracked env files, `service_role` or `sb_secret_` outside the docs that forbid them, and tracked csv or xlsx ledger dumps.
