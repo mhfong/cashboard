@@ -1,4 +1,4 @@
-# wallet
+# CashBoard
 
 CashBoard is a static personal-finance preview. The UI name is CashBoard. The git repository name stays `wallet`. This repository is the visual shell: a login screen and Dashboard, Transactions, Billing, Investment, and Settings, with sample figures only.
 
