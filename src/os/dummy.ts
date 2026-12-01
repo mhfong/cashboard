@@ -191,6 +191,21 @@ export const DEFAULT_KPI_ORDER = [
   "monthly-expense",
 ] as const
 
+export const EMPTY_IB_PORTFOLIO: IbPortfolio = {
+  nlv: 0,
+  deposit: 0,
+  totalPnl: 0,
+  winRate: 0,
+  perfRanges: {
+    "1M": { label: "1M performance", points: [{ date: "—", ret: 0, pnl: 0, nlv: 0 }] },
+    "3M": { label: "3M performance", points: [{ date: "—", ret: 0, pnl: 0, nlv: 0 }] },
+    YTD: { label: "YTD performance", points: [{ date: "—", ret: 0, pnl: 0, nlv: 0 }] },
+    "1Y": { label: "1Y performance", points: [{ date: "—", ret: 0, pnl: 0, nlv: 0 }] },
+  },
+  positions: [],
+  tradesByDate: {},
+}
+
 export const IB_PORTFOLIO: IbPortfolio = {
   nlv: 424000,
   deposit: 320000,

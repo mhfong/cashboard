@@ -28,12 +28,21 @@ import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
-import { loadLedger, persistCreditCards, persistTransactions } from "@/os/supabase-sync.ts"
+import {
+  borrowLoanFrom,
+  cashAccountsFrom,
+  investmentAccountsFrom,
+  prepareCreditAccounts,
+  withBorrowLoan,
+  withCashBalances,
+} from "@/os/supabase-map.ts"
+import { loadLedger, persistAccounts, persistCreditCards, persistTransactions } from "@/os/supabase-sync.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
   validatePasswordChange,
 } from "@/os/logic.ts"
+import type { LedgerSnapshot } from "@/os/supabase-sync.ts"
 import type {
   Bill,
   CardDraft,
@@ -41,6 +50,7 @@ import type {
   ComboRange,
   CreditCard,
   ExpenseCategory,
+  LedgerAccount,
   HealthOverride,
   IbMarket,
   IbPerfRange,
@@ -135,12 +145,17 @@ function useOsState() {
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!supabaseEnabled)
+  const [ledgerReady, setLedgerReady] = useState(!supabaseEnabled)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
   const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
-  const [cashAccounts, setCashAccounts] = useState(() => CASH_ACCOUNTS.map((a) => ({ ...a })))
-  const [investmentAccounts] = useState(() => INVESTMENT_ACCOUNTS.map((a) => ({ ...a })))
+  const [cashAccounts, setCashAccountsState] = useState(() =>
+    supabaseEnabled ? [] : CASH_ACCOUNTS.map((a) => ({ ...a }))
+  )
+  const [investmentAccounts, setInvestmentAccountsState] = useState(() =>
+    supabaseEnabled ? [] : INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
+  )
   const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
@@ -155,7 +170,9 @@ function useOsState() {
   const [creditCards, setCreditCardsState] = useState<CreditCard[]>(
     supabaseEnabled ? [] : CREDIT_CARDS.map((card) => ({ ...card }))
   )
-  const [bills, setBills] = useState<Bill[]>(BILLS.map((bill) => ({ ...bill })))
+  const [bills, setBillsState] = useState<Bill[]>(() =>
+    supabaseEnabled ? [] : BILLS.map((bill) => ({ ...bill }))
+  )
   const [transactions, setTransactionsState] = useState<Transaction[]>(
     supabaseEnabled ? [] : TRANSACTIONS.map((tx) => ({ ...tx }))
   )
@@ -165,7 +182,7 @@ function useOsState() {
   const [catMonthlyHistory, setCatMonthlyHistory] = useState<MonthHistory[]>(() =>
     CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
   )
-  const [borrowLoanBalance, setBorrowLoanBalance] = useState(10000)
+  const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(supabaseEnabled ? 0 : 10000)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
   const [tlFilter, setTlFilter] = useState<"all" | "due" | "borrow">("all")
   const [tlRecenter, setTlRecenter] = useState(0)
@@ -195,9 +212,13 @@ function useOsState() {
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [viewEpoch, setViewEpoch] = useState(0)
   const persistReady = useRef(false)
+  const ledgerReadyRef = useRef(!supabaseEnabled)
   const userIdRef = useRef<string | null>(null)
-  const txPersist = useRef(Promise.resolve())
-  const cardPersist = useRef(Promise.resolve())
+  const accountsRef = useRef<LedgerAccount[]>([])
+  const persistedAccounts = useRef<LedgerAccount[]>([])
+  const ledgerQueue = useRef(Promise.resolve())
+  const writeGen = useRef(0)
+  const mountedRef = useRef(true)
 
   const initials = computeInitials(displayName)
   const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
@@ -205,37 +226,153 @@ function useOsState() {
     setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
   }, [])
 
+  const applySnapshot = useCallback((ledger: LedgerSnapshot) => {
+    accountsRef.current = ledger.accounts
+    persistedAccounts.current = ledger.accounts.map((account) => ({ ...account }))
+    setCashAccountsState(cashAccountsFrom(ledger.accounts))
+    setInvestmentAccountsState(investmentAccountsFrom(ledger.accounts))
+    setBorrowLoanBalanceState(borrowLoanFrom(ledger.accounts))
+    setBillsState([])
+    setTransactionsState(ledger.transactions)
+    setCreditCardsState(ledger.creditCards)
+    const charts = chartsFromTransactions(ledger.transactions)
+    setMonthlySeries(charts.monthlySeries)
+    setCatMonthlyHistory(charts.catHistory)
+    setExpenseCategories(charts.categories)
+    setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
+  }, [])
+
+  const enqueue = useCallback((work: () => Promise<void>) => {
+    const gen = writeGen.current
+    ledgerQueue.current = ledgerQueue.current.then(async () => {
+      if (writeGen.current !== gen) return
+      try {
+        await work()
+      } catch {
+        writeGen.current += 1
+        toast("Save failed", "Could not save to your ledger. Try again.", "badge-amber")
+        const userId = userIdRef.current
+        if (!userId || !mountedRef.current) return
+        persistReady.current = false
+        ledgerReadyRef.current = false
+        setLedgerReady(false)
+        try {
+          const ledger = await loadLedger(userId)
+          if (!mountedRef.current || writeGen.current !== gen + 1) return
+          applySnapshot(ledger)
+          persistReady.current = true
+          ledgerReadyRef.current = true
+          setLedgerReady(true)
+        } catch {
+          if (!mountedRef.current) return
+          persistReady.current = false
+          ledgerReadyRef.current = false
+          setLedgerReady(false)
+          toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
+        }
+      }
+    })
+  }, [applySnapshot, toast])
+
+  const flushAccounts = useCallback(async (userId: string) => {
+    const next = accountsRef.current
+    const prev = persistedAccounts.current
+    await persistAccounts(userId, prev, next)
+    persistedAccounts.current = next.map((account) => ({ ...account }))
+  }, [])
+
   const setTransactions = useCallback((updater: SetStateAction<Transaction[]>) => {
+    const box: { job: { userId: string; prev: Transaction[]; next: Transaction[] } | null } = { job: null }
     setTransactionsState((prev) => {
+      if (supabaseEnabled && !ledgerReadyRef.current) return prev
       const next = typeof updater === "function" ? updater(prev) : updater
       if (next === prev) return prev
       const userId = userIdRef.current
-      if (persistReady.current && userId) {
-        txPersist.current = txPersist.current
-          .then(() => persistTransactions(userId, prev, next))
-          .catch(() => {
-            toast("Save failed", "Could not save to your ledger. Try again.", "badge-amber")
-          })
-      }
+      if (persistReady.current && userId) box.job = { userId, prev, next }
       return next
     })
-  }, [toast])
+    const saved = box.job
+    if (!saved) return
+    enqueue(async () => {
+      await persistTransactions(saved.userId, saved.prev, saved.next, accountsRef.current)
+    })
+  }, [enqueue, supabaseEnabled])
 
   const setCreditCards = useCallback((updater: SetStateAction<CreditCard[]>) => {
+    const box: { job: { userId: string; prev: CreditCard[]; next: CreditCard[]; accounts: LedgerAccount[] } | null } = { job: null }
     setCreditCardsState((prev) => {
+      if (supabaseEnabled && !ledgerReadyRef.current) return prev
       const next = typeof updater === "function" ? updater(prev) : updater
       if (next === prev) return prev
       const userId = userIdRef.current
       if (persistReady.current && userId) {
-        cardPersist.current = cardPersist.current
-          .then(() => persistCreditCards(userId, prev, next))
-          .catch(() => {
-            toast("Save failed", "Could not save card changes. Try again.", "badge-amber")
-          })
+        const prepared = prepareCreditAccounts(next, accountsRef.current)
+        box.job = { userId, prev, next: prepared.cards, accounts: prepared.accounts }
+        return prepared.cards
       }
       return next
     })
-  }, [toast])
+    const saved = box.job
+    if (!saved) return
+    accountsRef.current = saved.accounts
+    enqueue(async () => {
+      await flushAccounts(saved.userId)
+      await persistCreditCards(saved.userId, saved.prev, saved.next, accountsRef.current)
+    })
+  }, [enqueue, flushAccounts, supabaseEnabled])
+
+  const setCashAccounts = useCallback((updater: SetStateAction<typeof cashAccounts>) => {
+    const box: { job: { userId: string; accounts: LedgerAccount[] } | null } = { job: null }
+    setCashAccountsState((prev) => {
+      if (supabaseEnabled && !ledgerReadyRef.current) return prev
+      const next = typeof updater === "function" ? updater(prev) : updater
+      if (next === prev) return prev
+      const userId = userIdRef.current
+      if (persistReady.current && userId) box.job = { userId, accounts: withCashBalances(accountsRef.current, next) }
+      return next
+    })
+    const saved = box.job
+    if (!saved) return
+    accountsRef.current = saved.accounts
+    enqueue(() => flushAccounts(saved.userId))
+  }, [enqueue, flushAccounts, supabaseEnabled])
+
+  const setBorrowLoanBalance = useCallback((updater: SetStateAction<number>) => {
+    const box: { job: { userId: string; accounts: LedgerAccount[] } | null } = { job: null }
+    setBorrowLoanBalanceState((prev) => {
+      if (supabaseEnabled && !ledgerReadyRef.current) return prev
+      const next = typeof updater === "function" ? updater(prev) : updater
+      if (next === prev) return prev
+      const userId = userIdRef.current
+      if (persistReady.current && userId) box.job = { userId, accounts: withBorrowLoan(accountsRef.current, next) }
+      return next
+    })
+    const saved = box.job
+    if (!saved) return
+    accountsRef.current = saved.accounts
+    enqueue(() => flushAccounts(saved.userId))
+  }, [enqueue, flushAccounts, supabaseEnabled])
+
+  const setBills = useCallback((updater: SetStateAction<Bill[]>) => {
+    if (supabaseEnabled) {
+      setBillsState([])
+      return
+    }
+    setBillsState(updater)
+  }, [supabaseEnabled])
+
+  const ensureEditable = useCallback(() => {
+    if (!supabaseEnabled || ledgerReadyRef.current) return true
+    toast("Ledger unavailable", "Editing is paused until the ledger loads.", "badge-amber")
+    return false
+  }, [supabaseEnabled, toast])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     const supabase = getSupabase()
@@ -252,16 +389,26 @@ function useOsState() {
       const userId = nextSession?.user.id ?? null
       userIdRef.current = userId
       persistReady.current = false
+      ledgerReadyRef.current = false
+      setLedgerReady(false)
       if (!nextSession) {
         loadedFor = null
+        accountsRef.current = []
+        persistedAccounts.current = []
         setTransactionsState([])
         setCreditCardsState([])
+        setCashAccountsState([])
+        setInvestmentAccountsState([])
+        setBorrowLoanBalanceState(0)
+        setBillsState([])
         setAuthReady(true)
         return
       }
       setDisplayName(displayNameFromUser(nextSession.user))
       if (loadedFor === userId) {
         persistReady.current = true
+        ledgerReadyRef.current = true
+        setLedgerReady(true)
         setAuthReady(true)
         return
       }
@@ -269,13 +416,7 @@ function useOsState() {
         const ledger = await loadLedger(nextSession.user.id)
         if (cancelled) return
         loadedFor = userId
-        setTransactionsState(ledger.transactions)
-        setCreditCardsState(ledger.creditCards)
-        const charts = chartsFromTransactions(ledger.transactions)
-        setMonthlySeries(charts.monthlySeries)
-        setCatMonthlyHistory(charts.catHistory)
-        setExpenseCategories(charts.categories)
-        setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
+        applySnapshot(ledger)
         const today = hongKongTodayIso()
         setTodayISO(today)
         const parts = isoDateParts(today)
@@ -285,8 +426,15 @@ function useOsState() {
           setSelectedCalDay(parts.day)
         }
         persistReady.current = true
+        ledgerReadyRef.current = true
+        setLedgerReady(true)
       } catch {
-        if (!cancelled) toast("Couldn't load ledger", "Sign in again or try later.", "badge-amber")
+        if (!cancelled) {
+          ledgerReadyRef.current = false
+          persistReady.current = false
+          setLedgerReady(false)
+          toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
+        }
       } finally {
         if (!cancelled) setAuthReady(true)
       }
@@ -301,7 +449,7 @@ function useOsState() {
       cancelled = true
       data.subscription.unsubscribe()
     }
-  }, [toast])
+  }, [applySnapshot, toast])
 
   useEffect(() => {
     if (supabaseEnabled) return
@@ -366,7 +514,7 @@ function useOsState() {
     return () => {
       cancelled = true
     }
-  }, [setCreditCards, setTransactions, supabaseEnabled])
+  }, [setCashAccounts, setCreditCards, setTransactions, supabaseEnabled])
 
   const liveCharts = useMemo(
     () => (supabaseEnabled ? chartsFromTransactions(transactions) : null),
@@ -577,6 +725,8 @@ function useOsState() {
   return {
     supabaseEnabled,
     authReady,
+    ledgerReady,
+    ensureEditable,
     session,
     signIn,
     signOut,

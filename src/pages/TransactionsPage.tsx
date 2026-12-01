@@ -155,7 +155,7 @@ export function TransactionsPage() {
 
   function saveTx() {
     const draft = os.txModal
-    if (!draft) return
+    if (!draft || !os.ensureEditable()) return
     const amount = Math.abs(Number(draft.amount) || 0)
     if (!amount || !draft.description.trim()) return
     const signed = draft.flow === "income" ? amount : -amount
@@ -175,14 +175,11 @@ export function TransactionsPage() {
         os.setTransactions((prev) => prev.map((tx) => (tx.id === snapshot.id ? snapshot : tx)))
       })
     } else {
-      let createdId = ""
-      os.setTransactions((prev) => {
-        createdId = nextTxId(prev)
-        return [
-          { id: createdId, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) },
-          ...prev,
-        ]
-      })
+      const createdId = nextTxId(os.transactions)
+      os.setTransactions((prev) => [
+        { id: createdId, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) },
+        ...prev,
+      ])
       os.toast(
         "Transaction Added",
         `${draft.description} (${formatSignedHkdDec(signed)})`,
@@ -207,6 +204,7 @@ export function TransactionsPage() {
   }
 
   function deleteTx(id: string) {
+    if (!os.ensureEditable()) return
     const index = os.transactions.findIndex((tx) => tx.id === id)
     const removed = index >= 0 ? os.transactions[index] : undefined
     if (!removed) return

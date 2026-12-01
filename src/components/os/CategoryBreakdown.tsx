@@ -72,16 +72,29 @@ export function CategoryBreakdown() {
       })
     }
     const cashTotal = os.cashAccounts.reduce((sum, account) => sum + account.balance, 0)
-    const etfBal = os.investmentAccounts[0]?.balance || 312000
-    const mmfBal = os.investmentAccounts[1]?.balance || 112000
     const invMeta = categoryMeta("Investments")
     const cashMeta = categoryMeta("Income")
     return [
-      { id: "asset-etf", name: "Global & HSI ETFs", categoryKey: "Investments", value: etfBal, monthlyAvg: 0, color: "#76b9f0", badge: invMeta.badge },
-      { id: "asset-mmf", name: "HKD Money Market", categoryKey: "Investments", value: mmfBal, monthlyAvg: 0, color: "#56d4c8", badge: "badge-cyan" },
-      { id: "asset-cash", name: "Liquid Cash Vault", categoryKey: "Income", value: cashTotal, monthlyAvg: 0, color: "#68d391", badge: cashMeta.badge },
+      ...os.investmentAccounts.map((account, index) => ({
+        id: account.id,
+        name: account.name,
+        categoryKey: "Investments",
+        value: account.balance,
+        monthlyAvg: 0,
+        color: index === 0 ? "#76b9f0" : "#56d4c8",
+        badge: index === 0 ? invMeta.badge : "badge-cyan",
+      })),
+      {
+        id: "asset-cash",
+        name: os.supabaseEnabled ? "Cash" : "Liquid Cash Vault",
+        categoryKey: "Income",
+        value: cashTotal,
+        monthlyAvg: 0,
+        color: "#68d391",
+        badge: cashMeta.badge,
+      },
     ]
-  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts])
+  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts, os.supabaseEnabled])
 
   const visibleItems = useMemo(
     () => items.filter((item) => !hidden.has(item.id)),

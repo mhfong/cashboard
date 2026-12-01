@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
-import { IB_PORTFOLIO } from "@/os/dummy.ts"
+import { EMPTY_IB_PORTFOLIO, IB_PORTFOLIO } from "@/os/dummy.ts"
 import { CountUp } from "@/os/CountUp.tsx"
 import { formatHkdInt, formatMonthYear, formatQuote, formatSignedHkdInt, toIsoDate } from "@/os/format.ts"
 import { smoothCurvePath } from "@/os/logic.ts"
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils.ts"
 
 export function InvestmentPage() {
   const os = useOs()
-  const data = IB_PORTFOLIO
+  const data = os.supabaseEnabled ? EMPTY_IB_PORTFOLIO : IB_PORTFOLIO
   const cfg = data.perfRanges[os.ibPerfRange]
   const latest = cfg.points[cfg.points.length - 1]
   const wrapRef = useRef<HTMLDivElement>(null)

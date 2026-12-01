@@ -1,17 +1,17 @@
 ---
-description: CashBoard constraints and the standing engineering convention for the wallet repo
+description: CashBoard constraints and the standing engineering convention
 alwaysApply: true
 ---
 
 # CashBoard
 
-- The UI is English. The product name in the interface is CashBoard. The git repository name stays `wallet`.
+- The UI is English. The product name in the interface is CashBoard. The GitHub repository is `CashBoard`.
 - Match the approved Quantix theme: deep navy-black canvas, large rounded dark cards, white prices, an orange left accent on KPI cards, green-up and red-down pills, soft lavender-blue and red sparklines, and a lavender glow on primary actions. The shell is a Studio Admin layout: left sidebar plus main content, as in the approved mock.
-- Pages in this increment are visual shells with clearly fake sample data. Do not build billing charges, IBKR Flex, brokerage connections, or real money flows.
-- Login is a visual screen only. Do not implement real authentication or store passwords.
-- Host the frontend as a static Cloudflare Pages site (`npm run build` writes `dist`). Do not use Next.js as the production frontend. Do not add Cloudflare Pages Functions for auth or API.
-- The future backend is Supabase Free: Postgres, Auth, and row level security with separate ledgers. Do not invent credentials or connect a Supabase project from the agent.
-- Never commit secrets, tokens, passwords, or populated env files. `.env.example` may contain empty placeholders and comments only. Real values belong in Cursor Secrets or the host secret store, not in the repo, CI config, or prompts.
+- Host the frontend as a static GitHub Pages site at `/cashboard/` (`npm run build` writes `dist`). Do not use Next.js as the production frontend.
+- The ledger backend is Supabase Free: Postgres, email/password Auth, and row level security with separate ledgers. The client uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (anon/publishable only). Do not invent credentials, connect a Supabase project from the agent, or put a `service_role` key in the client, repo, or workflows.
+- When those Vite values are set, Dev mode is hidden and app routes stay closed until a valid session. When they are empty, the app uses dummy data and a visual Dev/Prod fallback.
+- Do not build IBKR Flex, brokerage connections, or real money movement. Sample figures stay in the unauthenticated fallback only.
+- Never commit secrets, tokens, passwords, personal ledger data, or populated env files. `.env.example` may contain empty placeholders and comments only. Real values belong in Cursor Secrets or the host secret store, not in the repo, CI config, or prompts.
 - Unattended tests and CI stay logged out. Do not put test passwords or tokens in the repo or workflows.
 
 # Engineering

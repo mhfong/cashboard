@@ -26,11 +26,12 @@ export function BillingPage() {
   const os = useOs()
 
   function payCard(card: CreditCard) {
+    if (!os.ensureEditable()) return
     const due = getCardStatementDue(card)
     if (due <= 0) return
     const prevCard = card
     const prevCash = os.cashAccounts[0]?.balance
-    let txId = ""
+    const txId = nextTxId(os.transactions)
     os.setCreditCards((prev) =>
       prev.map((c) =>
         c.id === card.id
@@ -41,21 +42,18 @@ export function BillingPage() {
     os.setCashAccounts((prev) =>
       prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
     )
-    os.setTransactions((prev) => {
-      txId = nextTxId(prev)
-      return [
-        {
-          id: txId,
-          date: os.todayISO,
-          description: `${card.name} Statement Settlement`,
-          category: "Credit Payment",
-          status: "Paid",
-          amount: -due,
-          source: "Others",
-        },
-        ...prev,
-      ]
-    })
+    os.setTransactions((prev) => [
+      {
+        id: txId,
+        date: os.todayISO,
+        description: `${card.name} Statement Settlement`,
+        category: "Credit Payment",
+        status: "Paid",
+        amount: -due,
+        source: "Others",
+      },
+      ...prev,
+    ])
     os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", () => {
       os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
       os.setCashAccounts((prev) =>
@@ -66,13 +64,14 @@ export function BillingPage() {
   }
 
   function borrowCard(card: CreditCard) {
+    if (!os.ensureEditable()) return
     if (card.borrowedThisCycle) return
     const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
     if (maxBorrow <= 0) return
     const prevCard = card
     const prevCash = os.cashAccounts[0]?.balance
     const prevLoan = os.borrowLoanBalance
-    let txId = ""
+    const txId = nextTxId(os.transactions)
     os.setCreditCards((prev) =>
       prev.map((c) => {
         if (c.id !== card.id) return c
@@ -89,21 +88,18 @@ export function BillingPage() {
       prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
     )
     os.setBorrowLoanBalance((v) => v + maxBorrow)
-    os.setTransactions((prev) => {
-      txId = nextTxId(prev)
-      return [
-        {
-          id: txId,
-          date: os.todayISO,
-          description: `${card.name} Max Borrow Draw`,
-          category: "Loan",
-          status: "Cleared",
-          amount: maxBorrow,
-          source: canonicalPaymentMethod(card.name),
-        },
-        ...prev,
-      ]
-    })
+    os.setTransactions((prev) => [
+      {
+        id: txId,
+        date: os.todayISO,
+        description: `${card.name} Max Borrow Draw`,
+        category: "Loan",
+        status: "Cleared",
+        amount: maxBorrow,
+        source: canonicalPaymentMethod(card.name),
+      },
+      ...prev,
+    ])
     os.toast(
       "Borrow Completed",
       `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`,
@@ -121,7 +117,7 @@ export function BillingPage() {
 
   function saveCard() {
     const d = os.cardModal
-    if (!d) return
+    if (!d || !os.ensureEditable()) return
     if (d.id) {
       os.setCreditCards((prev) =>
         prev.map((c) =>
@@ -141,10 +137,13 @@ export function BillingPage() {
       )
       os.toast("Card Updated", `${d.name || "Card"} schedule synced across Timeline & Calendar`, "badge-blue")
     } else {
+      const cardId = newRecordId()
+      const accountId = newRecordId()
       os.setCreditCards((prev) => [
         ...prev,
         {
-          id: newRecordId(),
+          id: cardId,
+          accountId,
           name: d.name || "New Card",
           last4: d.last4 || "0000",
           creditLimit: Number(d.creditLimit) || 80000,
@@ -442,6 +441,7 @@ function TimelineSection() {
   const location = useLocation()
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
+  const showSampleIncome = !os.supabaseEnabled
   const incomeISO = nextIncomeIso(os.todayISO)
   const lanes = useMemo(() => {
     return os.creditCards.map((c) => {
@@ -478,11 +478,11 @@ function TimelineSection() {
   }, [os.creditCards, os.tlFilter, os.todayISO])
   const layout = useMemo(() => {
     const eventDates = [
-      incomeISO,
+      ...(showSampleIncome ? [incomeISO] : []),
       ...lanes.flatMap((lane) => [lane.statementDate, ...lane.events.map((event) => event.date)]),
     ]
     return timelineColumnLayout(os.todayISO, eventDates)
-  }, [incomeISO, lanes, os.todayISO])
+  }, [incomeISO, lanes, os.todayISO, showSampleIncome])
   const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
   const todayIdx = daysBetweenIso(tlStart, os.todayISO)
   const incomeIdx = daysBetweenIso(tlStart, incomeISO)
@@ -545,10 +545,12 @@ function TimelineSection() {
               <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
               <span>Today</span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-0.5 rounded-full bg-accent-green" />
-              <span>Income (28th)</span>
-            </span>
+            {showSampleIncome ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-0.5 rounded-full bg-accent-green" />
+                <span>Income (28th)</span>
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -594,7 +596,7 @@ function TimelineSection() {
                 const iso = addDaysIso(tlStart, i)
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
-                const isIncome = i === incomeIdx
+                const isIncome = showSampleIncome && i === incomeIdx
                 const colW = colWidths[i] ?? TL_COL_EVENT
                 const isEventCol = colW >= TL_COL_EVENT
                 const monthLabel = `${MONTH_SHORT[dt.getMonth()]} ${dt.getDate()}`
@@ -678,7 +680,7 @@ function TimelineSection() {
               )
             })}
             <div style={{ left: todayLineLeft }} className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]" />
-            {incomeIdx >= 0 && incomeIdx < tlDays ? (
+            {showSampleIncome && incomeIdx >= 0 && incomeIdx < tlDays ? (
               <div
                 title={`Monthly Salary Direct Credit · +HK$ 58,000 (${incomeISO})`}
                 style={{ left: incomeLineLeft }}

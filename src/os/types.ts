@@ -13,8 +13,24 @@ export type BillStatus = "Due Soon" | "Scheduled" | "Paid"
 export type CashAccount = { id: string; name: string; balance: number }
 export type InvestmentAccount = { id: string; name: string; balance: number }
 
+export type LedgerAccount = {
+  id: string
+  kind: string
+  slug: string
+  institution: string
+  productName: string
+  displayName: string
+  last4: string | null
+  currency: string
+  isActive: boolean
+  notes: string | null
+  bookBalance: number | null
+  borrowLoanBalance: number | null
+}
+
 export type CreditCard = {
   id: string
+  accountId?: string
   name: string
   last4: string
   creditLimit: number
@@ -27,6 +43,12 @@ export type CreditCard = {
   paidThisCycle: boolean
   borrowScheduled: boolean
   borrowedThisCycle: boolean
+  /** Numeric `borrow_scheduled` from the ledger, when the row has one. */
+  borrowScheduledAmount?: number | null
+  /** Numeric `borrowed_this_cycle` from the ledger, when the row has one. */
+  borrowedAmount?: number | null
+  currency?: string
+  isActive?: boolean
 }
 
 export type Bill = {
@@ -65,6 +87,14 @@ export type Transaction = {
   source: string
   createdAt?: string
   excludeFromChart?: boolean
+  accountId?: string | null
+  accountKind?: string | null
+  externalId?: string | null
+  postedDate?: string | null
+  originalDescription?: string
+  currency?: string
+  statementId?: string | null
+  matchGroupId?: string | null
 }
 
 export type TimelineAction = {

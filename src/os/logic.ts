@@ -90,15 +90,17 @@ export function computeKpis(
   const totalCash = cashAccounts.reduce((sum, account) => sum + account.balance, 0)
   const totalInv = investmentAccounts.reduce((sum, account) => sum + account.balance, 0)
   const unpaidCc = creditCards.reduce((sum, card) => sum + getCardTotalSpent(card), 0)
-  const latest = monthlySeries[monthlySeries.length - 1] ?? { income: 58000, expense: 31200 }
+  const latest = monthlySeries[monthlySeries.length - 1]
+  const income = latest?.income ?? 0
+  const expense = latest?.expense ?? 0
   return {
     totalCash,
     netBalance: totalCash + totalInv - unpaidCc,
-    cashFlow: latest.income - latest.expense - 2000,
+    cashFlow: latest ? income - expense - 2000 : 0,
     monthlyLoan: unpaidCc + (Number(borrowLoanBalance) || 0),
     investmentBalance: totalInv,
-    monthlySaving: Math.max(0, latest.income - latest.expense),
-    monthlyExpense: latest.expense,
+    monthlySaving: latest ? Math.max(0, income - expense) : 0,
+    monthlyExpense: expense,
   }
 }
 

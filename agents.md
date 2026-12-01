@@ -1,8 +1,10 @@
 # Agents
 
-CashBoard is a static personal-finance preview. The git repository is `wallet`. The UI product name is CashBoard. This increment is a visual shell with sample figures. It does not authenticate, store passwords, or move money.
+CashBoard is a Vite + React + TypeScript personal-finance SPA. The GitHub repository is `mhfong/CashBoard`. The UI product name is CashBoard. The hosting target is GitHub Pages at `https://mhfong.github.io/cashboard/` with Vite base `/cashboard/`.
 
-Commands below work in a Cursor cloud VM with Node.js 22 and npm. No secrets are required.
+The real ledger lives only in Supabase. Git holds dummy sample data only. Never commit personal ledger data, secrets, passwords, tokens, populated env files, or a `service_role` key.
+
+Commands below work with Node.js 22 and npm.
 
 ## Install
 
@@ -16,7 +18,12 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 . The login screen is visual only. Choose **Enter CashBoard** to open the sample dashboard. Nothing typed into the password field is read, stored, or sent.
+The Vite dev server uses base `/`, so local routes are unprefixed.
+
+- If `.env` or `.env.local` has both `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (anon/publishable only; never `service_role`), email/password Auth is on, Dev mode is hidden, and app routes stay closed until a valid session.
+- If those values are empty, the app uses dummy data and a visual Dev/Prod fallback, and does not call Supabase.
+
+Do not commit `.env` or `.env.local`. Copy names only from `.env.example`.
 
 ## Production build
 
@@ -25,7 +32,7 @@ npm run build
 npm run preview
 ```
 
-`npm run build` typechecks and writes the static site to `dist/`. Cloudflare Pages should use that directory. `public/_redirects` sends every path to `index.html` so client-side routes work.
+`npm run build` typechecks and writes the static site to `dist/` with base `/cashboard/`. `npm run preview` serves that build (for example `/cashboard/`).
 
 ## Checks
 
@@ -36,13 +43,13 @@ npm run test
 npm run test:e2e
 ```
 
-`npm run test` is Vitest. `npm run test:e2e` builds the production bundle and runs Playwright against `vite preview`. The smoke tests are unauthenticated: page load, login screen, public routes, and basic controls. Do not add passwords, tokens, or accounts to those tests.
+`npm run test` is Vitest. `npm run test:e2e` builds the production bundle and runs Playwright against `vite preview` at `/cashboard/`. Those smokes are unauthenticated dummy-data tests. Do not add passwords, tokens, or accounts to them.
 
-Playwright writes an HTML report to `playwright-report/` and traces to `test-results/`. Both directories are gitignored. CI uploads them as artifacts.
+Playwright writes a report to `playwright-report/` and traces to `test-results/`. Both directories are gitignored. CI uploads them as artifacts.
 
 ## Debug
 
-- App: `npm run dev` and use the browser console. Routes are `/`, `/login`, `/dashboard`, `/transactions`, `/billing`, `/investment`, and `/settings`.
+- App: `npm run dev` and use the browser console. Routes are `/`, `/login`, `/dashboard`, `/transactions`, `/billing`, `/investment`, and `/settings` (prefixed with `/cashboard` on production builds).
 - Types: `npm run typecheck`.
 - Unit tests in watch mode: `npm run test:watch`.
 - A failing browser trace:
@@ -55,22 +62,21 @@ npx playwright show-trace test-results/<test-folder>/trace.zip
 
 ## Hosting
 
-Target: Cloudflare Pages as a static site.
+Target: GitHub Pages as a static SPA, workflow `.github/workflows/pages.yml`.
 
-- Build command: `npm run build`
-- Output directory: `dist`
-- Production branch: `main`
-- Development / preview branch: `dev`
+- Triggers: push to `main`, and `workflow_dispatch`. It does not deploy from `dev` or from pull requests.
+- Build command: `npm run build`, with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` injected from repository Actions secrets.
+- Output directory: `dist`. The workflow copies `dist/index.html` to `dist/404.html` so client-side routes work on Pages.
+- Repo Settings → Pages → Source must be GitHub Actions. This may still be unset.
+- The GitHub repo name is `CashBoard`; the app is built for the lowercase path `/cashboard/`. Confirm the live URL after Pages is enabled.
 
-Do not add Cloudflare Pages Functions for auth or API. This app is a static SPA.
+## Branch flow
 
-Connecting Pages from this environment needs a Cloudflare login, so it is not wired here. A person with access to the Cloudflare account has to create the project and turn on preview deployments.
+Feature branches open a PR into `dev`. Development CI runs on that PR and on pushes to `dev`. Promote `dev` to `main` for Production CI and the Pages deploy.
 
-## Future backend
+## Backend
 
-The intended backend is Supabase Free: Postgres, Auth, and row level security so each ledger is isolated. Do not create or connect a Supabase project from the agent. Do not invent credentials. This increment does not call Supabase.
-
-When a project exists later, put the URL and anon key in the host secret store (Cursor Secrets, or the CI secret store). Copy the names from `.env.example`. Leave the example values empty.
+Supabase Free: Postgres, email/password Auth, and row level security so each ledger is isolated. Do not invent credentials or put a `service_role` key in the client, repo, or workflows.
 
 ## Engineering
 
@@ -85,7 +91,7 @@ The same convention is in `.cursor/rules/ledger.mdc`.
 
 ## Secrets
 
-Never commit secrets, passwords, tokens, or filled-in env files. `.env` and `.env.*` are gitignored except `.env.example`, which contains empty placeholders and comments. CI workflows do not receive secrets and do not log in.
+Never commit secrets, passwords, tokens, or filled-in env files. `.env` and `.env.*` are gitignored except `.env.example`, which contains empty placeholders and comments. The CI hard-gate does not receive the Vite secrets and does not log in. The Pages workflow does read those two secrets at production build time so Auth can work on the deployed site.
 
 ## CI
 

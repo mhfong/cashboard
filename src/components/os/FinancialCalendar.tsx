@@ -72,13 +72,15 @@ function buildCalendarMonthData(
       kind: "bill",
     })
   })
-  addEv(`${year}-${String(month + 1).padStart(2, "0")}-28`, {
-    title: "Monthly Salary Direct Credit",
-    amount: "+HK$ 58,000",
-    color: "green",
-    badge: "badge-green",
-    kind: "income",
-  })
+  if (!os.supabaseEnabled) {
+    addEv(`${year}-${String(month + 1).padStart(2, "0")}-28`, {
+      title: "Monthly Salary Direct Credit",
+      amount: "+HK$ 58,000",
+      color: "green",
+      badge: "badge-green",
+      kind: "income",
+    })
+  }
   return { eventsMap, spendByDay, incomeByDay, txByDay }
 }
 
