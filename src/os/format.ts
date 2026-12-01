@@ -1,0 +1,152 @@
+function formatHkdAbs(value: number): { num: number; absStr: string } {
+  const num = Math.round((Number(value) || 0) * 100) / 100
+  const whole = Number.isInteger(num)
+  const absStr = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  })
+  return { num, absStr }
+}
+
+export function formatHkdInt(value: number): string {
+  const { num, absStr } = formatHkdAbs(value)
+  return (num < 0 ? "-HK$ " : "HK$ ") + absStr
+}
+
+export function formatHkdIntRaw(value: number): string {
+  return `HK$ ${formatHkdAbs(value).absStr}`
+}
+
+export function formatComboNet(net: number): string {
+  return `${net >= 0 ? "+" : ""}${formatHkdIntRaw(net)}`
+}
+
+export function formatCompactCalendarHkd(amount: number, signedPrefix: string): string {
+  const abs = Math.abs(Number(amount) || 0)
+  const prefix = signedPrefix || "-"
+  if (abs >= 1000) {
+    const kVal = (abs / 1000).toFixed(1).replace(/\.0$/, "")
+    return `${prefix}$${kVal}k`
+  }
+  return `${prefix}$${Math.round(abs)}`
+}
+
+export function getShortMonthCode(label: string): string {
+  const parts = String(label || "Nov 2026").split(" ")
+  const mon = (parts[0] || "NOV").slice(0, 3).toUpperCase()
+  const yr = (parts[1] || "2026").slice(-2)
+  return mon + yr
+}
+
+const COMBO_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+export function comboMonthTitle(label: string): string {
+  return `${label.slice(0, 3)} 20${label.slice(3)}`
+}
+
+export function comboLabelToYearMonth(label: string): string | null {
+  const mon = String(label || "").slice(0, 3)
+  const yy = String(label || "").slice(3)
+  const month = COMBO_MONTHS.indexOf(mon)
+  if (month < 0 || !/^\d{2}$/.test(yy)) return null
+  return `20${yy}-${String(month + 1).padStart(2, "0")}`
+}
+
+export function yearMonthToComboLabel(key: string): string | null {
+  const [year, month] = String(key || "").split("-")
+  const monthIdx = Number.parseInt(month ?? "", 10) - 1
+  const yy = String(year || "").slice(-2)
+  const mon = COMBO_MONTHS[monthIdx]
+  if (!mon || !/^\d{2}$/.test(yy)) return null
+  return `${mon}${yy}`
+}
+
+export function formatSignedHkdInt(value: number): string {
+  const { num, absStr } = formatHkdAbs(value)
+  if (num > 0) return `+HK$ ${absStr}`
+  if (num < 0) return `-HK$ ${absStr}`
+  return `HK$ ${absStr}`
+}
+
+export function formatCardLast4(last4: string | null | undefined): string {
+  const digits = String(last4 ?? "").trim()
+  return digits ? `•••• ${digits}` : ""
+}
+
+export function formatQuote(ccy: string, value: number): string {
+  const abs = Math.abs(Number(value) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  if (String(ccy).toUpperCase() === "USD") return `US$ ${abs}`
+  return `HK$ ${abs}`
+}
+
+export function formatSignedHkdDec(value: number): string {
+  const num = Number(value) || 0
+  const abs = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  if (num > 0) return `+HK$ ${abs}`
+  if (num < 0) return `-HK$ ${abs}`
+  return `HK$ ${abs}`
+}
+
+export function computeInitials(name: string): string {
+  const parts = String(name || "Owen Pang")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!parts.length) return "OP"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  const first = parts[0][0] ?? "O"
+  const last = parts[parts.length - 1][0] ?? "P"
+  return (first + last).toUpperCase()
+}
+
+export function parseIsoDate(iso: string): Date {
+  const parts = String(iso || "").split("-")
+  const y = Number.parseInt(parts[0] ?? "2026", 10) || 2026
+  const m = (Number.parseInt(parts[1] ?? "1", 10) || 1) - 1
+  const d = Number.parseInt(parts[2] ?? "1", 10) || 1
+  return new Date(y, m, d)
+}
+
+export function toIsoDate(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+export function addDaysIso(iso: string, days: number): string {
+  const dt = parseIsoDate(iso)
+  dt.setDate(dt.getDate() + (Number(days) || 0))
+  return toIsoDate(dt)
+}
+
+export function addMonthsIso(iso: string, months: number): string {
+  const dt = parseIsoDate(iso)
+  const day = dt.getDate()
+  const cursor = new Date(dt.getFullYear(), dt.getMonth() + (Number(months) || 0), 1)
+  const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()
+  cursor.setDate(Math.min(day, lastDay))
+  return toIsoDate(cursor)
+}
+
+export function daysBetweenIso(isoA: string, isoB: string): number {
+  const a = parseIsoDate(isoA)
+  const b = parseIsoDate(isoB)
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
+  return Math.round((utcB - utcA) / 86400000)
+}
+
+export function formatMonthYear(year: number, monthIndex: number): string {
+  return new Date(year, monthIndex, 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Hong_Kong",
+  })
+}

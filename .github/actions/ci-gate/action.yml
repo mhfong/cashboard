@@ -1,0 +1,55 @@
+name: Hard gate
+description: Install, typecheck, lint, unit test, production build, and unauthenticated Playwright smoke tests.
+
+inputs:
+  artifact-name:
+    description: Artifact name for the Playwright HTML report and traces
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Typecheck
+      shell: bash
+      run: npm run typecheck
+
+    - name: Lint
+      shell: bash
+      run: npm run lint
+
+    - name: Unit tests
+      shell: bash
+      run: npm run test
+
+    - name: Production build
+      shell: bash
+      run: npm run build
+
+    - name: Install Playwright Chromium
+      shell: bash
+      run: npx playwright install --with-deps chromium
+
+    - name: Unauthenticated smoke tests
+      shell: bash
+      run: npm run test:e2e
+
+    - name: Upload Playwright report and traces
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          playwright-report/
+          test-results/
+        if-no-files-found: warn
+        retention-days: 14
