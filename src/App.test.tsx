@@ -1,0 +1,272 @@
+import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router"
+import { describe, expect, it } from "vitest"
+import { App } from "@/App.tsx"
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>
+  )
+}
+
+describe("CashBoard shell", () => {
+  it("shows the login screen and continues without credentials", async () => {
+    const user = userEvent.setup()
+    renderAt("/")
+    expect(
+      screen.getByRole("heading", { name: "Welcome back" })
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/password/i)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
+    expect(
+      await screen.findByRole("heading", { name: "Dashboard" })
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Monthly Saving").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
+    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
+  })
+
+  it("shows the six dashboard metrics without the old side panels", () => {
+    renderAt("/dashboard")
+    for (const label of [
+      "Net Balance",
+      "Cash Flow",
+      "Monthly Loan",
+      "Investment Balance",
+      "Monthly Saving",
+      "Monthly Expense",
+    ]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0)
+    }
+    expect(screen.queryByText("Next Card Payment")).not.toBeInTheDocument()
+    expect(screen.queryByText("Recent Transactions")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Monthly Income vs. Expense" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Category Breakdown & Expense Thresholds" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Financial Calendar" })
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
+    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
+    expect(screen.queryByText("Healthy")).not.toBeInTheDocument()
+    expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
+    expect(screen.queryByText(/Click once to select/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
+  })
+
+  it("syncs the pie month when a combo month bar is selected", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
+    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+  })
+
+  it("edits which categories appear in the pie chart", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_pie_hidden_v1")
+    renderAt("/dashboard")
+    expect(screen.queryByRole("button", { name: /lock dashboard layout/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /unlock dashboard layout/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
+    expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
+    await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
+    expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Reset excluded" }))
+    expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
+  })
+
+  it("shows net balance split into cash, investment, and loan in the sidebar", () => {
+    renderAt("/dashboard")
+    const mix = screen.getByLabelText("Net Balance mix")
+    expect(within(mix).getByText("Net Balance")).toBeInTheDocument()
+    const netAmount = within(mix).getByText("HK$ 459,100")
+    expect(netAmount).toHaveClass("text-white")
+    expect(netAmount).not.toHaveClass("text-accent-green")
+    expect(within(mix).getByText("Cash")).toBeInTheDocument()
+    expect(within(mix).getByText("Investment")).toBeInTheDocument()
+    expect(within(mix).getByText("Loan")).toBeInTheDocument()
+    expect(mix.querySelector(".bg-accent-blue")).toBeTruthy()
+    expect(mix.querySelector(".bg-accent-cyan")).toBeFalsy()
+    expect(within(mix).getAllByTitle("Cash: HK$ 68,400").length).toBeGreaterThan(0)
+    expect(within(mix).getAllByTitle("Investment: HK$ 424,000").length).toBeGreaterThan(0)
+    expect(within(mix).getAllByTitle("Loan: HK$ 43,300").length).toBeGreaterThan(0)
+    expect(within(mix).queryByText("HK$ 68,400")).not.toBeInTheDocument()
+    expect(within(mix).queryByText("HK$ 424,000")).not.toBeInTheDocument()
+    expect(within(mix).queryByText("-HK$ 43,300")).not.toBeInTheDocument()
+    expect(screen.queryByText("CHK + SAV")).not.toBeInTheDocument()
+  })
+
+  it("has no currency switcher in settings or the sidebar", () => {
+    renderAt("/settings")
+    expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/base currency/i)).not.toBeInTheDocument()
+    expect(screen.queryByText("HKD Base")).not.toBeInTheDocument()
+    expect(screen.queryByText("Preview · HKD")).not.toBeInTheDocument()
+  })
+
+  it("lets the user set a preview password on settings", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+    expect(screen.getByRole("heading", { name: "Password" })).toBeInTheDocument()
+    await user.type(screen.getByLabelText("New password"), "preview-pass")
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-other")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    expect(screen.getByText("Passwords do not match")).toBeInTheDocument()
+    await user.clear(screen.getByLabelText("Confirm new password"))
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-pass")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    expect(screen.getByText("Password updated")).toBeInTheDocument()
+    expect(screen.getByLabelText("New password")).toHaveValue("")
+    expect(Object.keys(window.localStorage).some((key) => /pass/i.test(key))).toBe(false)
+  })
+
+  it("shows a login error when the preview password does not match", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+    await user.type(screen.getByLabelText("New password"), "preview-pass")
+    await user.type(screen.getByLabelText("Confirm new password"), "preview-pass")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Log out" }))
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Dev" }))
+    await user.type(screen.getByLabelText(/email/i), "owen.pang@cashboard.hk")
+    await user.type(screen.getByLabelText("Password"), "wrong-pass")
+    await user.click(screen.getByRole("button", { name: "Enter CashBoard" }))
+    expect(screen.getByText("Incorrect password")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
+  })
+
+  it("uses a Payment Method dropdown on add and edit", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const addSelect = screen.getByRole("combobox", { name: "Payment Method" })
+    expect(screen.queryByRole("textbox", { name: "Account / Source" })).not.toBeInTheDocument()
+    expect(addSelect).toHaveDisplayValue("HSBC Red")
+    expect(within(addSelect).getByRole("option", { name: "PayMe" })).toBeInTheDocument()
+    expect(within(addSelect).getByRole("option", { name: "MOX" })).toBeInTheDocument()
+    expect(within(addSelect).getByRole("option", { name: "Others" })).toBeInTheDocument()
+    expect(within(addSelect).queryByRole("option", { name: "HSBC Checking" })).not.toBeInTheDocument()
+    const categorySelect = screen.getByRole("combobox", { name: "Category" })
+    expect(within(categorySelect).getByRole("option", { name: "IBKR Deposit" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "IBKR Withdrawal" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "Loan" })).toBeInTheDocument()
+    expect(within(categorySelect).getByRole("option", { name: "Salary" })).toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Income" })).not.toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Investments" })).not.toBeInTheDocument()
+    expect(within(categorySelect).queryByRole("option", { name: "Borrow Draw" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
+    const editSelect = screen.getByRole("combobox", { name: "Payment Method" })
+    expect(editSelect).toHaveDisplayValue("MOX")
+    await user.selectOptions(editSelect, "PayMe")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(screen.getByText("Transaction Updated")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+  })
+
+  it("keeps Others rows labeled Others, not Food, when that filter is on", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Others" }))
+    expect(screen.getAllByText("Apple Store Causeway Bay Accessory").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    await user.click(screen.getAllByText("Apple Store Causeway Bay Accessory")[0]!)
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveDisplayValue("Others")
+    expect(screen.getByRole("combobox", { name: "Category" })).not.toHaveDisplayValue("Food")
+  })
+
+  it("clears page filters when opening a page from the menu or bubble", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Others" }))
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Others" })).toHaveAttribute("aria-pressed", "true")
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Transactions",
+      })
+    )
+    expect(screen.getByRole("button", { name: "Others" })).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole("button", { name: "Income" }))
+    expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Transactions" }))
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Dashboard",
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
+    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
+        name: "Dashboard",
+      })
+    )
+    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+  })
+
+  it("shows the dummy transaction list without paging", () => {
+    renderAt("/transactions")
+    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 15 entries")
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("IBKR Deposit").length).toBeGreaterThan(0)
+    expect(screen.queryByText("2800.HK & VOO Monthly ETF DCA")).not.toBeInTheDocument()
+  })
+
+  it("pins popup notices to the top-right and undoes a transaction update", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    const notices = screen.getByLabelText("Notices")
+    expect(notices).toHaveClass("top-5", "right-5")
+    expect(notices.className).not.toMatch(/\bbottom-/)
+
+    await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
+    const description = screen.getByPlaceholderText("e.g., Specialty Coffee or Salary")
+    await user.clear(description)
+    await user.type(description, "Edited coffee run")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(screen.getByText("Transaction Updated")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+    expect(screen.getAllByText("Edited coffee run").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    expect(screen.queryByText("Edited coffee run")).not.toBeInTheDocument()
+    expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+  })
+
+  it("keeps dummy billing events on a ±30 day timeline", () => {
+    renderAt("/billing")
+    expect(screen.queryByRole("heading", { name: "Upcoming & Recurring Bills" })).not.toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Credit Card Due, Borrow & Income Timeline" })).toBeInTheDocument()
+    expect(screen.getByTitle("Oct 24")).toBeInTheDocument()
+    expect(screen.getByTitle("Dec 23")).toBeInTheDocument()
+    expect(screen.getByText("Nov 23")).toBeInTheDocument()
+    expect(screen.getAllByTitle("Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)").length).toBeGreaterThan(0)
+    expect(screen.getByTitle("Statement Cut: 2026-11-20")).toBeInTheDocument()
+    expect(screen.getByTitle("HSBC Red Payment Due · HK$ 12,580 (2026-11-26)")).toBeInTheDocument()
+  })
+
+  it("quotes US holdings in USD on the investment page", () => {
+    renderAt("/investment")
+    expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("US$ 142.80").length).toBeGreaterThan(0)
+  })
+})
