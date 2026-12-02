@@ -86,7 +86,7 @@ export function CategoryBreakdown() {
       })),
       {
         id: "asset-cash",
-        name: os.supabaseEnabled ? "Cash" : "Liquid Cash Vault",
+        name: os.useSampleData ? "Liquid Cash Vault" : "Cash",
         categoryKey: "Income",
         value: cashTotal,
         monthlyAvg: 0,
@@ -94,7 +94,7 @@ export function CategoryBreakdown() {
         badge: cashMeta.badge,
       },
     ]
-  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts, os.supabaseEnabled])
+  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts, os.useSampleData])
 
   const visibleItems = useMemo(
     () => items.filter((item) => !hidden.has(item.id)),

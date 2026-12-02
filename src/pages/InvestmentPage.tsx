@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils.ts"
 
 export function InvestmentPage() {
   const os = useOs()
-  const data = os.supabaseEnabled ? EMPTY_IB_PORTFOLIO : IB_PORTFOLIO
+  const data = os.useSampleData ? IB_PORTFOLIO : EMPTY_IB_PORTFOLIO
   const cfg = data.perfRanges[os.ibPerfRange]
   const latest = cfg.points[cfg.points.length - 1]
   const wrapRef = useRef<HTMLDivElement>(null)

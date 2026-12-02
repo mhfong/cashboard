@@ -72,7 +72,7 @@ function buildCalendarMonthData(
       kind: "bill",
     })
   })
-  if (!os.supabaseEnabled) {
+  if (os.useSampleData) {
     addEv(`${year}-${String(month + 1).padStart(2, "0")}-28`, {
       title: "Monthly Salary Direct Credit",
       amount: "+HK$ 58,000",

@@ -142,53 +142,60 @@ const OsContext = createContext<OsContextValue | null>(null)
 
 function useOsState() {
   const supabaseEnabled = isSupabaseConfigured()
+  const useSampleData = !supabaseEnabled && (!import.meta.env.DEV || import.meta.env.MODE === "test")
   const [loginMode, setLoginMode] = useState<LoginMode>("dev")
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!supabaseEnabled)
   const [ledgerReady, setLedgerReady] = useState(!supabaseEnabled)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
-  const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
-  const [comboRange, setComboRange] = useState<ComboRange>("YTD")
+  const [timeframe, setTimeframeState] = useState<Timeframe>(useSampleData ? "1Y" : "ALL")
+  const [comboRange, setComboRange] = useState<ComboRange>(useSampleData ? "YTD" : "ALL")
   const [cashAccounts, setCashAccountsState] = useState(() =>
-    supabaseEnabled ? [] : CASH_ACCOUNTS.map((a) => ({ ...a }))
+    useSampleData ? CASH_ACCOUNTS.map((a) => ({ ...a })) : []
   )
   const [investmentAccounts, setInvestmentAccountsState] = useState(() =>
-    supabaseEnabled ? [] : INVESTMENT_ACCOUNTS.map((a) => ({ ...a }))
+    useSampleData ? INVESTMENT_ACCOUNTS.map((a) => ({ ...a })) : []
   )
-  const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
+  const [expenseCategories, setExpenseCategories] = useState(() =>
+    useSampleData
+      ? readCatOrder()
+      : EXPENSE_CATEGORIES.map((cat) => ({ ...cat, spent: 0, baseSpent: 0, monthlyAvg: 0 }))
+  )
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
   const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
   const [pieView, setPieView] = useState<PieView>("expense")
   const [pieShape, setPieShape] = useState<PieShape>("donut")
-  const [catMonthIndex, setCatMonthIndex] = useState(5)
+  const [catMonthIndex, setCatMonthIndex] = useState(useSampleData ? 5 : 0)
   const [pieHiddenIds, setPieHiddenIdsState] = useState<string[]>(readPieHiddenIds)
   const [pieHoveredId, setPieHoveredId] = useState<string | null>(null)
   const [pieSelectedId, setPieSelectedId] = useState<string | null>(null)
   const [kpiOrder] = useState<KpiId[]>(readKpiOrder)
   const [creditCards, setCreditCardsState] = useState<CreditCard[]>(
-    supabaseEnabled ? [] : CREDIT_CARDS.map((card) => ({ ...card }))
+    useSampleData ? CREDIT_CARDS.map((card) => ({ ...card })) : []
   )
   const [bills, setBillsState] = useState<Bill[]>(() =>
-    supabaseEnabled ? [] : BILLS.map((bill) => ({ ...bill }))
+    useSampleData ? BILLS.map((bill) => ({ ...bill })) : []
   )
   const [transactions, setTransactionsState] = useState<Transaction[]>(
-    supabaseEnabled ? [] : TRANSACTIONS.map((tx) => ({ ...tx }))
+    useSampleData ? TRANSACTIONS.map((tx) => ({ ...tx })) : []
   )
   const [monthlySeries, setMonthlySeries] = useState<MonthlyPoint[]>(() =>
-    supabaseEnabled ? [] : MONTHLY_SERIES.map((point) => ({ ...point }))
+    useSampleData ? MONTHLY_SERIES.map((point) => ({ ...point })) : []
   )
   const [catMonthlyHistory, setCatMonthlyHistory] = useState<MonthHistory[]>(() =>
-    supabaseEnabled ? [] : CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
+    useSampleData ? CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } })) : []
   )
-  const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(supabaseEnabled ? 0 : 10000)
+  const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(useSampleData ? 10000 : 0)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
   const [tlFilter, setTlFilter] = useState<"all" | "due" | "borrow">("all")
   const [tlRecenter, setTlRecenter] = useState(0)
-  const [calYear, setCalYear] = useState(2026)
-  const [calMonth, setCalMonth] = useState(10)
-  const [selectedCalDay, setSelectedCalDay] = useState(23)
+  const seedToday = useSampleData ? TODAY_ISO : hongKongTodayIso()
+  const seedCal = isoDateParts(seedToday)
+  const [calYear, setCalYear] = useState(seedCal?.year ?? 2026)
+  const [calMonth, setCalMonth] = useState(seedCal ? seedCal.month - 1 : 10)
+  const [selectedCalDay, setSelectedCalDay] = useState(seedCal?.day ?? 23)
   const [txRange, setTxRange] = useState<TxRange>("ALL")
   const [txFlow, setTxFlow] = useState<TxFlow>("All")
   const [txSearch, setTxSearch] = useState("")
@@ -209,7 +216,7 @@ function useOsState() {
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
   const [stmtNotice, setStmtNotice] = useState(false)
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
-  const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
+  const [todayISO, setTodayISO] = useState(seedToday)
   const [viewEpoch, setViewEpoch] = useState(0)
   const persistReady = useRef(false)
   const ledgerReadyRef = useRef(!supabaseEnabled)
@@ -466,8 +473,8 @@ function useOsState() {
         if (balancesResponse?.ok) {
           try {
             const overlay = applyPreviewBalancesOverlay(
-              CASH_ACCOUNTS.map((account) => ({ ...account })),
-              CREDIT_CARDS.map((card) => ({ ...card })),
+              [],
+              [],
               await balancesResponse.json()
             )
             if (!cancelled) {
@@ -499,16 +506,26 @@ function useOsState() {
         }
         const parsed = parseLedgerCsv(await csvResponse.text(), remap)
         if (cancelled || !parsed.transactions.length) return
-        const transactions = overlaidCards
+        const transactions = (overlaidCards
           ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
           : parsed.transactions
+        ).slice()
+        transactions.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
         setTransactions(transactions)
         setMonthlySeries(parsed.monthlySeries)
         setCatMonthlyHistory(parsed.catHistory)
         setExpenseCategories(parsed.categories)
         setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
+        setTimeframeState("ALL")
+        setComboRange("ALL")
+        const latest = isoDateParts(transactions[0]?.date ?? "")
+        if (latest) {
+          setCalYear(latest.year)
+          setCalMonth(latest.month - 1)
+          setSelectedCalDay(latest.day)
+        }
       } catch {
-        // Keep dummy data when the gitignored local file is absent.
+        // Local overlay is optional; stay empty when the gitignored file is absent.
       }
     })()
     return () => {
@@ -517,8 +534,8 @@ function useOsState() {
   }, [setCashAccounts, setCreditCards, setTransactions, supabaseEnabled])
 
   const liveCharts = useMemo(
-    () => (supabaseEnabled ? chartsFromTransactions(transactions) : null),
-    [supabaseEnabled, transactions]
+    () => (useSampleData ? null : chartsFromTransactions(transactions)),
+    [transactions, useSampleData]
   )
   const monthlySeriesView = liveCharts?.monthlySeries ?? monthlySeries
   const catMonthlyHistoryView = liveCharts?.catHistory ?? catMonthlyHistory
@@ -532,9 +549,9 @@ function useOsState() {
         creditCards,
         monthlySeriesView,
         borrowLoanBalance,
-        supabaseEnabled ? 0 : 2000
+        useSampleData ? 2000 : 0
       ),
-    [cashAccounts, creditCards, investmentAccounts, monthlySeriesView, borrowLoanBalance, supabaseEnabled]
+    [borrowLoanBalance, cashAccounts, creditCards, investmentAccounts, monthlySeriesView, useSampleData]
   )
   const health = useMemo(
     () =>
@@ -725,6 +742,7 @@ function useOsState() {
 
   return {
     supabaseEnabled,
+    useSampleData,
     authReady,
     ledgerReady,
     ensureEditable,

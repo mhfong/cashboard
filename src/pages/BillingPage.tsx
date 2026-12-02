@@ -441,7 +441,7 @@ function TimelineSection() {
   const location = useLocation()
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
-  const showSampleIncome = !os.supabaseEnabled
+  const showSampleIncome = os.useSampleData
   const incomeISO = nextIncomeIso(os.todayISO)
   const lanes = useMemo(() => {
     return os.creditCards.map((c) => {
