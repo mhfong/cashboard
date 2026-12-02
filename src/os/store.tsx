@@ -25,6 +25,7 @@ import {
 } from "@/os/dummy.ts"
 import { computeInitials } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
+import { parseCreditCardsCsv } from "@/os/credit-cards-import.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
@@ -461,23 +462,30 @@ function useOsState() {
   }, [applySnapshot, toast])
 
   const hydrateFromLocalFiles = useCallback(async () => {
-    const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
+    const [csvResponse, remapResponse, balancesResponse, cardsResponse] = await Promise.all([
       fetch("/__local/transactions.csv"),
       fetch("/__local/category-remap.json").catch(() => null),
       fetch("/__local/balances.json").catch(() => null),
+      fetch("/__local/credit-cards.csv").catch(() => null),
     ])
-    let overlaidCards: CreditCard[] | null = null
+    let overlaidCards: CreditCard[] = []
+    if (cardsResponse?.ok) {
+      try {
+        overlaidCards = parseCreditCardsCsv(await cardsResponse.text())
+      } catch {
+        overlaidCards = []
+      }
+    }
     if (balancesResponse?.ok) {
       try {
         const overlay = applyPreviewBalancesOverlay(
           [],
-          [],
+          overlaidCards,
           await balancesResponse.json()
         )
         if (!mountedRef.current) return false
         overlaidCards = overlay.creditCards
         setCashAccounts(overlay.cashAccounts)
-        setCreditCards(overlay.creditCards)
         if (overlay.previewTodayISO) {
           setTodayISO(overlay.previewTodayISO)
           const parts = isoDateParts(overlay.previewTodayISO)
@@ -488,11 +496,12 @@ function useOsState() {
           }
         }
       } catch {
-        overlaidCards = null
+        // Keep cards parsed from the CSV when the JSON overlay is absent or invalid.
       }
     }
     if (!mountedRef.current) return false
-    if (!csvResponse.ok) return false
+    if (overlaidCards.length) setCreditCards(overlaidCards)
+    if (!csvResponse.ok) return overlaidCards.length > 0
     let remap = {}
     if (remapResponse?.ok) {
       try {
@@ -502,8 +511,9 @@ function useOsState() {
       }
     }
     const parsed = parseLedgerCsv(await csvResponse.text(), remap)
-    if (!mountedRef.current || !parsed.transactions.length) return false
-    const nextTransactions = (overlaidCards
+    if (!mountedRef.current) return false
+    if (!parsed.transactions.length) return overlaidCards.length > 0
+    const nextTransactions = (overlaidCards.length
       ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
       : parsed.transactions
     ).slice()
