@@ -83,6 +83,36 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
   })
 
+  it("lets the user refresh sample data from the header", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+    const header = screen.getByRole("banner")
+    const search = within(header).getByText("Search...")
+    const refresh = within(header).getByRole("button", { name: "Refresh ledger" })
+    const account = within(header).getByTitle("Account & Settings")
+    expect(search.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(refresh.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(refresh)
+    expect(await screen.findByText("Sample data refreshed")).toBeInTheDocument()
+    expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
+  })
+
+  it("reloads dummy transactions when the header refresh is clicked", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
+    const description = screen.getByPlaceholderText("e.g., Specialty Coffee or Salary")
+    await user.clear(description)
+    await user.type(description, "Edited coffee run")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(screen.getAllByText("Edited coffee run").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("button", { name: "Refresh ledger" }))
+    expect(await screen.findByText("Sample data refreshed")).toBeInTheDocument()
+    const table = screen.getByRole("table")
+    expect(within(table).queryByText("Edited coffee run")).not.toBeInTheDocument()
+    expect(within(table).getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
+  })
+
   it("shows net balance split into cash, investment, and loan in the sidebar", () => {
     renderAt("/dashboard")
     const mix = screen.getByLabelText("Net Balance mix")

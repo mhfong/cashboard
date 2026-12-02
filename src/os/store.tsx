@@ -147,6 +147,7 @@ function useOsState() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!supabaseEnabled)
   const [ledgerReady, setLedgerReady] = useState(!supabaseEnabled)
+  const [ledgerRefreshing, setLedgerRefreshing] = useState(false)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
   const [timeframe, setTimeframeState] = useState<Timeframe>(useSampleData ? "1Y" : "ALL")
@@ -220,6 +221,7 @@ function useOsState() {
   const [viewEpoch, setViewEpoch] = useState(0)
   const persistReady = useRef(false)
   const ledgerReadyRef = useRef(!supabaseEnabled)
+  const refreshingRef = useRef(false)
   const userIdRef = useRef<string | null>(null)
   const accountsRef = useRef<LedgerAccount[]>([])
   const persistedAccounts = useRef<LedgerAccount[]>([])
@@ -458,80 +460,168 @@ function useOsState() {
     }
   }, [applySnapshot, toast])
 
+  const hydrateFromLocalFiles = useCallback(async () => {
+    const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
+      fetch("/__local/transactions.csv"),
+      fetch("/__local/category-remap.json").catch(() => null),
+      fetch("/__local/balances.json").catch(() => null),
+    ])
+    let overlaidCards: CreditCard[] | null = null
+    if (balancesResponse?.ok) {
+      try {
+        const overlay = applyPreviewBalancesOverlay(
+          [],
+          [],
+          await balancesResponse.json()
+        )
+        if (!mountedRef.current) return false
+        overlaidCards = overlay.creditCards
+        setCashAccounts(overlay.cashAccounts)
+        setCreditCards(overlay.creditCards)
+        if (overlay.previewTodayISO) {
+          setTodayISO(overlay.previewTodayISO)
+          const parts = isoDateParts(overlay.previewTodayISO)
+          if (parts) {
+            setCalYear(parts.year)
+            setCalMonth(parts.month - 1)
+            setSelectedCalDay(parts.day)
+          }
+        }
+      } catch {
+        overlaidCards = null
+      }
+    }
+    if (!mountedRef.current) return false
+    if (!csvResponse.ok) return false
+    let remap = {}
+    if (remapResponse?.ok) {
+      try {
+        remap = parseEntertainmentRemapFile(await remapResponse.json())
+      } catch {
+        remap = {}
+      }
+    }
+    const parsed = parseLedgerCsv(await csvResponse.text(), remap)
+    if (!mountedRef.current || !parsed.transactions.length) return false
+    const nextTransactions = (overlaidCards
+      ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
+      : parsed.transactions
+    ).slice()
+    nextTransactions.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    setTransactions(nextTransactions)
+    setMonthlySeries(parsed.monthlySeries)
+    setCatMonthlyHistory(parsed.catHistory)
+    setExpenseCategories(parsed.categories)
+    setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
+    setTimeframeState("ALL")
+    setComboRange("ALL")
+    const latest = isoDateParts(nextTransactions[0]?.date ?? "")
+    if (latest) {
+      setCalYear(latest.year)
+      setCalMonth(latest.month - 1)
+      setSelectedCalDay(latest.day)
+    }
+    return true
+  }, [setCashAccounts, setCreditCards, setTransactions])
+
   useEffect(() => {
     if (supabaseEnabled) return
     if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
     let cancelled = false
     void (async () => {
       try {
-        const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
-          fetch("/__local/transactions.csv"),
-          fetch("/__local/category-remap.json").catch(() => null),
-          fetch("/__local/balances.json").catch(() => null),
-        ])
-        let overlaidCards: CreditCard[] | null = null
-        if (balancesResponse?.ok) {
-          try {
-            const overlay = applyPreviewBalancesOverlay(
-              [],
-              [],
-              await balancesResponse.json()
-            )
-            if (!cancelled) {
-              overlaidCards = overlay.creditCards
-              setCashAccounts(overlay.cashAccounts)
-              setCreditCards(overlay.creditCards)
-              if (overlay.previewTodayISO) {
-                setTodayISO(overlay.previewTodayISO)
-                const parts = isoDateParts(overlay.previewTodayISO)
-                if (parts) {
-                  setCalYear(parts.year)
-                  setCalMonth(parts.month - 1)
-                  setSelectedCalDay(parts.day)
-                }
-              }
-            }
-          } catch {
-            overlaidCards = null
-          }
-        }
-        if (!csvResponse.ok) return
-        let remap = {}
-        if (remapResponse?.ok) {
-          try {
-            remap = parseEntertainmentRemapFile(await remapResponse.json())
-          } catch {
-            remap = {}
-          }
-        }
-        const parsed = parseLedgerCsv(await csvResponse.text(), remap)
-        if (cancelled || !parsed.transactions.length) return
-        const transactions = (overlaidCards
-          ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
-          : parsed.transactions
-        ).slice()
-        transactions.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-        setTransactions(transactions)
-        setMonthlySeries(parsed.monthlySeries)
-        setCatMonthlyHistory(parsed.catHistory)
-        setExpenseCategories(parsed.categories)
-        setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
-        setTimeframeState("ALL")
-        setComboRange("ALL")
-        const latest = isoDateParts(transactions[0]?.date ?? "")
-        if (latest) {
-          setCalYear(latest.year)
-          setCalMonth(latest.month - 1)
-          setSelectedCalDay(latest.day)
-        }
+        await hydrateFromLocalFiles()
       } catch {
+        if (cancelled) return
         // Local overlay is optional; stay empty when the gitignored file is absent.
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [setCashAccounts, setCreditCards, setTransactions, supabaseEnabled])
+  }, [hydrateFromLocalFiles, supabaseEnabled])
+
+  const applySampleLedger = useCallback(() => {
+    setCashAccountsState(CASH_ACCOUNTS.map((account) => ({ ...account })))
+    setInvestmentAccountsState(INVESTMENT_ACCOUNTS.map((account) => ({ ...account })))
+    setCreditCardsState(CREDIT_CARDS.map((card) => ({ ...card })))
+    setBillsState(BILLS.map((bill) => ({ ...bill })))
+    setTransactionsState(TRANSACTIONS.map((tx) => ({ ...tx })))
+    setMonthlySeries(MONTHLY_SERIES.map((point) => ({ ...point })))
+    setCatMonthlyHistory(
+      CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
+    )
+    setExpenseCategories(readCatOrder())
+    setBorrowLoanBalanceState(10000)
+    setCatMonthIndex(Math.max(0, CAT_MONTHLY_HISTORY.length - 1))
+  }, [])
+
+  const refreshLedger = useCallback(async () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    setLedgerRefreshing(true)
+    try {
+      if (supabaseEnabled) {
+        const userId = userIdRef.current
+        if (!userId) {
+          toast("Not signed in", "Sign in to sync from your ledger.", "badge-amber")
+          return
+        }
+        await ledgerQueue.current
+        persistReady.current = false
+        await ledgerQueue.current
+        if (!mountedRef.current) return
+        const ledger = await loadLedger(userId)
+        if (!mountedRef.current) return
+        applySnapshot(ledger)
+        const today = hongKongTodayIso()
+        setTodayISO(today)
+        const parts = isoDateParts(today)
+        if (parts) {
+          setCalYear(parts.year)
+          setCalMonth(parts.month - 1)
+          setSelectedCalDay(parts.day)
+        }
+        persistReady.current = true
+        ledgerReadyRef.current = true
+        setLedgerReady(true)
+        toast("Ledger refreshed", "Synced the latest records from your database.", "badge-green")
+        return
+      }
+      if (!useSampleData) {
+        const loaded = await hydrateFromLocalFiles()
+        if (!mountedRef.current) return
+        if (!loaded) {
+          toast("Couldn't refresh data", "Local ledger files were not found.", "badge-amber")
+          return
+        }
+        toast("Data refreshed", "Reloaded local ledger files.", "badge-cyan")
+        return
+      }
+      applySampleLedger()
+      toast("Sample data refreshed", "No database is connected in this session.", "badge-cyan")
+    } catch {
+      if (!mountedRef.current) return
+      if (supabaseEnabled) {
+        persistReady.current = false
+        ledgerReadyRef.current = false
+        setLedgerReady(false)
+        toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
+      } else {
+        toast("Couldn't refresh data", "Try again.", "badge-amber")
+      }
+    } finally {
+      refreshingRef.current = false
+      if (mountedRef.current) setLedgerRefreshing(false)
+    }
+  }, [
+    applySampleLedger,
+    applySnapshot,
+    hydrateFromLocalFiles,
+    supabaseEnabled,
+    toast,
+    useSampleData,
+  ])
 
   const liveCharts = useMemo(
     () => (useSampleData ? null : chartsFromTransactions(transactions)),
@@ -745,6 +835,8 @@ function useOsState() {
     useSampleData,
     authReady,
     ledgerReady,
+    ledgerRefreshing,
+    refreshLedger,
     ensureEditable,
     session,
     signIn,
