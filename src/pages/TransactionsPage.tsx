@@ -160,34 +160,50 @@ export function TransactionsPage() {
     if (!amount || !draft.description.trim()) return
     const signed = draft.flow === "income" ? amount : -amount
     const status = draft.flow === "income" ? "Settled" : draft.status === "Paid" ? "Paid" : "Pending"
+    const source = canonicalPaymentMethod(draft.source)
     if (draft.id) {
       const previous = os.transactions.find((tx) => tx.id === draft.id)
       if (!previous) return
       const snapshot = { ...previous }
-      os.setTransactions((prev) =>
+      const sourceChanged = canonicalPaymentMethod(previous.source) !== source
+      const pending = os.setTransactions((prev) =>
         prev.map((tx) =>
           tx.id === draft.id
-            ? { ...tx, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) }
+            ? {
+                ...tx,
+                date: draft.date,
+                amount: signed,
+                description: draft.description,
+                category: categoryFromLedger(draft.category, draft.flow, draft.description),
+                status,
+                source,
+                accountId: sourceChanged ? null : tx.accountId,
+              }
             : tx
         )
       )
-      os.toast("Transaction Updated", draft.description, "badge-blue", () => {
-        os.setTransactions((prev) => prev.map((tx) => (tx.id === snapshot.id ? snapshot : tx)))
+      os.afterPersist(pending, () => {
+        os.toast("Transaction Updated", draft.description, "badge-blue", () => {
+          os.setTransactions((prev) => prev.map((tx) => (tx.id === snapshot.id ? snapshot : tx)))
+        })
+        os.setTxModal(null)
       })
-    } else {
-      const createdId = nextTxId(os.transactions)
-      os.setTransactions((prev) => [
-        { id: createdId, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source: canonicalPaymentMethod(draft.source) },
-        ...prev,
-      ])
+      return
+    }
+    const createdId = nextTxId(os.transactions)
+    const pending = os.setTransactions((prev) => [
+      { id: createdId, date: draft.date, amount: signed, description: draft.description, category: categoryFromLedger(draft.category, draft.flow, draft.description), status, source },
+      ...prev,
+    ])
+    os.afterPersist(pending, () => {
       os.toast(
         "Transaction Added",
         `${draft.description} (${formatSignedHkdDec(signed)})`,
         signed > 0 ? "badge-green" : "badge-orange",
         () => os.setTransactions((prev) => prev.filter((tx) => tx.id !== createdId))
       )
-    }
-    os.setTxModal(null)
+      os.setTxModal(null)
+    })
   }
 
   function openEdit(tx: Transaction) {
@@ -208,14 +224,16 @@ export function TransactionsPage() {
     const index = os.transactions.findIndex((tx) => tx.id === id)
     const removed = index >= 0 ? os.transactions[index] : undefined
     if (!removed) return
-    os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
+    const pending = os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
     if (os.txDrawerId === id) os.setTxDrawerId(null)
-    os.toast("Transaction Deleted", removed.description, "badge-red", () => {
-      os.setTransactions((prev) => {
-        if (prev.some((tx) => tx.id === removed.id)) return prev
-        const next = [...prev]
-        next.splice(Math.min(index, next.length), 0, removed)
-        return next
+    os.afterPersist(pending, () => {
+      os.toast("Transaction Deleted", removed.description, "badge-red", () => {
+        os.setTransactions((prev) => {
+          if (prev.some((tx) => tx.id === removed.id)) return prev
+          const next = [...prev]
+          next.splice(Math.min(index, next.length), 0, removed)
+          return next
+        })
       })
     })
   }

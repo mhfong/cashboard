@@ -32,34 +32,38 @@ export function BillingPage() {
     const prevCard = card
     const prevCash = os.cashAccounts[0]?.balance
     const txId = nextTxId(os.transactions)
-    os.setCreditCards((prev) =>
-      prev.map((c) =>
-        c.id === card.id
-          ? { ...c, statementBalance: 0, unpaidBalance: getCardPostSpent(c), paidThisCycle: true }
-          : c
-      )
-    )
-    os.setCashAccounts((prev) =>
-      prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
-    )
-    os.setTransactions((prev) => [
-      {
-        id: txId,
-        date: os.todayISO,
-        description: `${card.name} Statement Settlement`,
-        category: "Credit Payment",
-        status: "Paid",
-        amount: -due,
-        source: "Others",
-      },
-      ...prev,
-    ])
-    os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", () => {
-      os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
+    const writes = [
+      os.setCreditCards((prev) =>
+        prev.map((c) =>
+          c.id === card.id
+            ? { ...c, statementBalance: 0, unpaidBalance: getCardPostSpent(c), paidThisCycle: true }
+            : c
+        )
+      ),
       os.setCashAccounts((prev) =>
-        prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
-      )
-      os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
+        prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
+      ),
+      os.setTransactions((prev) => [
+        {
+          id: txId,
+          date: os.todayISO,
+          description: `${card.name} Statement Settlement`,
+          category: "Credit Payment",
+          status: "Paid",
+          amount: -due,
+          source: "Others",
+        },
+        ...prev,
+      ], { adjustBalances: false }),
+    ]
+    os.afterPersist(writes, () => {
+      os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", () => {
+        os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
+        os.setCashAccounts((prev) =>
+          prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
+        )
+        os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId), { adjustBalances: false })
+      })
     })
   }
 
@@ -72,54 +76,58 @@ export function BillingPage() {
     const prevCash = os.cashAccounts[0]?.balance
     const prevLoan = os.borrowLoanBalance
     const txId = nextTxId(os.transactions)
-    os.setCreditCards((prev) =>
-      prev.map((c) => {
-        if (c.id !== card.id) return c
-        const post = getCardPostSpent(c) + maxBorrow
-        return {
-          ...c,
-          borrowedThisCycle: true,
-          postStatementSpent: post,
-          unpaidBalance: getCardStatementDue(c) + post,
+    const writes = [
+      os.setCreditCards((prev) =>
+        prev.map((c) => {
+          if (c.id !== card.id) return c
+          const post = getCardPostSpent(c) + maxBorrow
+          return {
+            ...c,
+            borrowedThisCycle: true,
+            postStatementSpent: post,
+            unpaidBalance: getCardStatementDue(c) + post,
+          }
+        })
+      ),
+      os.setCashAccounts((prev) =>
+        prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
+      ),
+      os.setBorrowLoanBalance((v) => v + maxBorrow),
+      os.setTransactions((prev) => [
+        {
+          id: txId,
+          date: os.todayISO,
+          description: `${card.name} Max Borrow Draw`,
+          category: "Loan",
+          status: "Cleared",
+          amount: maxBorrow,
+          source: canonicalPaymentMethod(card.name),
+        },
+        ...prev,
+      ], { adjustBalances: false }),
+    ]
+    os.afterPersist(writes, () => {
+      os.toast(
+        "Borrow Completed",
+        `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`,
+        "badge-purple",
+        () => {
+          os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
+          os.setCashAccounts((prev) =>
+            prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
+          )
+          os.setBorrowLoanBalance(prevLoan)
+          os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId), { adjustBalances: false })
         }
-      })
-    )
-    os.setCashAccounts((prev) =>
-      prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
-    )
-    os.setBorrowLoanBalance((v) => v + maxBorrow)
-    os.setTransactions((prev) => [
-      {
-        id: txId,
-        date: os.todayISO,
-        description: `${card.name} Max Borrow Draw`,
-        category: "Loan",
-        status: "Cleared",
-        amount: maxBorrow,
-        source: canonicalPaymentMethod(card.name),
-      },
-      ...prev,
-    ])
-    os.toast(
-      "Borrow Completed",
-      `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`,
-      "badge-purple",
-      () => {
-        os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
-        os.setCashAccounts((prev) =>
-          prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
-        )
-        os.setBorrowLoanBalance(prevLoan)
-        os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
-      }
-    )
+      )
+    })
   }
 
   function saveCard() {
     const d = os.cardModal
     if (!d || !os.ensureEditable()) return
     if (d.id) {
-      os.setCreditCards((prev) =>
+      const pending = os.setCreditCards((prev) =>
         prev.map((c) =>
           c.id === d.id
             ? {
@@ -135,32 +143,37 @@ export function BillingPage() {
             : c
         )
       )
-      os.toast("Card Updated", `${d.name || "Card"} schedule synced across Timeline & Calendar`, "badge-blue")
-    } else {
-      const cardId = newRecordId()
-      const accountId = newRecordId()
-      os.setCreditCards((prev) => [
-        ...prev,
-        {
-          id: cardId,
-          accountId,
-          name: d.name || "New Card",
-          last4: d.last4 || "0000",
-          creditLimit: Number(d.creditLimit) || 80000,
-          maxBorrowCredit: Number(d.maxBorrowCredit) || 0,
-          statementBalance: Number(d.statementBalance) || 0,
-          postStatementSpent: Number(d.postStatementSpent) || 0,
-          unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
-          statementDate: d.statementDate,
-          dueDate: d.dueDate,
-          paidThisCycle: false,
-          borrowScheduled: false,
-          borrowedThisCycle: false,
-        },
-      ])
-      os.toast("Card Added", d.name || "New Card", "badge-green")
+      os.afterPersist(pending, () => {
+        os.toast("Card Updated", `${d.name || "Card"} schedule synced across Timeline & Calendar`, "badge-blue")
+        os.setCardModal(null)
+      })
+      return
     }
-    os.setCardModal(null)
+    const cardId = newRecordId()
+    const accountId = newRecordId()
+    const pending = os.setCreditCards((prev) => [
+      ...prev,
+      {
+        id: cardId,
+        accountId,
+        name: d.name || "New Card",
+        last4: d.last4 || "0000",
+        creditLimit: Number(d.creditLimit) || 80000,
+        maxBorrowCredit: Number(d.maxBorrowCredit) || 0,
+        statementBalance: Number(d.statementBalance) || 0,
+        postStatementSpent: Number(d.postStatementSpent) || 0,
+        unpaidBalance: (Number(d.statementBalance) || 0) + (Number(d.postStatementSpent) || 0),
+        statementDate: d.statementDate,
+        dueDate: d.dueDate,
+        paidThisCycle: false,
+        borrowScheduled: false,
+        borrowedThisCycle: false,
+      },
+    ])
+    os.afterPersist(pending, () => {
+      os.toast("Card Added", d.name || "New Card", "badge-green")
+      os.setCardModal(null)
+    })
   }
 
   function openEdit(card: CreditCard) {

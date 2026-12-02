@@ -26,6 +26,7 @@ import {
 import { computeInitials } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
+import { applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
 import {
@@ -216,6 +217,11 @@ function useOsState() {
   const userIdRef = useRef<string | null>(null)
   const accountsRef = useRef<LedgerAccount[]>([])
   const persistedAccounts = useRef<LedgerAccount[]>([])
+  const transactionsRef = useRef(transactions)
+  const creditCardsRef = useRef(creditCards)
+  const cashRef = useRef(cashAccounts)
+  const borrowRef = useRef(borrowLoanBalance)
+  const savedDisplayNameRef = useRef(displayName)
   const ledgerQueue = useRef(Promise.resolve())
   const writeGen = useRef(0)
   const mountedRef = useRef(true)
@@ -226,29 +232,48 @@ function useOsState() {
     setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
   }, [])
 
+  const publishAccounts = useCallback((accounts: LedgerAccount[]) => {
+    accountsRef.current = accounts
+    const cash = cashAccountsFrom(accounts)
+    cashRef.current = cash
+    setCashAccountsState(cash)
+    setInvestmentAccountsState(investmentAccountsFrom(accounts))
+  }, [])
+
   const applySnapshot = useCallback((ledger: LedgerSnapshot) => {
-    accountsRef.current = ledger.accounts
+    publishAccounts(ledger.accounts)
     persistedAccounts.current = ledger.accounts.map((account) => ({ ...account }))
-    setCashAccountsState(cashAccountsFrom(ledger.accounts))
-    setInvestmentAccountsState(investmentAccountsFrom(ledger.accounts))
-    setBorrowLoanBalanceState(borrowLoanFrom(ledger.accounts))
+    const loan = borrowLoanFrom(ledger.accounts)
+    borrowRef.current = loan
+    setBorrowLoanBalanceState(loan)
     setBillsState([])
+    transactionsRef.current = ledger.transactions
     setTransactionsState(ledger.transactions)
+    creditCardsRef.current = ledger.creditCards
     setCreditCardsState(ledger.creditCards)
     const charts = chartsFromTransactions(ledger.transactions)
     setMonthlySeries(charts.monthlySeries)
     setCatMonthlyHistory(charts.catHistory)
     setExpenseCategories(charts.categories)
     setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
-  }, [])
+  }, [publishAccounts])
 
-  const enqueue = useCallback((work: () => Promise<void>) => {
+  const enqueue = useCallback((work: () => Promise<void>): Promise<boolean> => {
     const gen = writeGen.current
+    let settle: (ok: boolean) => void = () => {}
+    const result = new Promise<boolean>((resolve) => {
+      settle = resolve
+    })
     ledgerQueue.current = ledgerQueue.current.then(async () => {
-      if (writeGen.current !== gen) return
+      if (writeGen.current !== gen) {
+        settle(false)
+        return
+      }
       try {
         await work()
+        settle(true)
       } catch {
+        settle(false)
         writeGen.current += 1
         toast("Save failed", "Could not save to your ledger. Try again.", "badge-amber")
         const userId = userIdRef.current
@@ -272,6 +297,7 @@ function useOsState() {
         }
       }
     })
+    return result
   }, [applySnapshot, toast])
 
   const flushAccounts = useCallback(async (userId: string) => {
@@ -281,76 +307,95 @@ function useOsState() {
     persistedAccounts.current = next.map((account) => ({ ...account }))
   }, [])
 
-  const setTransactions = useCallback((updater: SetStateAction<Transaction[]>) => {
-    const box: { job: { userId: string; prev: Transaction[]; next: Transaction[] } | null } = { job: null }
-    setTransactionsState((prev) => {
-      if (supabaseEnabled && !ledgerReadyRef.current) return prev
-      const next = typeof updater === "function" ? updater(prev) : updater
-      if (next === prev) return prev
-      const userId = userIdRef.current
-      if (persistReady.current && userId) box.job = { userId, prev, next }
-      return next
-    })
-    const saved = box.job
-    if (!saved) return
-    enqueue(async () => {
-      await persistTransactions(saved.userId, saved.prev, saved.next, accountsRef.current)
-    })
-  }, [enqueue, supabaseEnabled])
-
-  const setCreditCards = useCallback((updater: SetStateAction<CreditCard[]>) => {
-    const box: { job: { userId: string; prev: CreditCard[]; next: CreditCard[]; accounts: LedgerAccount[] } | null } = { job: null }
-    setCreditCardsState((prev) => {
-      if (supabaseEnabled && !ledgerReadyRef.current) return prev
-      const next = typeof updater === "function" ? updater(prev) : updater
-      if (next === prev) return prev
-      const userId = userIdRef.current
-      if (persistReady.current && userId) {
-        const prepared = prepareCreditAccounts(next, accountsRef.current)
-        box.job = { userId, prev, next: prepared.cards, accounts: prepared.accounts }
-        return prepared.cards
+  const setTransactions = useCallback((
+    updater: SetStateAction<Transaction[]>,
+    options?: { adjustBalances?: boolean }
+  ): Promise<boolean> => {
+    if (supabaseEnabled && (!ledgerReadyRef.current || !persistReady.current || !userIdRef.current)) {
+      return Promise.resolve(false)
+    }
+    const prev = transactionsRef.current
+    const next = typeof updater === "function" ? updater(prev) : updater
+    if (next === prev) return Promise.resolve(true)
+    const adjust = supabaseEnabled && options?.adjustBalances !== false
+    const cardsBefore = creditCardsRef.current
+    const accountsBefore = accountsRef.current
+    const delta = adjust
+      ? applyTransactionBalanceDelta(prev, next, accountsBefore, cardsBefore)
+      : { accounts: accountsBefore, cards: cardsBefore }
+    transactionsRef.current = next
+    setTransactionsState(next)
+    if (delta.accounts !== accountsBefore) publishAccounts(delta.accounts)
+    if (delta.cards !== cardsBefore) {
+      creditCardsRef.current = delta.cards
+      setCreditCardsState(delta.cards)
+    }
+    if (!supabaseEnabled) return Promise.resolve(true)
+    const userId = userIdRef.current
+    if (!userId) return Promise.resolve(false)
+    return enqueue(async () => {
+      await persistTransactions(userId, prev, next, accountsRef.current)
+      if (delta.cards !== cardsBefore) {
+        await persistCreditCards(userId, cardsBefore, delta.cards, accountsRef.current)
       }
-      return next
+      if (delta.accounts !== accountsBefore) await flushAccounts(userId)
     })
-    const saved = box.job
-    if (!saved) return
-    accountsRef.current = saved.accounts
-    enqueue(async () => {
-      await flushAccounts(saved.userId)
-      await persistCreditCards(saved.userId, saved.prev, saved.next, accountsRef.current)
+  }, [enqueue, flushAccounts, publishAccounts, supabaseEnabled])
+
+  const setCreditCards = useCallback((updater: SetStateAction<CreditCard[]>): Promise<boolean> => {
+    if (supabaseEnabled && (!ledgerReadyRef.current || !persistReady.current || !userIdRef.current)) {
+      return Promise.resolve(false)
+    }
+    const prev = creditCardsRef.current
+    const requested = typeof updater === "function" ? updater(prev) : updater
+    if (requested === prev) return Promise.resolve(true)
+    let next = requested
+    if (supabaseEnabled) {
+      const prepared = prepareCreditAccounts(requested, accountsRef.current)
+      next = prepared.cards
+      accountsRef.current = prepared.accounts
+    }
+    creditCardsRef.current = next
+    setCreditCardsState(next)
+    if (!supabaseEnabled) return Promise.resolve(true)
+    const userId = userIdRef.current
+    if (!userId) return Promise.resolve(false)
+    return enqueue(async () => {
+      await flushAccounts(userId)
+      await persistCreditCards(userId, prev, next, accountsRef.current)
     })
   }, [enqueue, flushAccounts, supabaseEnabled])
 
-  const setCashAccounts = useCallback((updater: SetStateAction<typeof cashAccounts>) => {
-    const box: { job: { userId: string; accounts: LedgerAccount[] } | null } = { job: null }
-    setCashAccountsState((prev) => {
-      if (supabaseEnabled && !ledgerReadyRef.current) return prev
-      const next = typeof updater === "function" ? updater(prev) : updater
-      if (next === prev) return prev
-      const userId = userIdRef.current
-      if (persistReady.current && userId) box.job = { userId, accounts: withCashBalances(accountsRef.current, next) }
-      return next
-    })
-    const saved = box.job
-    if (!saved) return
-    accountsRef.current = saved.accounts
-    enqueue(() => flushAccounts(saved.userId))
+  const setCashAccounts = useCallback((updater: SetStateAction<typeof cashAccounts>): Promise<boolean> => {
+    if (supabaseEnabled && (!ledgerReadyRef.current || !persistReady.current || !userIdRef.current)) {
+      return Promise.resolve(false)
+    }
+    const prev = cashRef.current
+    const next = typeof updater === "function" ? updater(prev) : updater
+    if (next === prev) return Promise.resolve(true)
+    cashRef.current = next
+    setCashAccountsState(next)
+    if (!supabaseEnabled) return Promise.resolve(true)
+    const userId = userIdRef.current
+    if (!userId) return Promise.resolve(false)
+    accountsRef.current = withCashBalances(accountsRef.current, next)
+    return enqueue(() => flushAccounts(userId))
   }, [enqueue, flushAccounts, supabaseEnabled])
 
-  const setBorrowLoanBalance = useCallback((updater: SetStateAction<number>) => {
-    const box: { job: { userId: string; accounts: LedgerAccount[] } | null } = { job: null }
-    setBorrowLoanBalanceState((prev) => {
-      if (supabaseEnabled && !ledgerReadyRef.current) return prev
-      const next = typeof updater === "function" ? updater(prev) : updater
-      if (next === prev) return prev
-      const userId = userIdRef.current
-      if (persistReady.current && userId) box.job = { userId, accounts: withBorrowLoan(accountsRef.current, next) }
-      return next
-    })
-    const saved = box.job
-    if (!saved) return
-    accountsRef.current = saved.accounts
-    enqueue(() => flushAccounts(saved.userId))
+  const setBorrowLoanBalance = useCallback((updater: SetStateAction<number>): Promise<boolean> => {
+    if (supabaseEnabled && (!ledgerReadyRef.current || !persistReady.current || !userIdRef.current)) {
+      return Promise.resolve(false)
+    }
+    const prev = borrowRef.current
+    const next = typeof updater === "function" ? updater(prev) : updater
+    if (next === prev) return Promise.resolve(true)
+    borrowRef.current = next
+    setBorrowLoanBalanceState(next)
+    if (!supabaseEnabled) return Promise.resolve(true)
+    const userId = userIdRef.current
+    if (!userId) return Promise.resolve(false)
+    accountsRef.current = withBorrowLoan(accountsRef.current, next)
+    return enqueue(() => flushAccounts(userId))
   }, [enqueue, flushAccounts, supabaseEnabled])
 
   const setBills = useCallback((updater: SetStateAction<Bill[]>) => {
@@ -385,6 +430,13 @@ function useOsState() {
         setSession(nextSession)
         return
       }
+      if (event === "USER_UPDATED" && nextSession && loadedFor === nextSession.user.id) {
+        setSession(nextSession)
+        const named = displayNameFromUser(nextSession.user)
+        savedDisplayNameRef.current = named
+        setDisplayName(named)
+        return
+      }
       setSession(nextSession)
       const userId = nextSession?.user.id ?? null
       userIdRef.current = userId
@@ -395,6 +447,10 @@ function useOsState() {
         loadedFor = null
         accountsRef.current = []
         persistedAccounts.current = []
+        transactionsRef.current = []
+        creditCardsRef.current = []
+        cashRef.current = []
+        borrowRef.current = 0
         setTransactionsState([])
         setCreditCardsState([])
         setCashAccountsState([])
@@ -404,7 +460,9 @@ function useOsState() {
         setAuthReady(true)
         return
       }
-      setDisplayName(displayNameFromUser(nextSession.user))
+      const named = displayNameFromUser(nextSession.user)
+      savedDisplayNameRef.current = named
+      setDisplayName(named)
       if (loadedFor === userId) {
         persistReady.current = true
         ledgerReadyRef.current = true
@@ -567,6 +625,56 @@ function useOsState() {
     if (supabase) await supabase.auth.signOut()
     setSession(null)
   }, [])
+
+  const savePreferences = useCallback(async () => {
+    const trimmed = displayName.trim()
+    if (!trimmed) {
+      toast("Display name required", "Enter a display name.", "badge-amber")
+      return false
+    }
+    if (!supabaseEnabled) {
+      setDisplayName(trimmed)
+      toast("Preferences saved", "Preview session only — nothing is stored", "badge-green")
+      return true
+    }
+    const previous = savedDisplayNameRef.current
+    setDisplayName(trimmed)
+    const supabase = getSupabase()
+    if (!supabase) {
+      setDisplayName(previous)
+      toast("Save failed", "Could not save your display name. Try again.", "badge-amber")
+      return false
+    }
+    try {
+      const { data, error } = await supabase.auth.updateUser({ data: { display_name: trimmed } })
+      const meta = data.user?.user_metadata as { display_name?: string } | undefined
+      const saved = String(meta?.display_name ?? "").trim()
+      if (error || !data.user || saved !== trimmed) {
+        setDisplayName(previous)
+        toast("Save failed", "Could not save your display name. Try again.", "badge-amber")
+        return false
+      }
+      savedDisplayNameRef.current = displayNameFromUser(data.user)
+      setDisplayName(savedDisplayNameRef.current)
+      toast("Preferences saved", "Display name saved to your account.", "badge-green")
+      return true
+    } catch {
+      setDisplayName(previous)
+      toast("Save failed", "Could not save your display name. Try again.", "badge-amber")
+      return false
+    }
+  }, [displayName, supabaseEnabled, toast])
+
+  const afterPersist = useCallback((writes: Promise<boolean> | Promise<boolean>[], done: () => void) => {
+    if (!supabaseEnabled) {
+      done()
+      return
+    }
+    const pending = Array.isArray(writes) ? writes : [writes]
+    void Promise.all(pending).then((flags) => {
+      if (flags.every(Boolean)) done()
+    })
+  }, [supabaseEnabled])
 
   const updateAccountPassword = useCallback(
     async (next: string, confirm: string) => {
@@ -739,6 +847,8 @@ function useOsState() {
     changePassword,
     displayName,
     setDisplayName,
+    savePreferences,
+    afterPersist,
     initials,
     todayISO,
     timeframe,

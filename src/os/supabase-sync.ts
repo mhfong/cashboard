@@ -28,6 +28,34 @@ function saveError(): Error {
   return new Error("Could not save to your ledger. Try again.")
 }
 
+// An RLS-filtered upsert or delete can return no error and zero rows.
+export function requireAffectedRows(data: unknown, expected: number): void {
+  if (!Array.isArray(data) || data.length !== expected) throw saveError()
+}
+
+async function upsertRows<T extends { id: string }>(
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  table: "accounts" | "credit_cards" | "transactions",
+  rows: T[]
+): Promise<void> {
+  if (!rows.length) return
+  const { data, error } = await supabase.from(table).upsert(rows, { onConflict: "id" }).select("id")
+  if (error) throw saveError()
+  requireAffectedRows(data, rows.length)
+}
+
+async function deleteRows(
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  table: "accounts" | "credit_cards" | "transactions",
+  userId: string,
+  ids: string[]
+): Promise<void> {
+  if (!ids.length) return
+  const { data, error } = await supabase.from(table).delete().eq("owner_id", userId).in("id", ids).select("id")
+  if (error) throw saveError()
+  requireAffectedRows(data, ids.length)
+}
+
 function loadError(): Error {
   return new Error("Couldn't load ledger.")
 }
@@ -62,22 +90,8 @@ export async function persistAccounts(
   const supabase = getSupabase()
   if (!supabase || prev === next) return
   const { inserted, updated, deleted } = diffById(prev, next, sameAccount)
-  const upserts = [...inserted, ...updated].map((account) => rowFromAccount(account, userId))
-  if (upserts.length) {
-    const { error } = await supabase.from("accounts").upsert(upserts, { onConflict: "id" })
-    if (error) throw saveError()
-  }
-  if (deleted.length) {
-    const { error } = await supabase
-      .from("accounts")
-      .delete()
-      .eq("owner_id", userId)
-      .in(
-        "id",
-        deleted.map((account) => account.id)
-      )
-    if (error) throw saveError()
-  }
+  await upsertRows(supabase, "accounts", [...inserted, ...updated].map((account) => rowFromAccount(account, userId)))
+  await deleteRows(supabase, "accounts", userId, deleted.map((account) => account.id))
 }
 
 export async function persistTransactions(
@@ -89,22 +103,8 @@ export async function persistTransactions(
   const supabase = getSupabase()
   if (!supabase || prev === next) return
   const { inserted, updated, deleted } = diffById(prev, next, sameTransaction)
-  const upserts = [...inserted, ...updated].map((tx) => rowFromTransaction(tx, userId, accounts))
-  if (upserts.length) {
-    const { error } = await supabase.from("transactions").upsert(upserts, { onConflict: "id" })
-    if (error) throw saveError()
-  }
-  if (deleted.length) {
-    const { error } = await supabase
-      .from("transactions")
-      .delete()
-      .eq("owner_id", userId)
-      .in(
-        "id",
-        deleted.map((tx) => tx.id)
-      )
-    if (error) throw saveError()
-  }
+  await upsertRows(supabase, "transactions", [...inserted, ...updated].map((tx) => rowFromTransaction(tx, userId, accounts)))
+  await deleteRows(supabase, "transactions", userId, deleted.map((tx) => tx.id))
 }
 
 export async function persistCreditCards(
@@ -120,28 +120,12 @@ export async function persistCreditCards(
   const touched = new Set(
     [...inserted, ...updated].map((card) => card.accountId).filter((id): id is string => Boolean(id))
   )
-  const accountRows = prepared.accounts
-    .filter((account) => touched.has(account.id))
-    .map((account) => rowFromCreditAccount(account, userId))
-  if (accountRows.length) {
-    const { error } = await supabase.from("accounts").upsert(accountRows, { onConflict: "id" })
-    if (error) throw saveError()
-  }
-  const cardRows = [...inserted, ...updated].map((card) => rowFromCard(card, userId))
-  if (cardRows.length) {
-    const { error } = await supabase.from("credit_cards").upsert(cardRows, { onConflict: "id" })
-    if (error) throw saveError()
-  }
-  if (deleted.length) {
-    const { error } = await supabase
-      .from("credit_cards")
-      .delete()
-      .eq("owner_id", userId)
-      .in(
-        "id",
-        deleted.map((card) => card.id)
-      )
-    if (error) throw saveError()
-  }
+  await upsertRows(
+    supabase,
+    "accounts",
+    prepared.accounts.filter((account) => touched.has(account.id)).map((account) => rowFromCreditAccount(account, userId))
+  )
+  await upsertRows(supabase, "credit_cards", [...inserted, ...updated].map((card) => rowFromCard(card, userId)))
+  await deleteRows(supabase, "credit_cards", userId, deleted.map((card) => card.id))
   return prepared.accounts
 }

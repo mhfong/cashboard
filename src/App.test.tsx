@@ -104,6 +104,17 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("CHK + SAV")).not.toBeInTheDocument()
   })
 
+  it("keeps settings preferences session-only when auth is off", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+    const name = screen.getByLabelText("Display Name")
+    await user.clear(name)
+    await user.type(name, "Preview Person")
+    await user.click(screen.getByRole("button", { name: "Save preferences" }))
+    expect(screen.getByText("Preview session only — nothing is stored")).toBeInTheDocument()
+    expect(screen.getByText("Preview Person")).toBeInTheDocument()
+  })
+
   it("has no currency switcher in settings or the sidebar", () => {
     renderAt("/settings")
     expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument()
