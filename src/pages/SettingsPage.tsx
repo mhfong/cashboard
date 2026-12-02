@@ -10,9 +10,9 @@ export function SettingsPage() {
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
 
-  function onSavePreferences(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    os.toast("Preferences saved", "Preview session only — nothing is stored", "badge-green")
+  function onSavePreferences(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
+    void os.savePreferences()
   }
 
   function onChangePassword(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +118,7 @@ export function SettingsPage() {
           <button
             type="button"
             className="flex-1 cursor-pointer rounded-lg bg-accent-orange px-4 py-2.5 text-xs font-semibold text-[#13151a] transition-colors hover:bg-[#eda772] sm:flex-none"
-            onClick={() => os.toast("Preferences saved", "Preview session only — nothing is stored", "badge-green")}
+            onClick={() => onSavePreferences()}
           >
             Save preferences
           </button>

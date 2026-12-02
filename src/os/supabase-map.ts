@@ -41,6 +41,8 @@ export type CreditAccountRow = {
   currency: string
   is_active: boolean
   notes: string | null
+  book_balance: number | null
+  borrow_loan_balance: number | null
 }
 
 export type CreditCardRow = {
@@ -190,6 +192,8 @@ export function rowFromCreditAccount(account: LedgerAccount, ownerId: string): C
     currency: account.currency || CURRENCY,
     is_active: account.isActive,
     notes: account.notes,
+    book_balance: account.bookBalance,
+    borrow_loan_balance: account.borrowLoanBalance,
   }
 }
 
@@ -377,7 +381,7 @@ export function rowFromCard(card: CreditCard, ownerId: string): CreditCardRow {
   }
 }
 
-function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): LedgerAccount | undefined {
+export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): LedgerAccount | undefined {
   if (tx.accountId) {
     const byId = accounts.find((account) => account.id === tx.accountId)
     if (byId) return byId
