@@ -6,6 +6,7 @@ import { addDaysIso, daysBetweenIso, formatCardLast4, formatHkdInt, parseIsoDate
 import {
   TL_COL_EVENT,
   dueCountdownLabel,
+  creditCashAccounts,
   getCardPostSpent,
   getCardStatementDue,
   nextIncomeIso,
@@ -69,7 +70,7 @@ export function BillingPage() {
     const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
     if (maxBorrow <= 0) return
     const prevCard = card
-    const prevCash = os.cashAccounts[0]?.balance
+    const prevCashAccounts = os.cashAccounts
     const prevLoan = os.borrowLoanBalance
     const txId = nextTxId(os.transactions)
     os.setCreditCards((prev) =>
@@ -84,9 +85,7 @@ export function BillingPage() {
         }
       })
     )
-    os.setCashAccounts((prev) =>
-      prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
-    )
+    os.setCashAccounts((prev) => creditCashAccounts(prev, maxBorrow))
     os.setBorrowLoanBalance((v) => v + maxBorrow)
     os.setTransactions((prev) => [
       {
@@ -106,9 +105,7 @@ export function BillingPage() {
       "badge-purple",
       () => {
         os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
-        os.setCashAccounts((prev) =>
-          prev.map((account, i) => (i === 0 && prevCash != null ? { ...account, balance: prevCash } : account))
-        )
+        os.setCashAccounts(prevCashAccounts)
         os.setBorrowLoanBalance(prevLoan)
         os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
       }

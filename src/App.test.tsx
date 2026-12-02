@@ -297,6 +297,18 @@ describe("CashBoard shell", () => {
     expect(screen.getByTitle("HSBC Red Payment Due · HK$ 12,580 (2026-11-26)")).toBeInTheDocument()
   })
 
+  it("raises cash and loan together when borrowing", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+    const mix = screen.getByLabelText("Net Balance mix")
+    expect(within(mix).getAllByTitle("Cash: HK$ 68,400").length).toBeGreaterThan(0)
+    expect(within(mix).getAllByTitle("Loan: HK$ 43,300").length).toBeGreaterThan(0)
+    await user.click(screen.getAllByRole("button", { name: "Borrow" })[0]!)
+    expect(screen.getByText("Borrow Completed")).toBeInTheDocument()
+    expect(within(mix).getAllByTitle("Cash: HK$ 86,400").length).toBeGreaterThan(0)
+    expect(within(mix).getAllByTitle("Loan: HK$ 79,300").length).toBeGreaterThan(0)
+  })
+
   it("quotes US holdings in USD on the investment page", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)

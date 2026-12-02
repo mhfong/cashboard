@@ -3,6 +3,7 @@ import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt } from "@/os/for
 import { isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
 import type {
   Bill,
+  CashAccount,
   CreditCard,
   ExpenseCategory,
   HealthOverride,
@@ -26,6 +27,15 @@ export function getCardPostSpent(card: CreditCard): number {
 
 export function getCardTotalSpent(card: CreditCard): number {
   return getCardStatementDue(card) + getCardPostSpent(card)
+}
+
+export function creditCashAccounts(accounts: CashAccount[], amount: number): CashAccount[] {
+  if (!accounts.length) {
+    return [{ id: "cash-checking", name: "Cash", balance: amount }]
+  }
+  return accounts.map((account, index) =>
+    index === 0 ? { ...account, balance: account.balance + amount } : account
+  )
 }
 
 export function getCardBorrowDate(card: CreditCard): string | null {
