@@ -21,6 +21,7 @@ const ALIASES: Record<string, string> = {
   "mox savings vault": "MOX",
   ibkr: "IBKR",
   "ibkr hkd": "IBKR",
+  sc: "SC Mastercard",
   "sc cathay mastercard": "SC Mastercard",
   "hsbc checking": "Others",
 }

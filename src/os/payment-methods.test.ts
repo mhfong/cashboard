@@ -15,6 +15,7 @@ describe("payment method options", () => {
     expect(canonicalPaymentMethod("Other")).toBe("Others")
     expect(canonicalPaymentMethod("Payme")).toBe("PayMe")
     expect(canonicalPaymentMethod("Mox Credit")).toBe("MOX")
+    expect(canonicalPaymentMethod("SC")).toBe("SC Mastercard")
     expect(canonicalPaymentMethod("IBKR HKD")).toBe("IBKR")
     expect(canonicalPaymentMethod("HSBC Checking")).toBe("Others")
     expect(canonicalPaymentMethod("DBS Eminent")).toBe("DBS Eminent")

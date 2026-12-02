@@ -32,7 +32,8 @@ export function sourceAliasesForCardName(name: string): string[] {
     aliases.add("mox")
     aliases.add("mox credit")
   }
-  if (n.includes("cathay") || (n.includes("sc") && n.includes("mastercard"))) {
+  if (n === "sc" || n.includes("cathay") || (n.includes("sc") && n.includes("mastercard"))) {
+    aliases.add("sc")
     aliases.add("sc mastercard")
     aliases.add("sc cathay mastercard")
   }

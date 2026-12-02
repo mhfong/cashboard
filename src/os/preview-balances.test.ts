@@ -108,10 +108,12 @@ describe("post-statement expense status", () => {
         tx({ id: "fixture-c", date: "1999-06-03", amount: -4, source: "Cash", status: "Paid" }),
         tx({ id: "fixture-d", date: "1999-06-03", amount: 4, source: "HSBC Red", status: "Settled" }),
         tx({ id: "fixture-e", date: "1999-07-02", amount: -4, source: "MOX", status: "Paid" }),
+        tx({ id: "fixture-f", date: "1999-06-03", amount: -4, source: "SC Mastercard", status: "Paid" }),
       ],
       [
         { ...cards[0]!, id: "fixture-red", name: "HSBC Red", statementDate: "1999-06-01" },
-        { ...cards[0]!, id: "fixture-mox", name: "Mox Credit", statementDate: "1999-07-01" },
+        { ...cards[0]!, id: "fixture-mox", name: "MOX", statementDate: "1999-07-01" },
+        { ...cards[0]!, id: "fixture-sc", name: "SC", statementDate: "1999-06-01" },
       ]
     )
     expect(rows.find((row) => row.id === "fixture-a")?.status).toBe("Pending")
@@ -119,6 +121,7 @@ describe("post-statement expense status", () => {
     expect(rows.find((row) => row.id === "fixture-c")?.status).toBe("Paid")
     expect(rows.find((row) => row.id === "fixture-d")?.status).toBe("Settled")
     expect(rows.find((row) => row.id === "fixture-e")?.status).toBe("Pending")
+    expect(rows.find((row) => row.id === "fixture-f")?.status).toBe("Pending")
   })
 })
 
