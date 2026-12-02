@@ -60,22 +60,46 @@ function loadError(): Error {
   return new Error("Couldn't load ledger.")
 }
 
+// PostgREST returns at most 1000 rows when a select does not set its own range.
+const PAGE_SIZE = 1000
+
+type LedgerTable = "accounts" | "credit_cards" | "transactions"
+
+async function fetchAllRows(
+  supabase: NonNullable<ReturnType<typeof getSupabase>>,
+  table: LedgerTable,
+  userId: string
+): Promise<unknown[]> {
+  const rows: unknown[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select("*")
+      .eq("owner_id", userId)
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1)
+    if (error) throw loadError()
+    const page = Array.isArray(data) ? data : []
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) return rows
+  }
+}
+
 export async function loadLedger(userId: string): Promise<LedgerSnapshot> {
   const supabase = getSupabase()
   if (!supabase) return { accounts: [], transactions: [], creditCards: [] }
-  const [accountRes, cardRes, txRes] = await Promise.all([
-    supabase.from("accounts").select("*").eq("owner_id", userId),
-    supabase.from("credit_cards").select("*").eq("owner_id", userId),
-    supabase.from("transactions").select("*").eq("owner_id", userId),
+  const [accountRows, cardRows, txRows] = await Promise.all([
+    fetchAllRows(supabase, "accounts", userId),
+    fetchAllRows(supabase, "credit_cards", userId),
+    fetchAllRows(supabase, "transactions", userId),
   ])
-  if (accountRes.error || cardRes.error || txRes.error) throw loadError()
-  const accounts = ((accountRes.data ?? []) as AccountRow[])
+  const accounts = (accountRows as AccountRow[])
     .map((row) => accountFromRow(row))
     .filter((account): account is LedgerAccount => Boolean(account))
-  const creditCards = ((cardRes.data ?? []) as CreditCardRow[])
+  const creditCards = (cardRows as CreditCardRow[])
     .map((row) => cardFromRow(row))
     .filter((card): card is CreditCard => Boolean(card))
-  const transactions = ((txRes.data ?? []) as TransactionRow[])
+  const transactions = (txRows as TransactionRow[])
     .map((row) => transactionFromRow(row))
     .filter((tx): tx is Transaction => Boolean(tx))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
