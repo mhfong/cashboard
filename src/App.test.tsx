@@ -77,10 +77,13 @@ describe("CashBoard shell", () => {
     expect(screen.queryByRole("button", { name: /unlock dashboard layout/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
     expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
+    expect(document.querySelector('[data-cat-id="cat-loan"]')).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
     expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))
     expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
   })
 
   it("lets the user refresh sample data from the header", async () => {

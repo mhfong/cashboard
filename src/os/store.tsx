@@ -17,6 +17,7 @@ import {
   CREDIT_CARDS,
   DEFAULT_DISPLAY_NAME,
   DEFAULT_KPI_ORDER,
+  DEFAULT_PIE_HIDDEN_IDS,
   EXPENSE_CATEGORIES,
   INVESTMENT_ACCOUNTS,
   MONTHLY_SERIES,
@@ -106,11 +107,13 @@ function readCatOrder(): ExpenseCategory[] {
 
 function readPieHiddenIds(): string[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(PIE_HIDDEN_KEY) || "[]") as unknown
-    if (!Array.isArray(saved)) return []
+    const raw = localStorage.getItem(PIE_HIDDEN_KEY)
+    if (raw == null) return [...DEFAULT_PIE_HIDDEN_IDS]
+    const saved = JSON.parse(raw) as unknown
+    if (!Array.isArray(saved)) return [...DEFAULT_PIE_HIDDEN_IDS]
     return saved.filter((id): id is string => typeof id === "string")
   } catch {
-    return []
+    return [...DEFAULT_PIE_HIDDEN_IDS]
   }
 }
 

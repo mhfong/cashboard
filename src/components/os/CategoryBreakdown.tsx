@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { Check, Eye, EyeOff, SquarePen } from "lucide-react"
+import { DEFAULT_PIE_HIDDEN_IDS } from "@/os/dummy.ts"
 import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategorySpend } from "@/os/logic.ts"
@@ -47,6 +48,9 @@ export function CategoryBreakdown() {
   const month = history[Math.max(0, Math.min(history.length - 1, os.catMonthIndex))]
   const cats = monthCategorySpend(os.expenseCategories, os.catMonthIndex, history)
   const hidden = useMemo(() => new Set(os.pieHiddenIds), [os.pieHiddenIds])
+  const defaultPieHidden =
+    os.pieHiddenIds.length === DEFAULT_PIE_HIDDEN_IDS.length &&
+    DEFAULT_PIE_HIDDEN_IDS.every((id) => hidden.has(id))
   const wrapperRef = useRef<HTMLDivElement>(null)
   const treemapRef = useRef<HTMLDivElement>(null)
   const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
@@ -505,7 +509,7 @@ export function CategoryBreakdown() {
           </div>
         </div>
       </div>
-      {editing || os.pieHiddenIds.length > 0 ? (
+      {editing || !defaultPieHidden ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
             <span className="text-[#64748b]">
@@ -514,8 +518,8 @@ export function CategoryBreakdown() {
           ) : (
             <span />
           )}
-          {os.pieHiddenIds.length ? (
-            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
+          {!defaultPieHidden ? (
+            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([...DEFAULT_PIE_HIDDEN_IDS])}>Reset excluded</button>
           ) : null}
         </div>
       ) : null}

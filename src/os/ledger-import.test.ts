@@ -139,6 +139,22 @@ describe("chartsFromTransactions", () => {
     ])
     expect(charts.catHistory[0]?.spentById["cat-other"]).toBe(4)
   })
+
+  it("puts Loan expenses on the Loan pie category", () => {
+    const charts = chartsFromTransactions([
+      {
+        id: "fixture-loan",
+        date: "1999-03-01",
+        description: "fixture borrow",
+        category: "Loan",
+        status: "Paid",
+        amount: -8,
+        source: "HSBC Red",
+      },
+    ])
+    expect(charts.catHistory[0]?.spentById["cat-loan"]).toBe(8)
+    expect(charts.categories.find((cat) => cat.id === "cat-loan")?.spent).toBe(8)
+  })
 })
 
 describe("comboAxis", () => {

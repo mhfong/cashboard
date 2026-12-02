@@ -99,38 +99,41 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   { id: "cat-tax", name: "Tax", categoryKey: "Tax", spent: 0, baseSpent: 0, monthlyAvg: 1500 },
   { id: "cat-home", name: "Home", categoryKey: "Home", spent: 14500, baseSpent: 14500, monthlyAvg: 17500 },
   { id: "cat-other", name: "Others", categoryKey: "Others", spent: 900, baseSpent: 900, monthlyAvg: 3000 },
+  { id: "cat-loan", name: "Loan", categoryKey: "Loan", spent: 0, baseSpent: 0, monthlyAvg: 0 },
 ]
+
+export const DEFAULT_PIE_HIDDEN_IDS = ["cat-loan"]
 
 export const CAT_MONTHLY_HISTORY: MonthHistory[] = [
   {
     key: "2026-06",
     label: "Jun 2026",
-    spentById: { "cat-food": 5820, "cat-cards": 1450, "cat-travel": 2100, "cat-transport": 1760, "cat-entertainment": 2240, "cat-bills": 2860, "cat-gambling": 400, "cat-tax": 0, "cat-home": 14500, "cat-other": 2070 },
+    spentById: { "cat-food": 5820, "cat-cards": 1450, "cat-travel": 2100, "cat-transport": 1760, "cat-entertainment": 2240, "cat-bills": 2860, "cat-gambling": 400, "cat-tax": 0, "cat-home": 14500, "cat-loan": 0, "cat-other": 2070 },
   },
   {
     key: "2026-07",
     label: "Jul 2026",
-    spentById: { "cat-food": 6420, "cat-cards": 1850, "cat-travel": 3950, "cat-transport": 1920, "cat-entertainment": 2680, "cat-bills": 2940, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-other": 1480 },
+    spentById: { "cat-food": 6420, "cat-cards": 1850, "cat-travel": 3950, "cat-transport": 1920, "cat-entertainment": 2680, "cat-bills": 2940, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-loan": 0, "cat-other": 1480 },
   },
   {
     key: "2026-08",
     label: "Aug 2026",
-    spentById: { "cat-food": 5490, "cat-cards": 1200, "cat-travel": 1400, "cat-transport": 1810, "cat-entertainment": 1950, "cat-bills": 2790, "cat-gambling": 200, "cat-tax": 0, "cat-home": 14500, "cat-other": 1560 },
+    spentById: { "cat-food": 5490, "cat-cards": 1200, "cat-travel": 1400, "cat-transport": 1810, "cat-entertainment": 1950, "cat-bills": 2790, "cat-gambling": 200, "cat-tax": 0, "cat-home": 14500, "cat-loan": 0, "cat-other": 1560 },
   },
   {
     key: "2026-09",
     label: "Sep 2026",
-    spentById: { "cat-food": 5960, "cat-cards": 2150, "cat-travel": 980, "cat-transport": 1790, "cat-entertainment": 1820, "cat-bills": 2640, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-other": 1360 },
+    spentById: { "cat-food": 5960, "cat-cards": 2150, "cat-travel": 980, "cat-transport": 1790, "cat-entertainment": 1820, "cat-bills": 2640, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-loan": 0, "cat-other": 1360 },
   },
   {
     key: "2026-10",
     label: "Oct 2026",
-    spentById: { "cat-food": 6380, "cat-cards": 1900, "cat-travel": 2450, "cat-transport": 1910, "cat-entertainment": 2120, "cat-bills": 2480, "cat-gambling": 0, "cat-tax": 1500, "cat-home": 14500, "cat-other": 1160 },
+    spentById: { "cat-food": 6380, "cat-cards": 1900, "cat-travel": 2450, "cat-transport": 1910, "cat-entertainment": 2120, "cat-bills": 2480, "cat-gambling": 0, "cat-tax": 1500, "cat-home": 14500, "cat-loan": 0, "cat-other": 1160 },
   },
   {
     key: "2026-11",
     label: "Nov 2026",
-    spentById: { "cat-food": 7140, "cat-cards": 2300, "cat-travel": 5880, "cat-transport": 1840, "cat-entertainment": 1650, "cat-bills": 1230, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-other": 900 },
+    spentById: { "cat-food": 7140, "cat-cards": 2300, "cat-travel": 5880, "cat-transport": 1840, "cat-entertainment": 1650, "cat-bills": 1230, "cat-gambling": 0, "cat-tax": 0, "cat-home": 14500, "cat-loan": 0, "cat-other": 900 },
   },
 ]
 
