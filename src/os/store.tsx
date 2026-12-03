@@ -212,6 +212,7 @@ function useOsState() {
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [viewEpoch, setViewEpoch] = useState(0)
+  const [ledgerRefreshing, setLedgerRefreshing] = useState(false)
   const persistReady = useRef(false)
   const ledgerReadyRef = useRef(!supabaseEnabled)
   const userIdRef = useRef<string | null>(null)
@@ -225,6 +226,8 @@ function useOsState() {
   const ledgerQueue = useRef(Promise.resolve())
   const writeGen = useRef(0)
   const mountedRef = useRef(true)
+  const previewLoadGen = useRef(0)
+  const refreshingRef = useRef(false)
 
   const initials = computeInitials(displayName)
   const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
@@ -257,6 +260,46 @@ function useOsState() {
     setExpenseCategories(charts.categories)
     setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
   }, [publishAccounts])
+
+  const adoptLedger = useCallback((ledger: LedgerSnapshot) => {
+    applySnapshot(ledger)
+    const today = hongKongTodayIso()
+    setTodayISO(today)
+    const parts = isoDateParts(today)
+    if (parts) {
+      setCalYear(parts.year)
+      setCalMonth(parts.month - 1)
+      setSelectedCalDay(parts.day)
+    }
+  }, [applySnapshot])
+
+  const applyDummyLedger = useCallback(() => {
+    const cash = CASH_ACCOUNTS.map((account) => ({ ...account }))
+    const cards = CREDIT_CARDS.map((card) => ({ ...card }))
+    const txs = TRANSACTIONS.map((tx) => ({ ...tx }))
+    cashRef.current = cash
+    setCashAccountsState(cash)
+    setInvestmentAccountsState(INVESTMENT_ACCOUNTS.map((account) => ({ ...account })))
+    creditCardsRef.current = cards
+    setCreditCardsState(cards)
+    setBillsState(BILLS.map((bill) => ({ ...bill })))
+    transactionsRef.current = txs
+    setTransactionsState(txs)
+    setMonthlySeries(MONTHLY_SERIES.map((point) => ({ ...point })))
+    setCatMonthlyHistory(CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } })))
+    setExpenseCategories(readCatOrder())
+    setCatMonthIndex(Math.max(0, CAT_MONTHLY_HISTORY.length - 1))
+    borrowRef.current = 10000
+    setBorrowLoanBalanceState(10000)
+    const today = TODAY_ISO
+    setTodayISO(today)
+    const parts = isoDateParts(today)
+    if (parts) {
+      setCalYear(parts.year)
+      setCalMonth(parts.month - 1)
+      setSelectedCalDay(parts.day)
+    }
+  }, [])
 
   const enqueue = useCallback((work: () => Promise<void>): Promise<boolean> => {
     const gen = writeGen.current
@@ -474,15 +517,7 @@ function useOsState() {
         const ledger = await loadLedger(nextSession.user.id)
         if (cancelled) return
         loadedFor = userId
-        applySnapshot(ledger)
-        const today = hongKongTodayIso()
-        setTodayISO(today)
-        const parts = isoDateParts(today)
-        if (parts) {
-          setCalYear(parts.year)
-          setCalMonth(parts.month - 1)
-          setSelectedCalDay(parts.day)
-        }
+        adoptLedger(ledger)
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -507,72 +542,114 @@ function useOsState() {
       cancelled = true
       data.subscription.unsubscribe()
     }
-  }, [applySnapshot, toast])
+  }, [adoptLedger, toast])
+
+  const loadLocalPreview = useCallback(async (gen: number) => {
+    if (supabaseEnabled) return
+    if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
+    const stale = () => previewLoadGen.current !== gen
+    try {
+      const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
+        fetch("/__local/transactions.csv"),
+        fetch("/__local/category-remap.json").catch(() => null),
+        fetch("/__local/balances.json").catch(() => null),
+      ])
+      let overlaidCards: CreditCard[] | null = null
+      if (balancesResponse?.ok) {
+        try {
+          const overlay = applyPreviewBalancesOverlay(
+            CASH_ACCOUNTS.map((account) => ({ ...account })),
+            CREDIT_CARDS.map((card) => ({ ...card })),
+            await balancesResponse.json()
+          )
+          if (!stale()) {
+            overlaidCards = overlay.creditCards
+            setCashAccounts(overlay.cashAccounts)
+            setCreditCards(overlay.creditCards)
+            if (overlay.previewTodayISO) {
+              setTodayISO(overlay.previewTodayISO)
+              const parts = isoDateParts(overlay.previewTodayISO)
+              if (parts) {
+                setCalYear(parts.year)
+                setCalMonth(parts.month - 1)
+                setSelectedCalDay(parts.day)
+              }
+            }
+          }
+        } catch {
+          overlaidCards = null
+        }
+      }
+      if (!csvResponse.ok || stale()) return
+      let remap = {}
+      if (remapResponse?.ok) {
+        try {
+          remap = parseEntertainmentRemapFile(await remapResponse.json())
+        } catch {
+          remap = {}
+        }
+      }
+      const parsed = parseLedgerCsv(await csvResponse.text(), remap)
+      if (stale() || !parsed.transactions.length) return
+      const nextTransactions = overlaidCards
+        ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
+        : parsed.transactions
+      setTransactions(nextTransactions)
+      setMonthlySeries(parsed.monthlySeries)
+      setCatMonthlyHistory(parsed.catHistory)
+      setExpenseCategories(parsed.categories)
+      setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
+    } catch {
+      // Keep dummy data when the gitignored local file is absent.
+    }
+  }, [setCashAccounts, setCreditCards, setTransactions, supabaseEnabled])
 
   useEffect(() => {
     if (supabaseEnabled) return
-    if (!import.meta.env.DEV || import.meta.env.MODE === "test") return
-    let cancelled = false
-    void (async () => {
-      try {
-        const [csvResponse, remapResponse, balancesResponse] = await Promise.all([
-          fetch("/__local/transactions.csv"),
-          fetch("/__local/category-remap.json").catch(() => null),
-          fetch("/__local/balances.json").catch(() => null),
-        ])
-        let overlaidCards: CreditCard[] | null = null
-        if (balancesResponse?.ok) {
-          try {
-            const overlay = applyPreviewBalancesOverlay(
-              CASH_ACCOUNTS.map((account) => ({ ...account })),
-              CREDIT_CARDS.map((card) => ({ ...card })),
-              await balancesResponse.json()
-            )
-            if (!cancelled) {
-              overlaidCards = overlay.creditCards
-              setCashAccounts(overlay.cashAccounts)
-              setCreditCards(overlay.creditCards)
-              if (overlay.previewTodayISO) {
-                setTodayISO(overlay.previewTodayISO)
-                const parts = isoDateParts(overlay.previewTodayISO)
-                if (parts) {
-                  setCalYear(parts.year)
-                  setCalMonth(parts.month - 1)
-                  setSelectedCalDay(parts.day)
-                }
-              }
-            }
-          } catch {
-            overlaidCards = null
-          }
-        }
-        if (!csvResponse.ok) return
-        let remap = {}
-        if (remapResponse?.ok) {
-          try {
-            remap = parseEntertainmentRemapFile(await remapResponse.json())
-          } catch {
-            remap = {}
-          }
-        }
-        const parsed = parseLedgerCsv(await csvResponse.text(), remap)
-        if (cancelled || !parsed.transactions.length) return
-        const transactions = overlaidCards
-          ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
-          : parsed.transactions
-        setTransactions(transactions)
-        setMonthlySeries(parsed.monthlySeries)
-        setCatMonthlyHistory(parsed.catHistory)
-        setExpenseCategories(parsed.categories)
-        setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
-      } catch {
-        // Keep dummy data when the gitignored local file is absent.
-      }
-    })()
+    const gen = ++previewLoadGen.current
+    void loadLocalPreview(gen)
     return () => {
-      cancelled = true
+      previewLoadGen.current += 1
     }
-  }, [setCashAccounts, setCreditCards, setTransactions, supabaseEnabled])
+  }, [loadLocalPreview, supabaseEnabled])
+
+  const refreshLedger = useCallback(async () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    setLedgerRefreshing(true)
+    setCardModal(null)
+    setTxModal(null)
+    setDeleteTxId(null)
+    setTxDrawerId(null)
+    try {
+      if (!supabaseEnabled) {
+        applyDummyLedger()
+        const gen = ++previewLoadGen.current
+        await loadLocalPreview(gen)
+        return
+      }
+      const userId = userIdRef.current
+      if (!userId) return
+      const gen = writeGen.current
+      await ledgerQueue.current
+      if (!mountedRef.current || writeGen.current !== gen) return
+      const ledger = await loadLedger(userId)
+      if (!mountedRef.current || writeGen.current !== gen) return
+      adoptLedger(ledger)
+      persistReady.current = true
+      ledgerReadyRef.current = true
+      setLedgerReady(true)
+    } catch {
+      if (!mountedRef.current) return
+      persistReady.current = false
+      ledgerReadyRef.current = false
+      setLedgerReady(false)
+      toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
+    } finally {
+      refreshingRef.current = false
+      if (mountedRef.current) setLedgerRefreshing(false)
+    }
+  }, [adoptLedger, applyDummyLedger, loadLocalPreview, supabaseEnabled, toast])
 
   const liveCharts = useMemo(
     () => (supabaseEnabled ? chartsFromTransactions(transactions) : null),
@@ -930,6 +1007,8 @@ function useOsState() {
     drillToCategory,
     resetTxFilters,
     resetPageFilters,
+    ledgerRefreshing,
+    refreshLedger,
     viewEpoch,
     txModal,
     setTxModal,

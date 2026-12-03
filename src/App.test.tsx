@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter } from "react-router"
-import { describe, expect, it } from "vitest"
+import { HashRouter, MemoryRouter } from "react-router"
+import { describe, expect, it, vi } from "vitest"
+import { LedgerRefreshButton } from "@/components/layout/LedgerRefreshButton.tsx"
 import { App } from "@/App.tsx"
 
 function renderAt(path: string) {
@@ -336,5 +337,99 @@ describe("CashBoard shell", () => {
     renderAt("/investment")
     expect(screen.getAllByText("US$ 548.60").length).toBeGreaterThan(0)
     expect(screen.getAllByText("US$ 142.80").length).toBeGreaterThan(0)
+  })
+
+  it("renames a credit card from the edit form and leaves last 4 add-only", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+    await user.click(screen.getByRole("button", { name: /Add New Card/ }))
+    expect(screen.getByLabelText("Card Name")).toBeRequired()
+    expect(screen.getByLabelText("Last 4")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    const cards = screen.getByRole("heading", { name: "Credit Cards" }).closest("section")
+    expect(cards).toBeTruthy()
+    const section = within(cards as HTMLElement)
+    await user.click(section.getAllByRole("button", { name: "Edit" })[0]!)
+    const name = screen.getByLabelText("Card Name")
+    expect(name).toBeRequired()
+    expect(name).toHaveValue("HSBC Red")
+    expect(screen.queryByLabelText("Last 4")).not.toBeInTheDocument()
+    await user.clear(name)
+    await user.type(name, "Fixture Renamed Card")
+    await user.click(screen.getByRole("button", { name: "Update Card" }))
+    expect(screen.getByText("Card Updated")).toBeInTheDocument()
+    expect(section.getAllByText("Fixture Renamed Card").length).toBeGreaterThan(0)
+    expect(section.queryByText("HSBC Red")).not.toBeInTheDocument()
+    expect(section.getAllByText("•••• 4821").length).toBeGreaterThan(0)
+  })
+
+  it("reloads the preview ledger from the header without a document navigation", async () => {
+    const user = userEvent.setup()
+    const pushState = vi.spyOn(window.history, "pushState")
+    const replaceState = vi.spyOn(window.history, "replaceState")
+    renderAt("/billing")
+    const banner = screen.getByRole("banner")
+    const search = within(banner).getByRole("button", { name: /search/i })
+    const refresh = within(banner).getByRole("button", { name: "Refresh ledger" })
+    const account = within(banner).getByTitle("Account & Settings")
+    expect(search.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(refresh.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(refresh).toBeEnabled()
+    expect(refresh).toHaveAttribute("aria-busy", "false")
+
+    const cards = screen.getByRole("heading", { name: "Credit Cards" }).closest("section")
+    const section = within(cards as HTMLElement)
+    await user.click(section.getAllByRole("button", { name: "Edit" })[0]!)
+    const name = screen.getByLabelText("Card Name")
+    await user.clear(name)
+    await user.type(name, "Fixture Renamed Card")
+    await user.click(screen.getByRole("button", { name: "Update Card" }))
+    expect(section.getAllByText("Fixture Renamed Card").length).toBeGreaterThan(0)
+
+    await user.click(refresh)
+    expect(pushState).not.toHaveBeenCalled()
+    expect(replaceState).not.toHaveBeenCalled()
+    expect(window.location.pathname).not.toMatch(/\/billing$/)
+    expect(screen.getByRole("heading", { name: "Billing" })).toBeInTheDocument()
+    expect(section.queryByText("Fixture Renamed Card")).not.toBeInTheDocument()
+    expect(section.getAllByText("HSBC Red").length).toBeGreaterThan(0)
+    expect(refresh).toBeEnabled()
+    pushState.mockRestore()
+    replaceState.mockRestore()
+  })
+
+  it("disables the ledger refresh control while it is busy", async () => {
+    const user = userEvent.setup()
+    const onRefresh = vi.fn()
+    const { rerender } = render(<LedgerRefreshButton busy onRefresh={onRefresh} />)
+    const button = screen.getByRole("button", { name: "Refresh ledger" })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute("aria-busy", "true")
+    expect(button.querySelector("svg")).toHaveClass("animate-spin")
+    await user.click(button)
+    expect(onRefresh).not.toHaveBeenCalled()
+    rerender(<LedgerRefreshButton busy={false} onRefresh={onRefresh} />)
+    await user.click(screen.getByRole("button", { name: "Refresh ledger" }))
+    expect(onRefresh).toHaveBeenCalledOnce()
+  })
+
+  it("reads routes from the hash and navigates without a path document", async () => {
+    window.history.replaceState(null, "", "/#/settings")
+    const user = userEvent.setup()
+    render(
+      <HashRouter>
+        <App />
+      </HashRouter>
+    )
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" })
+    )
+    expect(await screen.findByRole("heading", { name: "Billing" })).toBeInTheDocument()
+    expect(window.location.hash).toBe("#/billing")
+    expect(window.location.pathname).not.toMatch(/\/billing$/)
+    expect(window.location.hash).not.toContain("#/cashboard")
+    window.history.replaceState(null, "", "/")
   })
 })
