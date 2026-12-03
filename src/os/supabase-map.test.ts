@@ -129,13 +129,37 @@ describe("supabase mapping", () => {
     const row = rowFromCard(card, ownerId)
     expect(row.owner_id).toBe(ownerId)
     expect(row.account_id).toBe(accountId)
-    expect(row.account_kind).toBe("credit")
+    expect(row).not.toHaveProperty("account_kind")
     expect(row.display_name).toBe("Fixture Card")
     expect(row.credit_limit).toBe(1000)
     expect(row.borrow_scheduled).toBe(0)
     expect(row.borrowed_this_cycle).toBe(0)
     expect(row).not.toHaveProperty("user_id")
     expect(cardFromRow(row)).toMatchObject(card)
+  })
+
+  it("reads a generated account_kind and leaves it off the next write", () => {
+    const card = fixtureCard()
+    card.creditLimit = 1500.5
+    card.statementBalance = 10.25
+    card.postStatementSpent = 0.5
+    card.maxBorrowCredit = 250.75
+    const written = rowFromCard(card, ownerId)
+    expect(written).not.toHaveProperty("account_kind")
+    expect(written.credit_limit).toBe(1500.5)
+    expect(written.statement_balance).toBe(10.25)
+    expect(written.post_statement_spent).toBe(0.5)
+    expect(written.max_borrow_credit).toBe(250.75)
+    const stored = { ...written, account_kind: "credit" }
+    const read = cardFromRow(stored)
+    expect(read).toMatchObject({
+      name: "Fixture Card",
+      creditLimit: 1500.5,
+      statementBalance: 10.25,
+      postStatementSpent: 0.5,
+      maxBorrowCredit: 250.75,
+    })
+    expect(rowFromCard(read!, ownerId)).not.toHaveProperty("account_kind")
   })
 
   it("keeps a borrowed amount on the numeric cycle columns", () => {
