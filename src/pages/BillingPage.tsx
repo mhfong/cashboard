@@ -127,11 +127,14 @@ export function BillingPage() {
     const d = os.cardModal
     if (!d || !os.ensureEditable()) return
     if (d.id) {
+      const name = d.name.trim()
+      if (!name) return
       const pending = os.setCreditCards((prev) =>
         prev.map((c) =>
           c.id === d.id
             ? {
                 ...c,
+                name,
                 creditLimit: Math.max(500, Number(d.creditLimit) || c.creditLimit),
                 maxBorrowCredit: Math.max(0, Number(d.maxBorrowCredit) || 0),
                 statementBalance: Math.max(0, Number(d.statementBalance) || 0),
@@ -144,7 +147,7 @@ export function BillingPage() {
         )
       )
       os.afterPersist(pending, () => {
-        os.toast("Card Updated", `${d.name || "Card"} schedule synced across Timeline & Calendar`, "badge-blue")
+        os.toast("Card Updated", `${name} schedule synced across Timeline & Calendar`, "badge-blue")
         os.setCardModal(null)
       })
       return
@@ -248,12 +251,12 @@ export function BillingPage() {
               <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>✕</button>
             </div>
             <form className="mt-4 space-y-3 text-xs" onSubmit={(e) => { e.preventDefault(); saveCard() }}>
-              {!os.cardModal.id ? (
-                <div className="grid grid-cols-3 gap-3">
-                  <label className="col-span-2 mb-1 block font-medium text-[#94a3b8]">Card Name<input required placeholder="e.g., Citi Cash Back" value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
+              <div className={os.cardModal.id ? undefined : "grid grid-cols-3 gap-3"}>
+                <label className={cn("mb-1 block font-medium text-[#94a3b8]", !os.cardModal.id && "col-span-2")}>Card Name<input required placeholder="e.g., Citi Cash Back" value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
+                {!os.cardModal.id ? (
                   <label className="mb-1 block font-medium text-[#94a3b8]">Last 4<input placeholder="6420" value={os.cardModal.last4} maxLength={4} onChange={(e) => os.setCardModal({ ...os.cardModal!, last4: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none" /></label>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="mb-1 block font-medium text-[#94a3b8]">Credit Limit (HK$)<input required type="number" step="0.01" min={os.cardModal.id ? 500 : 1000} value={os.cardModal.creditLimit} onChange={(e) => os.setCardModal({ ...os.cardModal!, creditLimit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
                 <label className="mb-1 block font-medium text-[#94a3b8]">Max Borrow (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.maxBorrowCredit} onChange={(e) => os.setCardModal({ ...os.cardModal!, maxBorrowCredit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>

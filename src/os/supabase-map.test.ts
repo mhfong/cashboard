@@ -202,6 +202,31 @@ describe("supabase mapping", () => {
     expect(again.accounts.filter((account) => account.kind === "credit")).toHaveLength(1)
   })
 
+  it("writes an edited card name into the card and credit account payload", () => {
+    const card = fixtureCard()
+    const renamed = { ...card, name: "Fixture Renamed Card" }
+    expect(rowFromCard(renamed, ownerId).display_name).toBe("Fixture Renamed Card")
+    expect(sameCreditCard(card, renamed)).toBe(false)
+    const account: LedgerAccount = {
+      id: accountId,
+      kind: "credit",
+      slug: "fixture-card",
+      institution: "Fixture Card",
+      productName: "Fixture Card",
+      displayName: card.name,
+      last4: "0001",
+      currency: "HKD",
+      isActive: true,
+      notes: null,
+      bookBalance: null,
+      borrowLoanBalance: null,
+    }
+    const prepared = prepareCreditAccounts([renamed], [account])
+    expect(prepared.cards[0]?.name).toBe("Fixture Renamed Card")
+    expect(prepared.accounts.find((item) => item.id === accountId)?.displayName).toBe("Fixture Renamed Card")
+    expect(rowFromCard(prepared.cards[0]!, ownerId).display_name).toBe("Fixture Renamed Card")
+  })
+
   it("splits cash, investment, and borrow balances from accounts", () => {
     const rows: AccountRow[] = [
       {
