@@ -7,8 +7,8 @@ import {
   type CreditCardRow,
   type TransactionRow,
 } from "@/os/supabase-map.ts"
-import { loadLedger, requireAffectedRows } from "@/os/supabase-sync.ts"
-import type { Transaction } from "@/os/types.ts"
+import { loadLedger, persistCreditCards, requireAffectedRows } from "@/os/supabase-sync.ts"
+import type { LedgerAccount, Transaction } from "@/os/types.ts"
 
 type PageCall = {
   table: string
@@ -173,6 +173,83 @@ function expectPaged(calls: PageCall[], table: string, rowCount: number) {
     })
   })
 }
+
+function recordingClient() {
+  const writes: { table: string; rows: Record<string, unknown>[]; onConflict?: string }[] = []
+  return {
+    writes,
+    from(table: string) {
+      return {
+        upsert(rows: Record<string, unknown>[], options?: { onConflict?: string }) {
+          writes.push({ table, rows, onConflict: options?.onConflict })
+          return {
+            select: () => Promise.resolve({ data: rows.map((row) => ({ id: String(row.id) })), error: null }),
+          }
+        },
+        delete() {
+          const chain = {
+            eq: () => chain,
+            in: () => chain,
+            select: () => Promise.resolve({ data: [], error: null }),
+          }
+          return chain
+        },
+      }
+    },
+  }
+}
+
+describe("credit card upsert", () => {
+  beforeEach(() => {
+    harness.client = null
+  })
+
+  it("omits generated account_kind from the credit_cards payload", async () => {
+    const client = recordingClient()
+    harness.client = client
+    const account: LedgerAccount = {
+      id: "acct-0001",
+      kind: "credit",
+      slug: "fixture-card",
+      institution: "Fixture",
+      productName: "Fixture Card",
+      displayName: "Fixture Card",
+      last4: null,
+      currency: "HKD",
+      isActive: true,
+      notes: null,
+      bookBalance: null,
+      borrowLoanBalance: null,
+    }
+    const prev = cardFromRow(cardRow(1))
+    if (!prev) throw new Error("fixture card did not map")
+    const next = {
+      ...prev,
+      creditLimit: 1500.5,
+      statementBalance: 10.25,
+      postStatementSpent: 0.5,
+      unpaidBalance: 10.75,
+      maxBorrowCredit: 250.75,
+    }
+
+    await persistCreditCards(OWNER, [prev], [next], [account])
+
+    const cardWrite = client.writes.find((write) => write.table === "credit_cards")
+    expect(cardWrite?.onConflict).toBe("id")
+    expect(cardWrite?.rows).toHaveLength(1)
+    expect(cardWrite?.rows[0]).not.toHaveProperty("account_kind")
+    expect(cardWrite?.rows[0]).toMatchObject({
+      id: prev.id,
+      account_id: prev.accountId,
+      credit_limit: 1500.5,
+      statement_balance: 10.25,
+      post_statement_spent: 0.5,
+      max_borrow_credit: 250.75,
+    })
+    expect(client.writes.find((write) => write.table === "accounts")?.rows[0]).not.toHaveProperty("account_kind")
+    expect(client.writes.some((write) => write.table === "transactions")).toBe(false)
+  })
+})
 
 describe("ledger write acknowledgement", () => {
   it("accepts a write only when every row comes back", () => {
