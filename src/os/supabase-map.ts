@@ -49,7 +49,8 @@ export type CreditCardRow = {
   id: string
   owner_id: string
   account_id: string
-  account_kind: string
+  /** Generated in Postgres. Reads may include it; writes omit it. */
+  account_kind?: string
   slug: string
   display_name: string
   last4: string | null
@@ -354,7 +355,7 @@ export function cardFromRow(row: CreditCardRow): CreditCard | null {
   }
 }
 
-export function rowFromCard(card: CreditCard, ownerId: string): CreditCardRow {
+export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardRow, "account_kind"> {
   const accountId = String(card.accountId ?? "").trim()
   if (!accountId) throw new Error("Credit card is missing its credit account")
   const name = card.name.trim() || "Credit card"
@@ -362,7 +363,6 @@ export function rowFromCard(card: CreditCard, ownerId: string): CreditCardRow {
     id: card.id,
     owner_id: ownerId,
     account_id: accountId,
-    account_kind: "credit",
     slug: ledgerSlug(name, card.id),
     display_name: name,
     last4: textOrNull(card.last4),

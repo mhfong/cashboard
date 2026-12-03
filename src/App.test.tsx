@@ -263,6 +263,63 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
   })
 
+  it("accepts HKD cents on the billing card form", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+    await user.click(screen.getByRole("button", { name: /Add New Card/ }))
+
+    const creditLimit = screen.getByLabelText(/Credit Limit/)
+    const maxBorrow = screen.getByLabelText(/Max Borrow/)
+    const statementDue = screen.getByLabelText(/Statement Due/)
+    const postCut = screen.getByLabelText(/Post-Cut Spent/)
+    for (const input of [creditLimit, maxBorrow, statementDue, postCut]) {
+      expect(input).toHaveAttribute("step", "0.01")
+    }
+    expect(creditLimit).toHaveAttribute("min", "1000")
+    expect(maxBorrow).toHaveAttribute("min", "0")
+    expect(statementDue).toHaveAttribute("min", "0")
+    expect(postCut).toHaveAttribute("min", "0")
+
+    await user.clear(screen.getByLabelText("Card Name"))
+    await user.type(screen.getByLabelText("Card Name"), "Fixture Cent Card")
+    await user.clear(creditLimit)
+    await user.type(creditLimit, "1500.50")
+    await user.clear(maxBorrow)
+    await user.type(maxBorrow, "250.75")
+    await user.clear(statementDue)
+    await user.type(statementDue, "10.25")
+    await user.clear(postCut)
+    await user.type(postCut, "0.50")
+
+    expect((creditLimit as HTMLInputElement).validity.stepMismatch).toBe(false)
+    expect((creditLimit as HTMLInputElement).validity.valid).toBe(true)
+    expect((maxBorrow as HTMLInputElement).validity.valid).toBe(true)
+    expect((statementDue as HTMLInputElement).validity.valid).toBe(true)
+    expect((postCut as HTMLInputElement).validity.valid).toBe(true)
+    const limitInput = creditLimit as HTMLInputElement
+    limitInput.value = "999.99"
+    expect(limitInput.validity.rangeUnderflow).toBe(true)
+
+    await user.clear(creditLimit)
+    await user.type(creditLimit, "1500.50")
+    await user.click(screen.getByRole("button", { name: "Add Card" }))
+    expect(screen.getByText("Card Added")).toBeInTheDocument()
+    expect(screen.getAllByText("Fixture Cent Card").length).toBeGreaterThan(0)
+
+    await user.click(screen.getAllByRole("button", { name: "Edit" })[0]!)
+    const editLimit = screen.getByLabelText(/Credit Limit/)
+    expect(editLimit).toHaveAttribute("step", "0.01")
+    expect(editLimit).toHaveAttribute("min", "500")
+    await user.clear(editLimit)
+    await user.type(editLimit, "500.01")
+    expect((editLimit as HTMLInputElement).validity.valid).toBe(true)
+    await user.clear(screen.getByLabelText(/Statement Due/))
+    await user.type(screen.getByLabelText(/Statement Due/), "12.34")
+    expect((screen.getByLabelText(/Statement Due/) as HTMLInputElement).validity.stepMismatch).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Update Card" }))
+    expect(screen.getByText("Card Updated")).toBeInTheDocument()
+  })
+
   it("keeps dummy billing events on a ±30 day timeline", () => {
     renderAt("/billing")
     expect(screen.queryByRole("heading", { name: "Upcoming & Recurring Bills" })).not.toBeInTheDocument()
