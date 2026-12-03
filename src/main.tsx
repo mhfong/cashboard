@@ -1,8 +1,8 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { BrowserRouter } from "react-router"
+import { HashRouter } from "react-router"
 import { App } from "@/App.tsx"
-import { routerBasename } from "@/os/supabase.ts"
+import { installLegacyHashRedirect } from "@/os/hash-route.ts"
 import "./index.css"
 
 const root = document.getElementById("root")
@@ -10,10 +10,12 @@ if (!root) {
   throw new Error("Root element #root is missing")
 }
 
+installLegacyHashRedirect(window.location, window.history, import.meta.env.BASE_URL)
+
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter basename={routerBasename()}>
+    <HashRouter>
       <App />
-    </BrowserRouter>
+    </HashRouter>
   </StrictMode>
 )

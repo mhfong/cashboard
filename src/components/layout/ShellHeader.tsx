@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router"
 import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
+import { LedgerRefreshButton } from "@/components/layout/LedgerRefreshButton.tsx"
 import { PAGE_TITLES } from "@/components/layout/nav.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
@@ -15,6 +16,8 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
     setTimeframe,
     setPaletteOpen,
     initials,
+    ledgerRefreshing,
+    refreshLedger,
   } = useOs()
   const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
   const isCritical = health.isCritical
@@ -85,6 +88,7 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           </span>
           <kbd className="rounded border border-subtle bg-chrome px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">⌘K</kbd>
         </button>
+        <LedgerRefreshButton busy={ledgerRefreshing} onRefresh={() => { void refreshLedger() }} />
         <Link to="/settings" className="cursor-pointer" title="Account & Settings">
           <GradientAvatar initials={initials} sizeClass="h-8 w-8" textClass="text-[11px]" />
         </Link>

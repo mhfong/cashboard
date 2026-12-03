@@ -24,8 +24,8 @@ export function getSupabase(): SupabaseClient | null {
   return client
 }
 
-export function routerBasename(): string | undefined {
-  const base = String(import.meta.env.BASE_URL ?? "/").replace(/\/$/, "")
+export function routerBasename(baseUrl: string = import.meta.env.BASE_URL): string | undefined {
+  const base = String(baseUrl ?? "/").replace(/\/$/, "")
   return base && base !== "/" ? base : undefined
 }
 
