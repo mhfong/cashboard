@@ -409,6 +409,7 @@ export function CategoryBreakdown() {
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {items.map((item) => {
               const isHidden = hidden.has(item.id)
+              if (!editing && isHidden) return null
               const isHovered = os.pieHoveredId === item.id
               const isSelected = os.pieSelectedId === item.id
               const pctShare = totalVal > 0 ? ((item.value / totalVal) * 100).toFixed(1) : "0.0"
