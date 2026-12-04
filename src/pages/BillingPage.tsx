@@ -886,7 +886,7 @@ function TimelineSection() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
             <button type="button" title="Pan left 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(-1)}>‹ 7d</button>
-            <button type="button" title="Center on Today" className="cursor-pointer rounded-md px-2 py-1 text-accent-red hover:bg-elevated" onClick={() => os.setTlRecenter((n) => n + 1)}>Today</button>
+            <button type="button" title="Center on Today" className="cursor-pointer rounded-md px-2 py-1 text-accent-amber hover:bg-elevated" onClick={() => os.setTlRecenter((n) => n + 1)}>Today</button>
             <button type="button" title="Pan right 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(1)}>7d ›</button>
           </div>
         </div>
@@ -931,14 +931,14 @@ function TimelineSection() {
                     className={cn(
                       "shrink-0 overflow-hidden border-l border-subtle/50 py-2 text-center font-mono",
                       isEventCol ? "text-[10px]" : "px-0 text-[9px]",
-                      isToday ? "bg-[#f07178]/15 font-bold text-accent-red" : isIncome ? "bg-[#68d391]/15 font-bold text-accent-green" : "text-[#64748b]"
+                      isToday ? "bg-[#ecc46b]/15 font-bold text-accent-amber" : isIncome ? "bg-[#68d391]/15 font-bold text-accent-green" : "text-[#64748b]"
                     )}
                   >
                     <div className="truncate">{isEventCol ? monthLabel : dt.getDate()}</div>
                     {isToday && isIncome ? (
-                      <div className="text-[9px] uppercase"><span className="text-accent-red">Today</span> · <span className="text-accent-green">Income</span></div>
+                      <div className="text-[9px] uppercase"><span className="text-accent-amber">Today</span> · <span className="text-accent-green">Income</span></div>
                     ) : isToday ? (
-                      <div className="text-[9px] text-accent-red uppercase">Today</div>
+                      <div className="text-[9px] text-accent-amber uppercase">Today</div>
                     ) : isIncome ? (
                       <div className="text-[9px] text-accent-green uppercase">Income</div>
                     ) : null}
@@ -983,7 +983,7 @@ function TimelineSection() {
                           key={i}
                           title={cellTitle}
                           style={cellStyle}
-                          className={cn("h-full shrink-0 border-l border-subtle/35", !hasStmtCut && i === todayIdx && "bg-[#f07178]/5")}
+                          className={cn("h-full shrink-0 border-l border-subtle/35", !hasStmtCut && i === todayIdx && "bg-[#ecc46b]/5")}
                         />
                       )
                     })}
@@ -1041,7 +1041,7 @@ function TimelineSection() {
             <div
               data-testid="timeline-today-line"
               style={{ left: todayLineLeft }}
-              className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]"
+              className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-amber shadow-[0_0_8px_rgba(236,196,107,0.65)]"
             />
             {incomeDates.map((iso) => {
               const idx = daysBetweenIso(tlStart, iso)

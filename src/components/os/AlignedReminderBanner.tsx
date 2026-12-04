@@ -28,16 +28,12 @@ export function AlignedReminderBanner({
   const iconCls = isCritical ? "badge-red" : "badge-green"
   const statusBadgeCls = isCritical ? "badge-red" : "badge-green"
   const actionBtnCls = isCritical ? "badge-red hover:opacity-90" : "badge-green hover:opacity-90"
+  const statusDetail = res.statusLabel.split("·")[1]?.trim() ?? ""
   const dueCountdown = nextCard
     ? dueCountdownLabel(res.daysToDue ?? 0)
     : "All Settled"
-  const cashSub = !nextCard
-    ? "All statements settled"
-    : res.enoughTotal
-      ? res.enoughForAllDue
-        ? `${formatHkdInt(res.totalCash - res.totalUnpaidDue)} left after all due`
-        : `${formatHkdInt(res.totalCash - res.dueAmt)} left after latest due`
-      : `Short ${formatHkdInt(res.shortfall)} for latest due`
+  const cashSub = `Cash: ${formatHkdInt(res.totalCash)}`
+  const cashSubTitle = `Cash ${formatHkdInt(res.totalCash)} + Income ${formatHkdInt(res.expectedIncome)} + Borrow ${formatHkdInt(res.availableBorrow)}`
 
   return (
     <section
@@ -70,10 +66,18 @@ export function AlignedReminderBanner({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] tracking-wider text-[#94a3b8] uppercase">Next Card Due</span>
-              <span className={cn("rounded px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider uppercase", statusBadgeCls)}>
-                {res.statusLabel}
+              <span
+                className={cn(
+                  "rounded-md px-2.5 py-0.5 font-mono text-xs font-bold tracking-widest uppercase sm:text-[13px]",
+                  statusBadgeCls
+                )}
+              >
+                {isCritical ? "CRITICAL" : "HEALTHY"}
               </span>
+              {statusDetail ? (
+                <span className="font-mono text-[11px] font-medium text-[#cbd5e1]">{statusDetail}</span>
+              ) : null}
+              <span className="font-mono text-[10px] tracking-wider text-[#64748b] uppercase">· Next Card Due</span>
             </div>
             {nextCard ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -143,9 +147,9 @@ export function AlignedReminderBanner({
             </div>
           </div>
           <div className="col-span-2 border-t border-subtle/60 pt-2.5 sm:col-span-1 sm:border-t-0 sm:pt-0 sm:pl-4">
-            <div className="text-[10px] tracking-wider text-[#64748b] uppercase">Current Cash</div>
-            <div className="mt-0.5 text-sm font-semibold text-accent-green sm:text-[15px]">{formatHkdInt(res.totalCash)}</div>
-            <div className="mt-0.5 truncate text-[10px] text-[#94a3b8]">{cashSub}</div>
+            <div className="text-[10px] tracking-wider text-[#64748b] uppercase">Max Possible Cash</div>
+            <div className="mt-0.5 text-sm font-semibold text-accent-green sm:text-[15px]">{formatHkdInt(res.effectiveCash)}</div>
+            <div title={cashSubTitle} className="mt-0.5 truncate text-[10px] text-[#94a3b8]">{cashSub}</div>
           </div>
         </div>
       )}

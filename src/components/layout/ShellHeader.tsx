@@ -50,7 +50,7 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
             <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isCritical ? "bg-accent-red" : "bg-accent-green")} />
             <span className={cn("relative inline-flex h-2 w-2 rounded-full", isCritical ? "bg-accent-red" : "bg-accent-green")} />
           </span>
-          <span>{isCritical ? "Critical" : "Normal"}</span>
+          <span>{isCritical ? "CRITICAL" : "HEALTHY"}</span>
         </div>
       </div>
       <div className="flex items-center gap-2 sm:gap-2.5">

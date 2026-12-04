@@ -12,6 +12,7 @@ import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/
 import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, isExcludedKpiCategory, nextTxId, resolveTransactionStatus } from "@/os/logic.ts"
 import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
+import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -238,6 +239,7 @@ export function TransactionsPage() {
       source,
       creditCards: os.creditCards,
     })
+    const resolvedPendingKey = draft.pendingKey
     const pending = os.setTransactions((prev) => [
       {
         id: createdId,
@@ -251,12 +253,16 @@ export function TransactionsPage() {
       },
       ...prev,
     ])
+    if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey])
     os.afterPersist(pending, () => {
       os.toast(
         "Transaction Added",
         `${draft.description} (${formatSignedHkdDec(signed)})`,
         signed > 0 ? "badge-green" : "badge-orange",
-        () => os.setTransactions((prev) => prev.filter((tx) => tx.id !== createdId))
+        () => {
+          os.setTransactions((prev) => prev.filter((tx) => tx.id !== createdId))
+          if (resolvedPendingKey) os.unresolvePendingKeys([resolvedPendingKey])
+        }
       )
       os.setTxModal(null)
     })
@@ -314,6 +320,80 @@ export function TransactionsPage() {
     })
   }
 
+  function editPendingItem(item: PendingConfirmation) {
+    if (!os.ensureEditable()) return
+    const flow = item.amount < 0 ? "expense" : "income"
+    const source = canonicalPaymentMethod(item.source)
+    os.setTxModal({
+      id: null,
+      flow,
+      date: item.date,
+      amount: String(Math.abs(item.amount)),
+      description: item.description,
+      category: categoryFromLedger(item.category, flow, item.description),
+      status: resolveTransactionStatus({
+        flow,
+        source,
+        creditCards: os.creditCards,
+      }),
+      source,
+      pendingKey: item.key,
+    })
+  }
+
+  function confirmPendingBatch(itemsToConfirm: readonly PendingConfirmation[]) {
+    if (!itemsToConfirm.length || !os.ensureEditable()) return
+    let running = [...os.transactions]
+    const createdTxs: Transaction[] = []
+    for (const item of itemsToConfirm) {
+      const flow = item.amount < 0 ? "expense" : "income"
+      const source = canonicalPaymentMethod(item.source)
+      const nextCategory = categoryFromLedger(item.category, flow, item.description)
+      const status = resolveTransactionStatus({
+        flow,
+        source,
+        creditCards: os.creditCards,
+      })
+      const id = nextTxId(running)
+      const tx: Transaction = {
+        id,
+        date: item.date,
+        amount: item.amount,
+        description: item.description,
+        category: nextCategory,
+        status,
+        source,
+        excludeFromChart: isExcludedKpiCategory(nextCategory),
+      }
+      createdTxs.push(tx)
+      running = [tx, ...running]
+    }
+    const createdIds = new Set(createdTxs.map((tx) => tx.id))
+    const keys = itemsToConfirm.map((item) => item.key)
+    const pending = os.setTransactions((prev) => [...createdTxs, ...prev])
+    os.resolvePendingKeys(keys)
+    os.afterPersist(pending, () => {
+      const single = itemsToConfirm.length === 1 ? itemsToConfirm[0] : null
+      os.toast(
+        single ? "Transaction Confirmed" : `${itemsToConfirm.length} Transactions Confirmed`,
+        single ? `${single.description} (${formatSignedHkdDec(single.amount)})` : "Added to ledger",
+        "badge-green",
+        () => {
+          os.setTransactions((prev) => prev.filter((tx) => !createdIds.has(tx.id)))
+          os.unresolvePendingKeys(keys)
+        }
+      )
+    })
+  }
+
+  function dismissPendingItem(item: PendingConfirmation) {
+    if (!os.ensureEditable()) return
+    os.resolvePendingKeys([item.key])
+    os.toast("Draft Dismissed", item.description, "badge-amber", () => {
+      os.unresolvePendingKeys([item.key])
+    })
+  }
+
   useEffect(() => {
     if (!pickerOpen) return
     function onPointerDown(event: MouseEvent) {
@@ -340,6 +420,133 @@ export function TransactionsPage() {
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
+      <section
+        id="pending-confirm-section"
+        aria-label="Pending to Confirm"
+        className={cn(
+          "init-reveal saas-card space-y-3 p-4 sm:p-5",
+          os.pendingConfirmations.length > 0 && "border-accent-amber/40"
+        )}
+        style={{ animationDelay: "0.02s" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className={cn(
+                "h-2 w-2 shrink-0 rounded-full",
+                os.pendingConfirmations.length > 0 ? "bg-accent-amber" : "bg-[#64748b]"
+              )}
+            />
+            <h2 className="truncate text-sm font-semibold text-white sm:text-base">Pending to Confirm</h2>
+            <span
+              className={cn(
+                "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold",
+                os.pendingConfirmations.length > 0
+                  ? "badge-amber"
+                  : "border border-subtle bg-canvas text-[#64748b]"
+              )}
+            >
+              {os.pendingConfirmations.length}
+            </span>
+          </div>
+          {os.pendingConfirmations.length > 1 ? (
+            <button
+              type="button"
+              className="badge-green cursor-pointer rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-opacity hover:opacity-90"
+              onClick={() => confirmPendingBatch(os.pendingConfirmations)}
+            >
+              Confirm All ({os.pendingConfirmations.length})
+            </button>
+          ) : os.pendingConfirmations.length === 0 ? (
+            <span className="font-mono text-[11px] text-[#64748b]">No pending transactions</span>
+          ) : null}
+        </div>
+        {os.pendingConfirmations.length > 0 ? (
+          <div className="divide-y divide-subtle/60 overflow-hidden rounded-xl border border-subtle bg-canvas">
+            {os.pendingConfirmations.map((item) => {
+              const meta = categoryMeta(item.category)
+              const ruleTone =
+                item.sourceKind === "income-day-salary"
+                  ? "badge-green"
+                  : item.sourceKind === "income-day-home"
+                    ? "badge-orange"
+                    : item.sourceKind === "shortcut"
+                      ? "badge-purple"
+                      : "badge-blue"
+              return (
+                <div
+                  key={item.key}
+                  onClick={() => editPendingItem(item)}
+                  title="Click to review or edit before confirming"
+                  className="flex cursor-pointer flex-col gap-2.5 p-3 transition-colors hover:bg-elevated/45 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      title={item.category}
+                      className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", meta.badge)}
+                    >
+                      <CategoryIcon name={item.category} className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-xs font-medium text-white sm:text-[13px]">{item.description}</span>
+                        <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", ruleTone)}>
+                          {item.ruleBadge}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#64748b]">
+                        <span className="tabular-nums">{item.date}</span>
+                        <span>·</span>
+                        <span>{item.source}</span>
+                        <span>·</span>
+                        <span>{item.category}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end" onClick={(e) => e.stopPropagation()}>
+                    <span
+                      className={cn(
+                        "font-mono text-xs font-semibold whitespace-nowrap tabular-nums",
+                        item.amount < 0 ? "text-accent-red" : "text-accent-green"
+                      )}
+                    >
+                      {formatSignedHkdDec(item.amount)}
+                    </span>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`Confirm ${item.description}`}
+                        className="badge-green cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition-opacity hover:opacity-90"
+                        onClick={() => confirmPendingBatch([item])}
+                      >
+                        ✓ Confirm
+                      </button>
+                      <button
+                        type="button"
+                        title="Edit before confirming"
+                        aria-label={`Edit ${item.description}`}
+                        className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#94a3b8] hover:border-strong hover:text-white"
+                        onClick={() => editPendingItem(item)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        title="Skip this month"
+                        aria-label={`Dismiss ${item.description}`}
+                        className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#64748b] hover:border-accent-red/50 hover:text-accent-red"
+                        onClick={() => dismissPendingItem(item)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+      </section>
       <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">
           <h2 className="order-1 truncate text-base font-semibold text-white">Transactions</h2>
