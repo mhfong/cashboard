@@ -502,8 +502,8 @@ export function CategoryBreakdown() {
                         <CategoryIcon name={item.categoryKey} className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className={cn("truncate text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span className={cn("text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
                           {isExpense ? (
                             <>
                               <span className={cn(

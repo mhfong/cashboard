@@ -510,6 +510,7 @@
 .pie-leg-row.is-selected .cat-icon-badge { transform: scale(1.07); }
 .pie-leg-row:active { transform: translateX(2px) scale(0.985); }
 .pie-leg-cancel-hint {
+  display: none;
   opacity: 0;
   transform: translateX(-4px);
   transition: opacity 0.16s ease, transform 0.18s ease;
@@ -517,6 +518,7 @@
 .pie-leg-row:hover .pie-leg-cancel-hint,
 .pie-leg-row.is-hovered .pie-leg-cancel-hint,
 .pie-leg-row.is-selected .pie-leg-cancel-hint {
+  display: inline;
   opacity: 1;
   transform: translateX(0);
 }
