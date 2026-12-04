@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
-import { canonicalCategory, categoryFromLedger, comboAxis } from "@/os/logic.ts"
+import { canonicalCategory, categoryFromLedger, comboAxis, computeKpis } from "@/os/logic.ts"
 import { chartsFromTransactions, parseLedgerCsv, parseLedgerDate } from "@/os/ledger-import.ts"
 
 const REMAP_FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
@@ -138,6 +138,26 @@ describe("chartsFromTransactions", () => {
       },
     ])
     expect(charts.catHistory[0]?.spentById["cat-other"]).toBe(4)
+  })
+
+  it("excludes Loan, Deposit, and Withdrawal categories from Avg Monthly Saving & Avg Monthly Expense", () => {
+    const charts = chartsFromTransactions([
+      { id: "t1", date: "2026-10-05", description: "Salary", category: "Salary", status: "Settled", amount: 30000, source: "FPS" },
+      { id: "t2", date: "2026-10-10", description: "Lunch", category: "Food", status: "Paid", amount: -10000, source: "Cash" },
+      { id: "t3", date: "2026-10-15", description: "Borrow", category: "Loan", status: "Cleared", amount: 60000, source: "SC Mastercard", excludeFromChart: false },
+      { id: "t4", date: "2026-11-02", description: "Repay", category: "Loan", status: "Paid", amount: -60000, source: "FPS", excludeFromChart: false },
+      { id: "t5", date: "2026-11-05", description: "IBKR", category: "IBKR Deposit", status: "Paid", amount: -20000, source: "IBKR", excludeFromChart: false },
+      { id: "t6", date: "2026-11-06", description: "IBKR Out", category: "IBKR Withdrawal", status: "Settled", amount: 5000, source: "IBKR", excludeFromChart: false },
+      { id: "t7", date: "2026-11-07", description: "Dinner", category: "Food", status: "Paid", amount: -2000, source: "Cash" },
+    ])
+    const kpis = computeKpis([], [], [], charts.monthlySeries, 0, 0)
+    expect(charts.monthlySeries).toEqual([
+      { label: "Oct26", income: 30000, expense: 10000 },
+      { label: "Nov26", income: 0, expense: 2000 },
+    ])
+    expect(kpis.monthlyExpense).toBe(6000)
+    expect(kpis.monthlySaving).toBe(9000)
+    expect(charts.categories.find((cat) => cat.id === "cat-loan")?.spent).toBe(60000)
   })
 })
 

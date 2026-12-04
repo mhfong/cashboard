@@ -30,11 +30,9 @@ import { applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
 import {
-  borrowLoanFrom,
   cashAccountsFrom,
   investmentAccountsFrom,
   prepareCreditAccounts,
-  withBorrowLoan,
   withCashBalances,
 } from "@/os/supabase-map.ts"
 import { loadLedger, persistAccounts, persistCreditCards, persistTransactions } from "@/os/supabase-sync.ts"
@@ -52,7 +50,6 @@ import type {
   CreditCard,
   ExpenseCategory,
   LedgerAccount,
-  HealthOverride,
   IbMarket,
   IbPerfRange,
   KpiId,
@@ -67,11 +64,24 @@ import type {
   TxDraft,
   TxFlow,
   TxRange,
+  TxStatusFilter,
 } from "@/os/types.ts"
 
 const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
 const CAT_ORDER_KEY = "cashboard_cat_order_v1"
-const PIE_HIDDEN_KEY = "cashboard_pie_hidden_v1"
+const PIE_HIDDEN_KEY = "cashboard_pie_hidden_v2"
+const INCOME_DAY_KEY = "cashboard_income_day_v1"
+export const DEFAULT_PIE_HIDDEN_IDS = ["cat-loan"] as const
+
+function readIncomeDay(): number {
+  try {
+    const raw = Number.parseInt(localStorage.getItem(INCOME_DAY_KEY) || "", 10)
+    if (Number.isFinite(raw) && raw >= 1 && raw <= 31) return raw
+  } catch {
+    // ignore
+  }
+  return 28
+}
 
 function readKpiOrder(): KpiId[] {
   try {
@@ -106,11 +116,13 @@ function readCatOrder(): ExpenseCategory[] {
 
 function readPieHiddenIds(): string[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(PIE_HIDDEN_KEY) || "[]") as unknown
-    if (!Array.isArray(saved)) return []
+    const raw = localStorage.getItem(PIE_HIDDEN_KEY)
+    if (raw === null) return [...DEFAULT_PIE_HIDDEN_IDS]
+    const saved = JSON.parse(raw) as unknown
+    if (!Array.isArray(saved)) return [...DEFAULT_PIE_HIDDEN_IDS]
     return saved.filter((id): id is string => typeof id === "string")
   } catch {
-    return []
+    return [...DEFAULT_PIE_HIDDEN_IDS]
   }
 }
 
@@ -160,7 +172,6 @@ function useOsState() {
   const [expenseCategories, setExpenseCategories] = useState(readCatOrder)
   const [showComboBars, setShowComboBars] = useState(true)
   const [showComboLine, setShowComboLine] = useState(true)
-  const [healthSimOverride, setHealthSimOverride] = useState<HealthOverride>(null)
   const [pieView, setPieView] = useState<PieView>("expense")
   const [pieShape, setPieShape] = useState<PieShape>("donut")
   const [catMonthIndex, setCatMonthIndex] = useState(5)
@@ -185,13 +196,24 @@ function useOsState() {
   )
   const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(supabaseEnabled ? 0 : 10000)
   const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
-  const [tlFilter, setTlFilter] = useState<"all" | "due" | "borrow">("all")
   const [tlRecenter, setTlRecenter] = useState(0)
+  const [incomeDay, setIncomeDayState] = useState<number>(() => readIncomeDay())
+  const setIncomeDay = useCallback((day: number) => {
+    const clamped = Math.min(31, Math.max(1, Math.trunc(Number(day) || 28)))
+    setIncomeDayState(clamped)
+    try {
+      localStorage.setItem(INCOME_DAY_KEY, String(clamped))
+    } catch {
+      // ignore
+    }
+  }, [])
   const [calYear, setCalYear] = useState(2026)
   const [calMonth, setCalMonth] = useState(10)
   const [selectedCalDay, setSelectedCalDay] = useState(23)
-  const [txRange, setTxRange] = useState<TxRange>("ALL")
+  const [txRange, setTxRange] = useState<TxRange>("MTD")
   const [txFlow, setTxFlow] = useState<TxFlow>("All")
+  const [txStatus, setTxStatus] = useState<TxStatusFilter>("All")
+  const [txPaymentMethod, setTxPaymentMethod] = useState("All")
   const [txSearch, setTxSearch] = useState("")
   const [txCategory, setTxCategory] = useState("All")
   const [txDateStart, setTxDateStart] = useState("")
@@ -212,7 +234,7 @@ function useOsState() {
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [viewEpoch, setViewEpoch] = useState(0)
-  const [ledgerRefreshing, setLedgerRefreshing] = useState(false)
+  const [undoStack, setUndoStack] = useState<{ id: number; label: string; undo: () => void }[]>([])
   const persistReady = useRef(false)
   const ledgerReadyRef = useRef(!supabaseEnabled)
   const userIdRef = useRef<string | null>(null)
@@ -227,13 +249,36 @@ function useOsState() {
   const writeGen = useRef(0)
   const mountedRef = useRef(true)
   const previewLoadGen = useRef(0)
-  const refreshingRef = useRef(false)
+  const undoStackRef = useRef<{ id: number; label: string; undo: () => void }[]>([])
 
   const initials = computeInitials(displayName)
+  const removeUndoById = useCallback((id: number) => {
+    const next = undoStackRef.current.filter((item) => item.id !== id)
+    if (next.length === undoStackRef.current.length) return
+    undoStackRef.current = next
+    setUndoStack(next)
+  }, [])
+
+  const clearUndoHistory = useCallback(() => {
+    undoStackRef.current = []
+    setUndoStack([])
+  }, [])
+
   const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
     const id = Date.now() + Math.random()
-    setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
-  }, [])
+    if (onUndo) {
+      const next = [...undoStackRef.current, { id, label: title, undo: onUndo }]
+      undoStackRef.current = next
+      setUndoStack(next)
+    }
+    const wrappedUndo = onUndo
+      ? () => {
+          removeUndoById(id)
+          onUndo()
+        }
+      : undefined
+    setToasts((prev) => [...prev, { id, title, message, badge, onUndo: wrappedUndo }])
+  }, [removeUndoById])
 
   const publishAccounts = useCallback((accounts: LedgerAccount[]) => {
     accountsRef.current = accounts
@@ -246,9 +291,8 @@ function useOsState() {
   const applySnapshot = useCallback((ledger: LedgerSnapshot) => {
     publishAccounts(ledger.accounts)
     persistedAccounts.current = ledger.accounts.map((account) => ({ ...account }))
-    const loan = borrowLoanFrom(ledger.accounts)
-    borrowRef.current = loan
-    setBorrowLoanBalanceState(loan)
+    borrowRef.current = 0
+    setBorrowLoanBalanceState(0)
     setBillsState([])
     transactionsRef.current = ledger.transactions
     setTransactionsState(ledger.transactions)
@@ -272,34 +316,6 @@ function useOsState() {
       setSelectedCalDay(parts.day)
     }
   }, [applySnapshot])
-
-  const applyDummyLedger = useCallback(() => {
-    const cash = CASH_ACCOUNTS.map((account) => ({ ...account }))
-    const cards = CREDIT_CARDS.map((card) => ({ ...card }))
-    const txs = TRANSACTIONS.map((tx) => ({ ...tx }))
-    cashRef.current = cash
-    setCashAccountsState(cash)
-    setInvestmentAccountsState(INVESTMENT_ACCOUNTS.map((account) => ({ ...account })))
-    creditCardsRef.current = cards
-    setCreditCardsState(cards)
-    setBillsState(BILLS.map((bill) => ({ ...bill })))
-    transactionsRef.current = txs
-    setTransactionsState(txs)
-    setMonthlySeries(MONTHLY_SERIES.map((point) => ({ ...point })))
-    setCatMonthlyHistory(CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } })))
-    setExpenseCategories(readCatOrder())
-    setCatMonthIndex(Math.max(0, CAT_MONTHLY_HISTORY.length - 1))
-    borrowRef.current = 10000
-    setBorrowLoanBalanceState(10000)
-    const today = TODAY_ISO
-    setTodayISO(today)
-    const parts = isoDateParts(today)
-    if (parts) {
-      setCalYear(parts.year)
-      setCalMonth(parts.month - 1)
-      setSelectedCalDay(parts.day)
-    }
-  }, [])
 
   const enqueue = useCallback((work: () => Promise<void>): Promise<boolean> => {
     const gen = writeGen.current
@@ -434,12 +450,8 @@ function useOsState() {
     if (next === prev) return Promise.resolve(true)
     borrowRef.current = next
     setBorrowLoanBalanceState(next)
-    if (!supabaseEnabled) return Promise.resolve(true)
-    const userId = userIdRef.current
-    if (!userId) return Promise.resolve(false)
-    accountsRef.current = withBorrowLoan(accountsRef.current, next)
-    return enqueue(() => flushAccounts(userId))
-  }, [enqueue, flushAccounts, supabaseEnabled])
+    return Promise.resolve(true)
+  }, [supabaseEnabled])
 
   const setBills = useCallback((updater: SetStateAction<Bill[]>) => {
     if (supabaseEnabled) {
@@ -500,6 +512,7 @@ function useOsState() {
         setInvestmentAccountsState([])
         setBorrowLoanBalanceState(0)
         setBillsState([])
+        clearUndoHistory()
         setAuthReady(true)
         return
       }
@@ -542,7 +555,7 @@ function useOsState() {
       cancelled = true
       data.subscription.unsubscribe()
     }
-  }, [adoptLedger, toast])
+  }, [adoptLedger, clearUndoHistory, toast])
 
   const loadLocalPreview = useCallback(async (gen: number) => {
     if (supabaseEnabled) return
@@ -613,44 +626,6 @@ function useOsState() {
     }
   }, [loadLocalPreview, supabaseEnabled])
 
-  const refreshLedger = useCallback(async () => {
-    if (refreshingRef.current) return
-    refreshingRef.current = true
-    setLedgerRefreshing(true)
-    setCardModal(null)
-    setTxModal(null)
-    setDeleteTxId(null)
-    setTxDrawerId(null)
-    try {
-      if (!supabaseEnabled) {
-        applyDummyLedger()
-        const gen = ++previewLoadGen.current
-        await loadLocalPreview(gen)
-        return
-      }
-      const userId = userIdRef.current
-      if (!userId) return
-      const gen = writeGen.current
-      await ledgerQueue.current
-      if (!mountedRef.current || writeGen.current !== gen) return
-      const ledger = await loadLedger(userId)
-      if (!mountedRef.current || writeGen.current !== gen) return
-      adoptLedger(ledger)
-      persistReady.current = true
-      ledgerReadyRef.current = true
-      setLedgerReady(true)
-    } catch {
-      if (!mountedRef.current) return
-      persistReady.current = false
-      ledgerReadyRef.current = false
-      setLedgerReady(false)
-      toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
-    } finally {
-      refreshingRef.current = false
-      if (mountedRef.current) setLedgerRefreshing(false)
-    }
-  }, [adoptLedger, applyDummyLedger, loadLocalPreview, supabaseEnabled, toast])
-
   const liveCharts = useMemo(
     () => (supabaseEnabled ? chartsFromTransactions(transactions) : null),
     [supabaseEnabled, transactions]
@@ -667,25 +642,39 @@ function useOsState() {
         creditCards,
         monthlySeriesView,
         borrowLoanBalance,
-        supabaseEnabled ? 0 : 2000
+        supabaseEnabled ? 0 : 2000,
+        transactions
       ),
-    [cashAccounts, creditCards, investmentAccounts, monthlySeriesView, borrowLoanBalance, supabaseEnabled]
+    [cashAccounts, creditCards, investmentAccounts, monthlySeriesView, borrowLoanBalance, supabaseEnabled, transactions]
   )
   const health = useMemo(
     () =>
       evaluateFinancialHealth({
         cashAccounts,
         creditCards,
-        healthSimOverride,
         bills,
         todayISO,
       }),
-    [cashAccounts, creditCards, healthSimOverride, bills, todayISO]
+    [cashAccounts, creditCards, bills, todayISO]
   )
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id))
   }, [])
+
+  const undoLast = useCallback(() => {
+    if (!ensureEditable()) return
+    const current = undoStackRef.current
+    const last = current[current.length - 1]
+    if (!last) return
+    const next = current.slice(0, -1)
+    undoStackRef.current = next
+    setUndoStack(next)
+    setToasts((prev) => prev.filter((item) => item.id !== last.id))
+    last.undo()
+    const id = Date.now() + Math.random()
+    setToasts((prev) => [...prev, { id, title: "Undone", message: last.label, badge: "badge-amber" }])
+  }, [ensureEditable])
 
   const signIn = useCallback(async (email: string, password: string) => {
     const supabase = getSupabase()
@@ -698,10 +687,11 @@ function useOsState() {
   const signOut = useCallback(async () => {
     persistReady.current = false
     userIdRef.current = null
+    clearUndoHistory()
     const supabase = getSupabase()
     if (supabase) await supabase.auth.signOut()
     setSession(null)
-  }, [])
+  }, [clearUndoHistory])
 
   const savePreferences = useCallback(async () => {
     const trimmed = displayName.trim()
@@ -743,14 +733,10 @@ function useOsState() {
   }, [displayName, supabaseEnabled, toast])
 
   const afterPersist = useCallback((writes: Promise<boolean> | Promise<boolean>[], done: () => void) => {
-    if (!supabaseEnabled) {
+    void writes
+    if (!supabaseEnabled || (ledgerReadyRef.current && persistReady.current)) {
       done()
-      return
     }
-    const pending = Array.isArray(writes) ? writes : [writes]
-    void Promise.all(pending).then((flags) => {
-      if (flags.every(Boolean)) done()
-    })
   }, [supabaseEnabled])
 
   const updateAccountPassword = useCallback(
@@ -806,8 +792,7 @@ function useOsState() {
 
   const setTimeframe = useCallback((tf: Timeframe) => {
     setTimeframeState(tf)
-    if (tf === "6M") setComboRange("6M")
-    else if (tf === "ALL") setComboRange("ALL")
+    if (tf === "ALL") setComboRange("ALL")
     else setComboRange("YTD")
   }, [])
 
@@ -829,22 +814,8 @@ function useOsState() {
     })
   }, [])
 
-  const toggleHealth = useCallback(() => {
-    const currentlyCritical =
-      healthSimOverride === "risk" || (healthSimOverride === null && health.isCritical)
-    const next = currentlyCritical ? "healthy" : "risk"
-    setHealthSimOverride(next)
-    toast(
-      next === "risk" ? "Critical Status Preview" : "Normal Status Preview",
-      next === "risk"
-        ? "Aligned across Dashboard, Billing & Top Bar"
-        : "All payment & liquidity checks normal",
-      next === "risk" ? "badge-red" : "badge-green"
-    )
-  }, [health.isCritical, healthSimOverride, toast])
-
   const drillToCategory = useCallback(
-    (item: CatDrillItem, month: MonthHistory) => {
+    (item: CatDrillItem, month: MonthHistory, flow: TxFlow = "All") => {
       const parts = String(month.key || "2026-11").split("-")
       const year = Number.parseInt(parts[0] ?? "2026", 10) || 2026
       const monthIdx = (Number.parseInt(parts[1] ?? "11", 10) || 11) - 1
@@ -852,7 +823,9 @@ function useOsState() {
       const start = `${month.key}-01`
       const end = `${month.key}-${String(lastDay).padStart(2, "0")}`
       setTxCategory(item.categoryKey)
-      setTxFlow("All")
+      setTxFlow(flow)
+      setTxStatus("All")
+      setTxPaymentMethod("All")
       setTxSearch("")
       setTxDateStart(start)
       setTxDateEnd(end)
@@ -867,8 +840,10 @@ function useOsState() {
   )
 
   const resetTxFilters = useCallback(() => {
-    setTxRange("ALL")
+    setTxRange("MTD")
     setTxFlow("All")
+    setTxStatus("All")
+    setTxPaymentMethod("All")
     setTxSearch("")
     setTxCategory("All")
     setTxDateStart("")
@@ -887,7 +862,6 @@ function useOsState() {
     setPieSelectedId(null)
     setCatMonthIndex(Math.max(0, catMonthlyHistoryView.length - 1))
     setExpandedCardIds([])
-    setTlFilter("all")
     const today = isoDateParts(todayISO)
     if (today) {
       setCalYear(today.year)
@@ -937,7 +911,6 @@ function useOsState() {
     showComboLine,
     setShowComboLine,
     health,
-    toggleHealth,
     pieView,
     setPieView,
     pieShape,
@@ -962,10 +935,10 @@ function useOsState() {
     setBorrowLoanBalance,
     expandedCardIds,
     setExpandedCardIds,
-    tlFilter,
-    setTlFilter,
     tlRecenter,
     setTlRecenter,
+    incomeDay,
+    setIncomeDay,
     calYear,
     setCalYear,
     calMonth,
@@ -976,6 +949,10 @@ function useOsState() {
     setTxRange,
     txFlow,
     setTxFlow,
+    txStatus,
+    setTxStatus,
+    txPaymentMethod,
+    setTxPaymentMethod,
     txSearch,
     setTxSearch,
     txCategory,
@@ -1007,8 +984,9 @@ function useOsState() {
     drillToCategory,
     resetTxFilters,
     resetPageFilters,
-    ledgerRefreshing,
-    refreshLedger,
+    canUndo: undoStack.length > 0,
+    lastUndoLabel: undoStack[undoStack.length - 1]?.label ?? null,
+    undoLast,
     viewEpoch,
     txModal,
     setTxModal,

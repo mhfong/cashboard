@@ -68,11 +68,6 @@ export function formatSignedHkdInt(value: number): string {
   return `HK$ ${absStr}`
 }
 
-export function formatCardLast4(last4: string | null | undefined): string {
-  const digits = String(last4 ?? "").trim()
-  return digits ? `•••• ${digits}` : ""
-}
-
 export function formatQuote(ccy: string, value: number): string {
   const abs = Math.abs(Number(value) || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,

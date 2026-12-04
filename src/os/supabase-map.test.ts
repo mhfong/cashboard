@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   accountFromRow,
-  borrowLoanFrom,
   cardFromRow,
   cashAccountsFrom,
   diffById,
@@ -13,7 +12,6 @@ import {
   sameCreditCard,
   sameTransaction,
   transactionFromRow,
-  withBorrowLoan,
   withCashBalances,
   type AccountRow,
 } from "@/os/supabase-map.ts"
@@ -38,7 +36,6 @@ const fixtureCard = (): CreditCard => ({
   id: "00000000-0000-4000-8000-0000000000c1",
   accountId,
   name: "Fixture Card",
-  last4: "0001",
   creditLimit: 1000,
   statementBalance: 10,
   postStatementSpent: 5,
@@ -60,7 +57,7 @@ describe("supabase mapping", () => {
       amount: 12.5,
       category: "Food",
       trans_date: "1999-07-01",
-      source: "Cash",
+      payment_method: "Cash",
       type: "expense",
       status: "Paid",
       exclude_from_chart: false,
@@ -70,7 +67,9 @@ describe("supabase mapping", () => {
     })
     expect(row).not.toHaveProperty("user_id")
     expect(row).not.toHaveProperty("userId")
-    expect(row).not.toHaveProperty("payment_method")
+    expect(row).not.toHaveProperty("source")
+    expect(row).not.toHaveProperty("posted_date")
+    expect(row).not.toHaveProperty("statement_id")
     expect(row).not.toHaveProperty("date")
     const back = transactionFromRow(row)
     expect(back).toMatchObject({
@@ -99,9 +98,9 @@ describe("supabase mapping", () => {
     })
   })
 
-  it("keeps Other payment methods as the ledger value Others", () => {
+  it("folds Other payment methods to Cash", () => {
     const row = rowFromTransaction({ ...fixtureTx, source: "Other" }, ownerId)
-    expect(row.source).toBe("Others")
+    expect(row.payment_method).toBe("Cash")
   })
 
   it("links a transaction to the account with the same display name", () => {
@@ -112,12 +111,9 @@ describe("supabase mapping", () => {
       institution: "Bank",
       productName: "Cash",
       displayName: "Cash",
-      last4: null,
       currency: "HKD",
       isActive: true,
-      notes: null,
       bookBalance: 10,
-      borrowLoanBalance: null,
     }
     const row = rowFromTransaction(fixtureTx, ownerId, [cash])
     expect(row.account_id).toBe(accountId)
@@ -132,10 +128,16 @@ describe("supabase mapping", () => {
     expect(row).not.toHaveProperty("account_kind")
     expect(row.display_name).toBe("Fixture Card")
     expect(row.credit_limit).toBe(1000)
-    expect(row.borrow_scheduled).toBe(0)
+    expect(row.statement_day).toBe(2)
+    expect(row.due_day).toBe(20)
     expect(row.borrowed_this_cycle).toBe(0)
+    expect(row).not.toHaveProperty("slug")
+    expect(row).not.toHaveProperty("unpaid_balance")
+    expect(row).not.toHaveProperty("borrow_scheduled")
+    expect(row).not.toHaveProperty("statement_date")
+    expect(row).not.toHaveProperty("due_date")
     expect(row).not.toHaveProperty("user_id")
-    expect(cardFromRow(row)).toMatchObject(card)
+    expect(cardFromRow(row, "1999-07-10")).toMatchObject({ ...card, statementDay: 2, dueDay: 20 })
   })
 
   it("reads a generated account_kind and leaves it off the next write", () => {
@@ -183,12 +185,9 @@ describe("supabase mapping", () => {
       institution: "Bank",
       productName: "Cash",
       displayName: "Cash",
-      last4: null,
       currency: "HKD",
       isActive: true,
-      notes: null,
       bookBalance: 20,
-      borrowLoanBalance: 5,
     }
     const prepared = prepareCreditAccounts([{ ...card, accountId: cash.id }], [cash])
     const linked = prepared.cards[0]
@@ -214,12 +213,9 @@ describe("supabase mapping", () => {
       institution: "Fixture Card",
       productName: "Fixture Card",
       displayName: card.name,
-      last4: "0001",
       currency: "HKD",
       isActive: true,
-      notes: null,
       bookBalance: null,
-      borrowLoanBalance: null,
     }
     const prepared = prepareCreditAccounts([renamed], [account])
     expect(prepared.cards[0]?.name).toBe("Fixture Renamed Card")
@@ -227,7 +223,7 @@ describe("supabase mapping", () => {
     expect(rowFromCard(prepared.cards[0]!, ownerId).display_name).toBe("Fixture Renamed Card")
   })
 
-  it("splits cash, investment, and borrow balances from accounts", () => {
+  it("splits cash and investment balances from accounts", () => {
     const rows: AccountRow[] = [
       {
         id: "00000000-0000-4000-8000-0000000000e1",
@@ -237,12 +233,9 @@ describe("supabase mapping", () => {
         institution: "HSBC",
         product_name: "Checking",
         display_name: "HSBC Checking",
-        last4: null,
         currency: "HKD",
         is_active: true,
-        notes: null,
         book_balance: "420.5" as unknown as number,
-        borrow_loan_balance: null,
       },
       {
         id: "00000000-0000-4000-8000-0000000000e2",
@@ -252,12 +245,9 @@ describe("supabase mapping", () => {
         institution: "IBKR",
         product_name: "Brokerage",
         display_name: "IBKR",
-        last4: null,
         currency: "HKD",
         is_active: true,
-        notes: null,
         book_balance: 80,
-        borrow_loan_balance: 15,
       },
       {
         id: accountId,
@@ -267,24 +257,18 @@ describe("supabase mapping", () => {
         institution: "Card",
         product_name: "Card",
         display_name: "Fixture Card",
-        last4: "0001",
         currency: "HKD",
         is_active: true,
-        notes: null,
         book_balance: null,
-        borrow_loan_balance: null,
       },
     ]
     const accounts = rows.map((row) => accountFromRow(row)).filter((account): account is LedgerAccount => Boolean(account))
     expect(cashAccountsFrom(accounts)).toEqual([{ id: rows[0]!.id, name: "HSBC Checking", balance: 420.5 }])
     expect(investmentAccountsFrom(accounts)).toEqual([{ id: rows[1]!.id, name: "IBKR", balance: 80 }])
-    expect(borrowLoanFrom(accounts)).toBe(15)
     const paid = withCashBalances(accounts, [{ id: rows[0]!.id, name: "HSBC Checking", balance: 400 }])
     expect(paid.find((account) => account.id === rows[0]!.id)?.bookBalance).toBe(400)
-    const loan = withBorrowLoan(paid, 25)
-    expect(borrowLoanFrom(loan)).toBe(25)
-    expect(rowFromAccount(loan[0]!, ownerId).owner_id).toBe(ownerId)
-    expect(rowFromAccount(loan[0]!, ownerId)).not.toHaveProperty("user_id")
+    expect(rowFromAccount(paid[0]!, ownerId).owner_id).toBe(ownerId)
+    expect(rowFromAccount(paid[0]!, ownerId)).not.toHaveProperty("user_id")
   })
 
   it("diffs inserts updates and deletes by id", () => {
@@ -298,7 +282,7 @@ describe("supabase mapping", () => {
     const drop = diffById(prev, [], sameTransaction)
     expect(drop.deleted.map((tx) => tx.id)).toEqual([fixtureTx.id])
     const card = fixtureCard()
-    expect(sameCreditCard(cardFromRow(rowFromCard(card, ownerId))!, card)).toBe(true)
+    expect(sameCreditCard(cardFromRow(rowFromCard(card, ownerId), "1999-07-10")!, card)).toBe(true)
   })
 
   it("leaves CI builds on dummy data when env is absent", () => {

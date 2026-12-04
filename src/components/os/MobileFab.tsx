@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
+import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
@@ -14,7 +15,7 @@ const ITEMS = [
 export function MobileFab() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { setTxModal, todayISO, resetPageFilters } = useOs()
+  const { setTxModal, todayISO, resetPageFilters, creditCards } = useOs()
   const [open, setOpen] = useState(false)
   const [ripple, setRipple] = useState(false)
   const onTx = location.pathname === "/transactions"
@@ -46,7 +47,8 @@ export function MobileFab() {
           aria-label="Add New Transaction"
           title="Add New Transaction"
           className={cn("tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full lg:right-6 lg:bottom-6", open && "fab-menu-open-hide")}
-          onClick={() =>
+          onClick={() => {
+            const firstCard = creditCards[0]?.name ? canonicalPaymentMethod(creditCards[0].name) : ""
             setTxModal({
               id: null,
               flow: "expense",
@@ -54,10 +56,10 @@ export function MobileFab() {
               amount: "",
               description: "",
               category: "Food",
-              status: "Pending",
-              source: "HSBC Red",
+              status: firstCard ? "Pending" : "Paid",
+              source: firstCard || "FPS",
             })
-          }
+          }}
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
             <line x1="12" y1="5" x2="12" y2="19" />

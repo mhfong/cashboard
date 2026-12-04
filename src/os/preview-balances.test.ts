@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatCardLast4, formatHkdInt } from "@/os/format.ts"
+import { formatHkdInt } from "@/os/format.ts"
 import {
   applyPreviewBalancesOverlay,
   markPostStatementCardExpenses,
@@ -15,7 +15,6 @@ const cards: CreditCard[] = [
   {
     id: "fixture-cc",
     name: "Fixture Card",
-    last4: "0001",
     creditLimit: 1000,
     statementBalance: 100,
     postStatementSpent: 10,
@@ -50,7 +49,6 @@ describe("preview balances overlay", () => {
           id: "fixture-cc",
           overlay: true,
           name: "Fixture Live Card",
-          last4: "9999",
           creditLimit: 2000,
           statementBalance: 80.5,
           postStatementSpent: 5.25,
@@ -69,7 +67,6 @@ describe("preview balances overlay", () => {
     expect(result.cashAccounts[1]).toEqual(cash[1])
     expect(result.creditCards[0]).toMatchObject({
       name: "Fixture Live Card",
-      last4: "9999",
       creditLimit: 2000,
       statementBalance: 80.5,
       postStatementSpent: 5.25,
@@ -81,14 +78,6 @@ describe("preview balances overlay", () => {
       borrowScheduled: true,
       borrowedThisCycle: true,
     })
-  })
-
-  it("clears an unknown last-4 instead of keeping the dummy digits", () => {
-    const result = applyPreviewBalancesOverlay(cash, cards, {
-      creditCards: [{ id: "fixture-cc", overlay: true, last4: null }],
-    })
-    expect(result.creditCards[0]?.last4).toBe("")
-    expect(formatCardLast4(result.creditCards[0]?.last4)).toBe("")
   })
 
   it("keeps dummy figures when the payload is missing", () => {
@@ -126,6 +115,5 @@ describe("money formatting", () => {
   it("keeps cents on live overlay figures and whole dollars on dummy integers", () => {
     expect(formatHkdInt(12.34)).toBe("HK$ 12.34")
     expect(formatHkdInt(12)).toBe("HK$ 12")
-    expect(formatCardLast4("1234")).toBe("•••• 1234")
   })
 })

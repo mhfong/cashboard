@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
+import { CycleToggle } from "@/components/os/CycleToggle.tsx"
+import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import { EMPTY_IB_PORTFOLIO, IB_PORTFOLIO } from "@/os/dummy.ts"
 import { CountUp } from "@/os/CountUp.tsx"
 import { formatHkdInt, formatMonthYear, formatQuote, formatSignedHkdInt, toIsoDate } from "@/os/format.ts"
 import { smoothCurvePath } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
-import type { IbMarket, IbPerfRange } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
 export function InvestmentPage() {
@@ -155,11 +156,18 @@ export function InvestmentPage() {
               </div>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
-              <div className="grid w-full grid-cols-4 rounded-lg border border-subtle bg-surface p-0.5 font-mono text-[11px] sm:inline-flex sm:w-auto">
-                {(["1M", "3M", "YTD", "1Y"] as IbPerfRange[]).map((r) => (
-                  <button key={r} type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1 text-center", os.ibPerfRange === r ? "bg-elevated font-semibold text-accent-green" : "text-[#64748b] hover:text-white")} onClick={() => os.setIbPerfRange(r)}>{r}</button>
-                ))}
-              </div>
+              <CycleToggle
+                value={os.ibPerfRange}
+                options={[
+                  { value: "1M", label: "1M", toneClass: "font-semibold text-accent-green" },
+                  { value: "3M", label: "3M", toneClass: "font-semibold text-accent-green" },
+                  { value: "YTD", label: "YTD", toneClass: "font-semibold text-accent-green" },
+                  { value: "1Y", label: "1Y", toneClass: "font-semibold text-accent-green" },
+                ]}
+                ariaLabel="Performance period"
+                className="self-start bg-surface font-mono sm:self-end"
+                onChange={os.setIbPerfRange}
+              />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8] sm:text-[11px]">
                 <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-2.5 bg-accent-green" />Profit (&gt;0%)</span>
                 <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-2.5 bg-accent-red" />Drawdown (&lt;0%)</span>
@@ -252,23 +260,38 @@ export function InvestmentPage() {
               </svg>
               <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-white placeholder-[#64748b] focus:border-strong focus:outline-none" />
             </div>
-            <div className="grid w-full grid-cols-4 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px] sm:inline-flex sm:w-auto">
-              {(["All", "US", "HK", "ETF"] as IbMarket[]).map((m) => (
-                <button key={m} type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1 text-center", os.ibPosMarket === m ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => os.setIbPosMarket(m)}>{m}</button>
-              ))}
-            </div>
+            <CycleToggle
+              value={os.ibPosMarket}
+              options={[
+                { value: "All", label: "All" },
+                { value: "US", label: "US" },
+                { value: "HK", label: "HK" },
+                { value: "ETF", label: "ETF" },
+              ]}
+              ariaLabel="Filter by market"
+              className="font-mono"
+              onChange={os.setIbPosMarket}
+            />
           </div>
         </div>
         <div className="space-y-3 md:hidden">
           <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
             <span className="text-[#64748b]">Tap any holding for details</span>
-            <select aria-label="Sort positions" value={sortKey} onChange={(e) => setSortKey(e.target.value as typeof sortKey)} className="rounded-lg border border-subtle bg-canvas px-2 py-1 text-[11px] text-[#e2e8f0] focus:outline-none">
-              <option value="marketValueHKD">Sort: Market Value</option>
-              <option value="dailyPnlHKD">Sort: Daily PnL</option>
-              <option value="unrealizedPnlHKD">Sort: Unrealized PnL</option>
-              <option value="totalPct">Sort: Total %</option>
-              <option value="symbol">Sort: Symbol</option>
-            </select>
+            <FilterDropdown
+              value={sortKey}
+              options={[
+                { value: "marketValueHKD", label: "Sort: Market Value" },
+                { value: "dailyPnlHKD", label: "Sort: Daily PnL" },
+                { value: "unrealizedPnlHKD", label: "Sort: Unrealized PnL" },
+                { value: "totalPct", label: "Sort: Total %" },
+                { value: "symbol", label: "Sort: Symbol" },
+              ]}
+              ariaLabel="Sort positions"
+              highlightNonDefault={false}
+              menuAlign="right"
+              buttonClassName="px-2 py-1 text-[11px] text-[#e2e8f0]"
+              onChange={(next) => setSortKey(next as typeof sortKey)}
+            />
           </div>
           {positions.map((p) => {
             return (

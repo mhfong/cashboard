@@ -1,3 +1,5 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { NavLink } from "react-router"
 import { BrandMark, CategoryIcon, GradientAvatar } from "@/os/BrandMark.tsx"
 import { formatHkdInt } from "@/os/format.ts"
@@ -44,11 +46,37 @@ export function Sidebar({
   className?: string
 }) {
   const { kpis, displayName, initials, supabaseEnabled } = useOs()
+  const [mixHover, setMixHover] = useState(false)
+  const [mixPos, setMixPos] = useState<{ left: number; bottom: number } | null>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  const updateMixPos = useCallback(() => {
+    const el = barRef.current
+    if (!el) return
+    const vw = window.innerWidth || 1024
+    const vh = window.innerHeight || 768
+    const rect = el.getBoundingClientRect()
+    const hasRect = rect.width > 0 || rect.height > 0
+    const left = hasRect ? Math.min(Math.max(12, rect.left), Math.max(12, vw - 228)) : 12
+    const bottom = hasRect ? Math.max(12, vh - rect.top + 8) : 12
+    setMixPos({ left, bottom })
+  }, [])
+  useLayoutEffect(() => {
+    if (!mixHover) return
+    updateMixPos()
+    const raf = window.requestAnimationFrame(updateMixPos)
+    window.addEventListener("scroll", updateMixPos, true)
+    window.addEventListener("resize", updateMixPos)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.removeEventListener("scroll", updateMixPos, true)
+      window.removeEventListener("resize", updateMixPos)
+    }
+  }, [mixHover, updateMixPos])
 
   return (
     <aside
       className={cn(
-        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-transform duration-200 lg:sticky lg:translate-x-0",
+        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-transform duration-200 lg:sticky lg:top-0 lg:self-start lg:translate-x-0 lg:overflow-y-auto",
         className
       )}
     >
@@ -104,7 +132,16 @@ export function Sidebar({
               {formatHkdInt(kpis.netBalance)}
             </span>
           </div>
-          <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-chrome">
+          <div
+            ref={barRef}
+            data-testid="net-balance-bar"
+            tabIndex={0}
+            className="flex h-1.5 w-full cursor-pointer gap-0.5 overflow-hidden rounded-full bg-chrome focus:outline-none"
+            onMouseEnter={() => setMixHover(true)}
+            onMouseLeave={() => setMixHover(false)}
+            onFocus={() => setMixHover(true)}
+            onBlur={() => setMixHover(false)}
+          >
             {kpis.totalCash > 0 ? (
               <div
                 title={`Cash: ${formatHkdInt(kpis.totalCash)}`}
@@ -127,6 +164,40 @@ export function Sidebar({
               />
             ) : null}
           </div>
+          {mixHover && typeof document !== "undefined"
+            ? createPortal(
+                <div
+                  role="tooltip"
+                  style={mixPos ? { left: mixPos.left, bottom: mixPos.bottom, width: 216 } : { width: 216 }}
+                  className="pointer-events-none fixed z-[60] rounded-xl border border-strong bg-surface p-2.5 shadow-2xl"
+                >
+                  <div className="space-y-1 font-mono text-[11px] tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[#cbd5e1]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent-green" />
+                        Cash
+                      </span>
+                      <span className="font-semibold text-white">{formatHkdInt(kpis.totalCash)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[#cbd5e1]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />
+                        Investment
+                      </span>
+                      <span className="font-semibold text-white">{formatHkdInt(kpis.investmentBalance)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[#cbd5e1]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" />
+                        Loan
+                      </span>
+                      <span className="font-semibold text-white">{formatHkdInt(kpis.monthlyLoan)}</span>
+                    </div>
+                  </div>
+                </div>,
+                document.body
+              )
+            : null}
           <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
             <span className="flex items-center gap-1" title={`Cash: ${formatHkdInt(kpis.totalCash)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-accent-green" />

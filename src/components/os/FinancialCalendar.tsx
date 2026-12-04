@@ -1,7 +1,7 @@
 import { useMemo, type CSSProperties } from "react"
 import { useNavigate } from "react-router"
 import { formatCompactCalendarHkd, formatHkdInt, formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
-import { categoryMeta, getCardBorrowDate, getCardStatementDue, timelineCycleForCard } from "@/os/logic.ts"
+import { categoryMeta, getCardBorrowDate, getCardStatementDue, isExcludedKpiCategory, timelineCycleForCard } from "@/os/logic.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 import type { Transaction } from "@/os/types.ts"
@@ -34,16 +34,17 @@ function buildCalendarMonthData(
     eventsMap[d] = [...(eventsMap[d] ?? []), ev]
   }
   os.transactions.forEach((tx) => {
+    if (isExcludedKpiCategory(tx.category)) return
     const dt = parseIsoDate(tx.date)
     if (dt.getFullYear() !== year || dt.getMonth() !== month) return
     const d = dt.getDate()
     txByDay[d] = [...(txByDay[d] ?? []), tx]
     const amt = Number(tx.amount) || 0
-    if (amt < 0 && tx.category !== "Investments" && tx.category !== "IBKR Deposit" && tx.category !== "Credit Payment") {
+    if (amt < 0 && !tx.excludeFromChart && tx.category !== "Investments" && tx.category !== "Credit Payment") {
       spendByDay[d] = (spendByDay[d] || 0) + Math.abs(amt)
-    } else if (amt < 0 && (tx.category === "Investments" || tx.category === "IBKR Deposit")) {
+    } else if (amt < 0 && tx.category === "Investments") {
       addEv(tx.date, { title: tx.description, amount: formatSignedHkdDec(amt), color: "blue", badge: "badge-blue", kind: "invest" })
-    } else if (amt > 0) {
+    } else if (amt > 0 && !tx.excludeFromChart) {
       incomeByDay[d] = (incomeByDay[d] || 0) + amt
     }
   })
@@ -103,8 +104,10 @@ export function FinancialCalendar() {
   for (let d = 1; d <= daysInMonth; d += 1) {
     const sAmt = data.spendByDay[d] || 0
     const iAmt = data.incomeByDay[d] || 0
-    if (sAmt > 0) spendDays.push({ day: d, amount: sAmt })
-    if (sAmt > maxSpend) maxSpend = sAmt
+    if (sAmt > 0 && iAmt <= sAmt) {
+      spendDays.push({ day: d, amount: sAmt })
+      if (sAmt > maxSpend) maxSpend = sAmt
+    }
     if (iAmt > maxIncome) maxIncome = iAmt
   }
   spendDays.sort((a, b) => b.amount - a.amount)
@@ -128,6 +131,8 @@ export function FinancialCalendar() {
     os.setTxReturnContext("Calendar")
     os.setTxCategory("All")
     os.setTxFlow("All")
+    os.setTxStatus("All")
+    os.setTxPaymentMethod("All")
     os.setTxSearch("")
     os.setTxDateStart(selectedIso)
     os.setTxDateEnd(selectedIso)

@@ -1,6 +1,6 @@
 import { EXPENSE_CATEGORIES } from "@/os/dummy.ts"
 import { remapImportedCategory, type EntertainmentRemapOptions } from "@/os/category-remap.ts"
-import { canonicalCategory, categoryFromLedger } from "@/os/logic.ts"
+import { canonicalCategory, categoryFromLedger, isExcludedKpiCategory } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import type { ExpenseCategory, MonthlyPoint, MonthHistory, Transaction } from "@/os/types.ts"
 
@@ -177,13 +177,20 @@ export function chartsFromTransactions(
   const byMonth = new Map<string, { income: number; expense: number; spentById: Record<string, number> }>()
   const idByKey = new Map(baseCategories.map((cat) => [cat.categoryKey, cat.id]))
   for (const tx of transactions) {
-    if (tx.excludeFromChart) continue
     const yearMonth = tx.date.slice(0, 7)
+    const key = canonicalCategory(tx.category)
+    if (tx.amount < 0 && key === "Loan") {
+      const rec = byMonth.get(yearMonth) ?? { income: 0, expense: 0, spentById: {} }
+      const loanId = idByKey.get("Loan") ?? "cat-loan"
+      rec.spentById[loanId] = (rec.spentById[loanId] ?? 0) + Math.abs(tx.amount)
+      byMonth.set(yearMonth, rec)
+      continue
+    }
+    if (tx.excludeFromChart || isExcludedKpiCategory(tx.category)) continue
     const rec = byMonth.get(yearMonth) ?? { income: 0, expense: 0, spentById: {} }
     if (tx.amount > 0) rec.income += tx.amount
     else if (tx.amount < 0) {
       rec.expense += Math.abs(tx.amount)
-      const key = canonicalCategory(tx.category)
       const catId = idByKey.get(key) ?? "cat-other"
       rec.spentById[catId] = (rec.spentById[catId] ?? 0) + Math.abs(tx.amount)
     }

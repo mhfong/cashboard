@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react"
+import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
 import { comboMonthTitle, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
@@ -100,34 +101,29 @@ export function ComboChart({
           <p className="mt-0.5 text-xs text-[#64748b]">Coral Red monthly expense bars paired with Mint Green income curve</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            {(["6M", "YTD", "ALL"] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={cn(
-                  "cursor-pointer rounded-md px-2.5 py-1 transition-colors",
-                  range === key ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white"
-                )}
-                onClick={() => onRange(key)}
-              >
-                {key === "YTD" ? "This Year" : key === "ALL" ? "All Time" : "6M"}
-              </button>
-            ))}
-          </div>
+          <CycleToggle
+            value={range}
+            options={[
+              { value: "YTD", label: "YTD", toneClass: "font-semibold text-accent-orange" },
+              { value: "ALL", label: "All Time", toneClass: "font-semibold text-accent-orange" },
+            ]}
+            ariaLabel="Chart date range"
+            className="font-mono"
+            onChange={onRange}
+          />
           <button
             type="button"
             className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-white", !showBars && "opacity-40")}
             onClick={onToggleBars}
           >
-            <span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Monthly Expense
+            <span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Expense
           </button>
           <button
             type="button"
             className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-white", !showLine && "opacity-40")}
             onClick={onToggleLine}
           >
-            <span className="h-0.5 w-3 bg-accent-green" />Monthly Income
+            <span className="h-0.5 w-3 bg-accent-green" />Income
           </button>
         </div>
       </div>

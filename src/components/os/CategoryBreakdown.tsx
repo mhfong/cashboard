@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { Check, Eye, EyeOff, SquarePen } from "lucide-react"
+import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
-import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategorySpend } from "@/os/logic.ts"
-import { useOs } from "@/os/store.tsx"
+import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategoryIncome, monthCategorySpend } from "@/os/logic.ts"
+import { DEFAULT_PIE_HIDDEN_IDS, useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
 type PieItem = {
@@ -71,30 +72,8 @@ export function CategoryBreakdown() {
         }
       })
     }
-    const cashTotal = os.cashAccounts.reduce((sum, account) => sum + account.balance, 0)
-    const invMeta = categoryMeta("Investments")
-    const cashMeta = categoryMeta("Income")
-    return [
-      ...os.investmentAccounts.map((account, index) => ({
-        id: account.id,
-        name: account.name,
-        categoryKey: "Investments",
-        value: account.balance,
-        monthlyAvg: 0,
-        color: index === 0 ? "#76b9f0" : "#56d4c8",
-        badge: index === 0 ? invMeta.badge : "badge-cyan",
-      })),
-      {
-        id: "asset-cash",
-        name: os.supabaseEnabled ? "Cash" : "Liquid Cash Vault",
-        categoryKey: "Income",
-        value: cashTotal,
-        monthlyAvg: 0,
-        color: "#68d391",
-        badge: cashMeta.badge,
-      },
-    ]
-  }, [cats, isExpense, os.cashAccounts, os.investmentAccounts, os.supabaseEnabled])
+    return monthCategoryIncome(os.transactions, month?.key ?? "2026-11")
+  }, [cats, isExpense, month?.key, os.transactions])
 
   const visibleItems = useMemo(
     () => items.filter((item) => !hidden.has(item.id)),
@@ -108,7 +87,7 @@ export function CategoryBreakdown() {
     () => activeItems.reduce((sum, item) => sum + item.value, 0),
     [activeItems]
   )
-  const totalAvg = isExpense ? visibleItems.reduce((sum, item) => sum + item.monthlyAvg, 0) : 0
+  const totalAvg = visibleItems.reduce((sum, item) => sum + item.monthlyAvg, 0)
   const slices = useMemo(
     () => (isTreemap ? [] : buildDonutSlices(activeItems, totalVal)),
     [activeItems, isTreemap, totalVal]
@@ -161,14 +140,14 @@ export function CategoryBreakdown() {
   }
 
   function onCatClick(item: PieItem) {
-    if (editing || !isExpense || !month) return
+    if (editing || !month) return
     if (os.pieSelectedId !== item.id) {
       os.setPieSelectedId(item.id)
       return
     }
     os.setPieSelectedId(null)
     os.setPieHoveredId(null)
-    os.drillToCategory(item, month)
+    os.drillToCategory(item, month, isExpense ? "Expense" : "Income")
     navigate("/transactions")
   }
 
@@ -196,30 +175,48 @@ export function CategoryBreakdown() {
     })
   }
 
+  const hasExtraHidden = os.pieHiddenIds.some((id) => !(DEFAULT_PIE_HIDDEN_IDS as readonly string[]).includes(id))
+
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            {isExpense ? "Category Breakdown & Expense Thresholds" : "Asset Allocation Breakdown"}
+            {isExpense ? "Category Breakdown & Expense Thresholds" : "Income Breakdown"}
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
-          <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 text-[11px] font-medium">
-            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "expense" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieView("expense"); os.setPieHoveredId(null); os.setPieSelectedId(null) }}>By Spending</button>
-            <button type="button" className={cn("cursor-pointer rounded-md px-2.5 py-1", os.pieView === "assets" ? "bg-elevated text-white" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieView("assets"); os.setPieHoveredId(null); os.setPieSelectedId(null) }}>By Assets</button>
+          <CycleToggle
+            value={os.pieView}
+            options={[
+              { value: "expense", label: "Expense" },
+              { value: "income", label: "Income" },
+            ]}
+            ariaLabel="Breakdown view"
+            onChange={(next) => {
+              os.setPieView(next)
+              os.setPieHoveredId(null)
+              os.setPieSelectedId(null)
+            }}
+          />
+          <CycleToggle
+            value={os.pieShape}
+            options={[
+              { value: "donut", label: "Donut", toneClass: "font-semibold text-accent-orange" },
+              { value: "treemap", label: "Treemap", toneClass: "font-semibold text-accent-orange" },
+            ]}
+            ariaLabel="Chart shape"
+            className="font-mono"
+            onChange={(next) => {
+              os.setPieShape(next)
+              os.setPieHoveredId(null)
+            }}
+          />
+          <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
+            <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
+            <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
+            <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
           </div>
-          <div className="inline-flex rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "donut" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("donut"); os.setPieHoveredId(null) }}>Donut</button>
-            <button type="button" className={cn("cursor-pointer rounded-md px-2 py-1", os.pieShape === "treemap" ? "bg-elevated font-semibold text-accent-orange" : "text-[#64748b] hover:text-white")} onClick={() => { os.setPieShape("treemap"); os.setPieHoveredId(null) }}>Treemap</button>
-          </div>
-          {isExpense ? (
-            <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-              <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
-              <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
-              <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
-            </div>
-          ) : null}
           <button
             type="button"
             aria-pressed={editing}
@@ -305,19 +302,36 @@ export function CategoryBreakdown() {
                 })}
               </div>
             )}
-            {!isTreemap ? (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                <span className="text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
-                  {focus && totalVal > 0 ? focus.name.toUpperCase() : isExpense ? `${getShortMonthCode(month?.label ?? "Nov 2026")} EXPENSE` : "TOTAL ASSETS"}
-                </span>
-                <span className="mt-0.5 font-mono text-xl font-semibold text-white tabular-nums">
-                  {focus && totalVal > 0 ? `${((focus.value / totalVal) * 100).toFixed(1)}%` : formatHkdInt(totalVal)}
-                </span>
-                {focus && totalVal > 0 ? (
-                  <span className="mt-0.5 font-mono text-[11px]" style={{ color: focus.color }}>{formatHkdInt(focus.value)}</span>
-                ) : null}
-              </div>
-            ) : null}
+            {!isTreemap ? (() => {
+              const centerLabelText = focus && totalVal > 0 ? focus.name.toUpperCase() : `${getShortMonthCode(month?.label ?? "Nov 2026")} ${isExpense ? "EXPENSE" : "INCOME"}`
+              const centerValueText = focus && totalVal > 0 ? `${((focus.value / totalVal) * 100).toFixed(1)}%` : formatHkdInt(totalVal)
+              const centerValuePx = Math.max(11, Math.min(22, Math.floor(195 / Math.max(7, centerValueText.length))))
+              const focusAmountText = focus && totalVal > 0 ? formatHkdInt(focus.value) : ""
+              return (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <div className="flex max-w-[54%] flex-col items-center">
+                    <span className="max-w-full truncate text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
+                      {centerLabelText}
+                    </span>
+                    <span
+                      data-testid="donut-center-value"
+                      className="mt-0.5 font-mono leading-tight font-semibold whitespace-nowrap text-white tabular-nums transition-[font-size] duration-150"
+                      style={{ fontSize: `${centerValuePx}px` }}
+                    >
+                      {centerValueText}
+                    </span>
+                    {focusAmountText ? (
+                      <span
+                        className={cn("mt-0.5 font-mono whitespace-nowrap tabular-nums", focusAmountText.length > 13 ? "text-[10px]" : "text-[11px]")}
+                        style={{ color: focus!.color }}
+                      >
+                        {focusAmountText}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })() : null}
             {tooltip ? (
               <div className="pointer-events-none absolute z-30 min-w-[185px] rounded-xl border border-strong bg-chrome/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
                 <div className="mb-1 flex items-center justify-between gap-2 border-b border-subtle pb-1">
@@ -331,12 +345,13 @@ export function CategoryBreakdown() {
                 </div>
                 <div className="space-y-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
                   <div className="flex justify-between gap-3"><span>Amount:</span><span className="text-white">{formatHkdInt(tooltip.item.value)}</span></div>
-                  {isExpense && tooltip.item.monthlyAvg > 0 ? (
+                  {tooltip.item.monthlyAvg > 0 ? (
                     <div className="flex justify-between gap-3">
                       <span>vs Monthly Avg:</span>
                       <span className={(() => {
                         const ratio = Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)
-                        return ratio > 100 ? "text-accent-red" : ratio >= 80 ? "text-accent-amber" : "text-accent-green"
+                        if (isExpense) return ratio > 100 ? "text-accent-red" : ratio >= 80 ? "text-accent-amber" : "text-accent-green"
+                        return ratio >= 100 ? "text-accent-green" : ratio >= 80 ? "text-accent-amber" : "text-[#94a3b8]"
                       })()}>
                         {Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)}% of avg
                       </span>
@@ -347,17 +362,45 @@ export function CategoryBreakdown() {
             ) : null}
           </div>
           <div className="w-full space-y-2.5 border-t border-subtle/80 pt-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#64748b]">{isExpense ? `${month?.label ?? "Nov 2026"} vs Monthly Avg` : "Total Tracked Assets"}</span>
-              <strong className="font-mono text-white tabular-nums">
-                {isExpense ? `${formatHkdInt(totalVal)} / ${formatHkdInt(totalAvg)} (${pctAvg}%)` : formatHkdInt(totalVal)}
-              </strong>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#94a3b8]">Month Total</span>
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <strong className="font-mono text-white tabular-nums">{formatHkdInt(totalVal)}</strong>
+                  {totalAvg > 0 ? (
+                    <span
+                      className={cn(
+                        "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                        isExpense
+                          ? pctAvg > 100
+                            ? "badge-red"
+                            : pctAvg >= 80
+                              ? "badge-amber"
+                              : "badge-green"
+                          : pctAvg >= 100
+                            ? "badge-green"
+                            : pctAvg >= 80
+                              ? "badge-amber"
+                              : "bg-elevated text-[#94a3b8]"
+                      )}
+                    >
+                      {pctAvg}%
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              {totalAvg > 0 ? (
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#64748b]">Monthly Avg</span>
+                  <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(totalAvg)}</span>
+                </div>
+              ) : null}
             </div>
             {isExpense ? (
-              <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b]">
-                <span className="flex items-center gap-1 text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />&lt;80% OK</span>
-                <span className="flex items-center gap-1 text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />80–100% Warn</span>
-                <span className="flex items-center gap-1 text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt;100% Crit</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-subtle/50 pt-2 font-mono text-[10px] text-[#64748b]">
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />&lt;80% OK</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />80–100% Warn</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt;100% Crit</span>
               </div>
             ) : null}
           </div>
@@ -369,7 +412,7 @@ export function CategoryBreakdown() {
               const isHovered = os.pieHoveredId === item.id
               const isSelected = os.pieSelectedId === item.id
               const pctShare = totalVal > 0 ? ((item.value / totalVal) * 100).toFixed(1) : "0.0"
-              const ratio = isExpense && item.monthlyAvg > 0 ? (item.value / item.monthlyAvg) * 100 : 0
+              const ratio = item.monthlyAvg > 0 ? (item.value / item.monthlyAvg) * 100 : 0
               const ratioInt = Math.round(ratio)
               const isCrit = isExpense && ratio > 100
               const isWarn = isExpense && ratio >= 80 && ratio <= 100
@@ -476,21 +519,22 @@ export function CategoryBreakdown() {
                                   <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
                                 </span>
                               ) : null}
-                              {!editing ? (
-                                <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
-                              ) : null}
                             </>
+                          ) : (
+                            <span className={cn(
+                              "shrink-0 font-mono text-[11px] font-bold tabular-nums",
+                              ratioInt >= 100 ? "text-accent-green" : ratioInt >= 80 ? "text-accent-amber" : "text-[#64748b]"
+                            )}>{ratioInt}%</span>
+                          )}
+                          {!editing ? (
+                            <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
                           ) : null}
                         </div>
                         {!isExpense ? <div className="font-mono text-[10px] text-[#64748b] tabular-nums">{pctShare}% share</div> : null}
                       </div>
                     </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
-                      {isExpense ? (
-                        <div className="whitespace-nowrap text-xs font-semibold text-white">${Math.round(item.value)}<span className="font-normal text-[#64748b]">/${Math.round(item.monthlyAvg)}</span></div>
-                      ) : (
-                        <div className="text-xs font-semibold text-white">{formatHkdInt(item.value)}</div>
-                      )}
+                      <div className="whitespace-nowrap text-xs font-semibold text-white">${Math.round(item.value)}<span className="font-normal text-[#64748b]">/${Math.round(item.monthlyAvg)}</span></div>
                     </div>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
@@ -505,7 +549,7 @@ export function CategoryBreakdown() {
           </div>
         </div>
       </div>
-      {editing || os.pieHiddenIds.length > 0 ? (
+      {editing || hasExtraHidden ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
             <span className="text-[#64748b]">
@@ -514,8 +558,8 @@ export function CategoryBreakdown() {
           ) : (
             <span />
           )}
-          {os.pieHiddenIds.length ? (
-            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([])}>Reset excluded</button>
+          {hasExtraHidden ? (
+            <button type="button" className="cursor-pointer font-mono text-[11px] text-accent-blue hover:underline" onClick={() => os.setPieHiddenIds([...DEFAULT_PIE_HIDDEN_IDS])}>Reset excluded</button>
           ) : null}
         </div>
       ) : null}
