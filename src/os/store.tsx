@@ -200,7 +200,6 @@ function useOsState() {
     supabaseEnabled ? [] : CAT_MONTHLY_HISTORY.map((month) => ({ ...month, spentById: { ...month.spentById } }))
   )
   const [borrowLoanBalance, setBorrowLoanBalanceState] = useState(supabaseEnabled ? 0 : 10000)
-  const [expandedCardIds, setExpandedCardIds] = useState<string[]>([])
   const [tlRecenter, setTlRecenter] = useState(0)
   const [incomeDay, setIncomeDayState] = useState<number>(() => readIncomeDay())
   const setIncomeDay = useCallback((day: number) => {
@@ -235,8 +234,6 @@ function useOsState() {
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
-  const [stmtNotice, setStmtNotice] = useState(false)
-  const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [dismissedPendingKeys, setDismissedPendingKeysState] = useState<string[]>([])
   const [viewEpoch, setViewEpoch] = useState(0)
@@ -457,14 +454,6 @@ function useOsState() {
     borrowRef.current = next
     setBorrowLoanBalanceState(next)
     return Promise.resolve(true)
-  }, [supabaseEnabled])
-
-  const setBills = useCallback((updater: SetStateAction<Bill[]>) => {
-    if (supabaseEnabled) {
-      setBillsState([])
-      return
-    }
-    setBillsState(updater)
   }, [supabaseEnabled])
 
   const ensureEditable = useCallback(() => {
@@ -905,7 +894,6 @@ function useOsState() {
     setPieHoveredId(null)
     setPieSelectedId(null)
     setCatMonthIndex(Math.max(0, catMonthlyHistoryView.length - 1))
-    setExpandedCardIds([])
     const today = isoDateParts(todayISO)
     if (today) {
       setCalYear(today.year)
@@ -922,7 +910,6 @@ function useOsState() {
     setTxModal(null)
     setCardModal(null)
     setTxDrawerId(null)
-    setDeleteTxId(null)
     setViewEpoch((epoch) => epoch + 1)
   }, [catMonthlyHistoryView.length, resetTxFilters, todayISO])
 
@@ -972,13 +959,10 @@ function useOsState() {
     creditCards,
     setCreditCards,
     bills,
-    setBills,
     transactions,
     setTransactions,
     borrowLoanBalance,
     setBorrowLoanBalance,
-    expandedCardIds,
-    setExpandedCardIds,
     tlRecenter,
     setTlRecenter,
     incomeDay,
@@ -1038,10 +1022,6 @@ function useOsState() {
     setCardModal,
     txDrawerId,
     setTxDrawerId,
-    stmtNotice,
-    setStmtNotice,
-    deleteTxId,
-    setDeleteTxId,
     expenseCategories: expenseCategoriesView,
     cashAccounts,
     setCashAccounts,
@@ -1049,8 +1029,6 @@ function useOsState() {
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,
     pendingConfirmations: pendingConfirmationState.items,
-    pendingIncomeDate: pendingConfirmationState.monthIncomeDate,
-    pendingFirstOfMonthDate: pendingConfirmationState.firstOfMonthDate,
     resolvePendingKeys,
     unresolvePendingKeys,
   }

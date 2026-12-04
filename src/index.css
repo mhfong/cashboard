@@ -437,9 +437,6 @@
   transform: scale(0.72);
   pointer-events: none;
 }
-.card-expand-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.32s ease, opacity 0.24s ease; }
-.card-expand-wrap.is-expanded { grid-template-rows: 1fr; opacity: 1; margin-top: 0.75rem; }
-.card-expand-inner { overflow: hidden; }
 .billing-card-item {
   user-select: text;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.22s ease;

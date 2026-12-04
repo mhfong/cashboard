@@ -14,7 +14,6 @@ export function AppShell() {
     setTxDrawerId,
     setCardModal,
     setTxModal,
-    setDeleteTxId,
     resetPageFilters,
     viewEpoch,
     signOut,
@@ -31,13 +30,12 @@ export function AppShell() {
         setTxDrawerId(null)
         setCardModal(null)
         setTxModal(null)
-        setDeleteTxId(null)
         setMenuOpen(false)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal, setDeleteTxId])
+  }, [paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal])
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
