@@ -170,15 +170,6 @@ export const TRANSACTIONS: Transaction[] = [
   { id: "tx-099", date: "2026-10-15", description: "October Salary Direct Credit", category: "Salary", status: "Settled", amount: 56400, source: "FPS" },
 ]
 
-export const KPI_DELTAS: Record<string, { pct: number; up: boolean }> = {
-  "net-balance": { pct: 1.9, up: true },
-  "cash-flow": { pct: 5.2, up: true },
-  "monthly-loan": { pct: -4.5, up: false },
-  "investment-balance": { pct: 1.4, up: true },
-  "monthly-saving": { pct: 1.2, up: true },
-  "monthly-expense": { pct: -1.8, up: false },
-}
-
 export const DEFAULT_KPI_ORDER = [
   "net-balance",
   "cash-flow",

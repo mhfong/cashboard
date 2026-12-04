@@ -3,10 +3,10 @@ import { useNavigate } from "react-router"
 import { FilterX } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
-import { DatePickerField } from "@/components/os/DatePickerField.tsx"
-import { DescriptionSuggestInput } from "@/components/os/DescriptionSuggestInput.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
-import { evaluateAmountFormula, isAmountFormula } from "@/os/amount-formula.ts"
+import { PendingConfirmationsCard } from "@/components/os/PendingConfirmationsCard.tsx"
+import { TransactionModal } from "@/components/os/TransactionModal.tsx"
+import { evaluateAmountFormula } from "@/os/amount-formula.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, isExcludedKpiCategory, nextTxId, resolveTransactionStatus } from "@/os/logic.ts"
@@ -116,10 +116,6 @@ export function TransactionsPage() {
     }
     return map
   }, [baseScoped])
-  const methodOptions = useMemo(
-    () => paymentMethodOptions(os.txModal?.source, os.creditCards),
-    [os.txModal?.source, os.creditCards]
-  )
   const paymentFilterMethods = useMemo(
     () => paymentMethodOptions(undefined, os.creditCards),
     [os.creditCards]
@@ -162,18 +158,6 @@ export function TransactionsPage() {
   const drawerTx = os.transactions.find((tx) => tx.id === os.txDrawerId) ?? null
   const drawerShown = drawerTx
   const drawerStatus = drawerShown && drawerShown.amount > 0 ? null : drawerShown ? expenseStatusBadge(drawerShown.status) : null
-  const modalPreviousTx = os.txModal?.id ? os.transactions.find((tx) => tx.id === os.txModal!.id) ?? null : null
-  const modalAmountEvaluated = os.txModal ? evaluateAmountFormula(os.txModal.amount) : null
-  const modalAmountIsFormula = os.txModal ? isAmountFormula(os.txModal.amount) : false
-  const modalAmountInvalid = Boolean(os.txModal && os.txModal.amount.trim() && (modalAmountEvaluated === null || modalAmountEvaluated <= 0))
-  const modalResolvedStatus = os.txModal
-    ? resolveTransactionStatus({
-        flow: os.txModal.flow,
-        source: os.txModal.source,
-        creditCards: os.creditCards,
-        previous: modalPreviousTx,
-      })
-    : "Pending"
 
   function pickDate(iso: string) {
     if (!os.txDateStart || (os.txDateStart && os.txDateEnd)) {
@@ -420,133 +404,12 @@ export function TransactionsPage() {
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
-      <section
-        id="pending-confirm-section"
-        aria-label="Pending to Confirm"
-        className={cn(
-          "init-reveal saas-card space-y-3 p-4 sm:p-5",
-          os.pendingConfirmations.length > 0 && "border-accent-amber/40"
-        )}
-        style={{ animationDelay: "0.02s" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={cn(
-                "h-2 w-2 shrink-0 rounded-full",
-                os.pendingConfirmations.length > 0 ? "bg-accent-amber" : "bg-[#64748b]"
-              )}
-            />
-            <h2 className="truncate text-sm font-semibold text-white sm:text-base">Pending to Confirm</h2>
-            <span
-              className={cn(
-                "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold",
-                os.pendingConfirmations.length > 0
-                  ? "badge-amber"
-                  : "border border-subtle bg-canvas text-[#64748b]"
-              )}
-            >
-              {os.pendingConfirmations.length}
-            </span>
-          </div>
-          {os.pendingConfirmations.length > 1 ? (
-            <button
-              type="button"
-              className="badge-green cursor-pointer rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-opacity hover:opacity-90"
-              onClick={() => confirmPendingBatch(os.pendingConfirmations)}
-            >
-              Confirm All ({os.pendingConfirmations.length})
-            </button>
-          ) : os.pendingConfirmations.length === 0 ? (
-            <span className="font-mono text-[11px] text-[#64748b]">No pending transactions</span>
-          ) : null}
-        </div>
-        {os.pendingConfirmations.length > 0 ? (
-          <div className="divide-y divide-subtle/60 overflow-hidden rounded-xl border border-subtle bg-canvas">
-            {os.pendingConfirmations.map((item) => {
-              const meta = categoryMeta(item.category)
-              const ruleTone =
-                item.sourceKind === "income-day-salary"
-                  ? "badge-green"
-                  : item.sourceKind === "income-day-home"
-                    ? "badge-orange"
-                    : item.sourceKind === "shortcut"
-                      ? "badge-purple"
-                      : "badge-blue"
-              return (
-                <div
-                  key={item.key}
-                  onClick={() => editPendingItem(item)}
-                  title="Click to review or edit before confirming"
-                  className="flex cursor-pointer flex-col gap-2.5 p-3 transition-colors hover:bg-elevated/45 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      title={item.category}
-                      className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", meta.badge)}
-                    >
-                      <CategoryIcon name={item.category} className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-xs font-medium text-white sm:text-[13px]">{item.description}</span>
-                        <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", ruleTone)}>
-                          {item.ruleBadge}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#64748b]">
-                        <span className="tabular-nums">{item.date}</span>
-                        <span>·</span>
-                        <span>{item.source}</span>
-                        <span>·</span>
-                        <span>{item.category}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end" onClick={(e) => e.stopPropagation()}>
-                    <span
-                      className={cn(
-                        "font-mono text-xs font-semibold whitespace-nowrap tabular-nums",
-                        item.amount < 0 ? "text-accent-red" : "text-accent-green"
-                      )}
-                    >
-                      {formatSignedHkdDec(item.amount)}
-                    </span>
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label={`Confirm ${item.description}`}
-                        className="badge-green cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition-opacity hover:opacity-90"
-                        onClick={() => confirmPendingBatch([item])}
-                      >
-                        ✓ Confirm
-                      </button>
-                      <button
-                        type="button"
-                        title="Edit before confirming"
-                        aria-label={`Edit ${item.description}`}
-                        className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#94a3b8] hover:border-strong hover:text-white"
-                        onClick={() => editPendingItem(item)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        title="Skip this month"
-                        aria-label={`Dismiss ${item.description}`}
-                        className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#64748b] hover:border-accent-red/50 hover:text-accent-red"
-                        onClick={() => dismissPendingItem(item)}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
-      </section>
+      <PendingConfirmationsCard
+        items={os.pendingConfirmations}
+        onConfirmBatch={confirmPendingBatch}
+        onEdit={editPendingItem}
+        onDismiss={dismissPendingItem}
+      />
       <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">
           <h2 className="order-1 truncate text-base font-semibold text-white">Transactions</h2>
@@ -866,163 +729,16 @@ export function TransactionsPage() {
       </section>
 
       {os.txModal ? (
-        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => os.setTxModal(null)}>
-          <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-subtle pb-3">
-              <div>
-                <h3 className="text-sm font-semibold text-white">{os.txModal.id ? "Edit Transaction" : "Add Transaction"}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{os.txModal.id ?? "New Entry"}</p>
-              </div>
-              <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setTxModal(null)}>✕</button>
-            </div>
-            <form className="mt-4 space-y-3 text-xs" onSubmit={(e) => { e.preventDefault(); saveTx() }}>
-              <div>
-                <label className="mb-1 block font-medium text-[#94a3b8]">Type</label>
-                <CycleToggle
-                  value={os.txModal.flow}
-                  options={[
-                    { value: "expense", label: "Expense (-)", toneClass: "font-semibold text-accent-red" },
-                    { value: "income", label: "Income (+)", toneClass: "font-semibold text-accent-green" },
-                  ]}
-                  ariaLabel="Transaction type"
-                  className={cn(
-                    "grid w-full grid-cols-2 font-mono",
-                    os.txModal.flow === "expense"
-                      ? "border-accent-red/40 bg-accent-red/10 hover:bg-accent-red/15"
-                      : "border-accent-green/40 bg-accent-green/10 hover:bg-accent-green/15"
-                  )}
-                  onChange={(flow) =>
-                    os.setTxModal({
-                      ...os.txModal!,
-                      flow,
-                      status: resolveTransactionStatus({
-                        flow,
-                        source: os.txModal!.source,
-                        creditCards: os.creditCards,
-                        previous: modalPreviousTx,
-                      }),
-                    })
-                  }
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <DatePickerField
-                  value={os.txModal.date}
-                  todayISO={os.todayISO}
-                  onChange={(date) => os.setTxModal({ ...os.txModal!, date })}
-                />
-                <label className="mb-1 block font-medium text-[#94a3b8]">
-                  <span className="flex items-center justify-between gap-2">
-                    <span>Amount (HK$)</span>
-                    {modalAmountIsFormula && modalAmountEvaluated !== null && modalAmountEvaluated > 0 ? (
-                      <span className="font-mono text-[11px] font-normal text-accent-green">= {modalAmountEvaluated.toFixed(2)}</span>
-                    ) : null}
-                  </span>
-                  <input
-                    required
-                    placeholder="0.00"
-                    type="text"
-                    inputMode="decimal"
-                    value={os.txModal.amount}
-                    onChange={(e) => os.setTxModal({ ...os.txModal!, amount: e.target.value })}
-                    onBlur={() => {
-                      if (!os.txModal || !modalAmountIsFormula) return
-                      if (modalAmountEvaluated !== null && modalAmountEvaluated > 0) {
-                        os.setTxModal({ ...os.txModal, amount: String(modalAmountEvaluated) })
-                      }
-                    }}
-                    className={cn(
-                      "mt-1 w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:outline-none",
-                      modalAmountInvalid ? "border-accent-red/60 focus:border-accent-red" : "border-subtle focus:border-strong"
-                    )}
-                  />
-                </label>
-              </div>
-              <DescriptionSuggestInput
-                value={os.txModal.description}
-                transactions={os.transactions}
-                onChange={(description) => os.setTxModal({ ...os.txModal!, description })}
-              />
-              <div className={cn("grid gap-3", os.txModal.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
-                <div className="mb-1 block font-medium text-[#94a3b8]">Category
-                  <FilterDropdown
-                    value={os.txModal.category}
-                    options={["Food", "Home", "Travel", "Card Collecting", "Transport", "Entertainment", "Bills", "Gambling", "Tax", "Others", "Salary", "IBKR Deposit", "IBKR Withdrawal", "Loan"].map((c) => ({ value: c, label: c }))}
-                    ariaLabel="Category"
-                    highlightNonDefault={false}
-                    className="mt-1 w-full"
-                    buttonClassName="w-full px-3 py-2 text-xs text-white"
-                    onChange={(category) => os.setTxModal({ ...os.txModal!, category })}
-                  />
-                </div>
-                {os.txModal.flow === "expense" ? (
-                  <div className="mb-1 block font-medium text-[#94a3b8]">Status
-                    <div
-                      aria-label={`Status: ${modalResolvedStatus}`}
-                      title={
-                        modalResolvedStatus === "Pending"
-                          ? "Credit card expenses stay Pending until Pay Due is clicked"
-                          : "Non-credit payment methods are automatically Paid"
-                      }
-                      className="mt-1 flex items-center justify-between rounded-lg border border-subtle bg-canvas/70 px-3 py-2 text-xs"
-                    >
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
-                          modalResolvedStatus === "Paid" ? "badge-green" : "badge-amber"
-                        )}
-                      >
-                        {modalResolvedStatus}
-                      </span>
-                      <span className="font-mono text-[10px] text-[#64748b]">Auto</span>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-              <div className="mb-1 block font-medium text-[#94a3b8]">Payment Method
-                <FilterDropdown
-                  value={os.txModal.source}
-                  options={methodOptions.map((method) => ({ value: method, label: method }))}
-                  ariaLabel="Payment Method"
-                  placeholder="Select a payment method"
-                  highlightNonDefault={false}
-                  menuPlacement="top"
-                  className="mt-1 w-full"
-                  buttonClassName="w-full px-3 py-2 text-xs text-white"
-                  onChange={(source) =>
-                    os.setTxModal({
-                      ...os.txModal!,
-                      source,
-                      status: resolveTransactionStatus({
-                        flow: os.txModal!.flow,
-                        source,
-                        creditCards: os.creditCards,
-                        previous: modalPreviousTx,
-                      }),
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t border-subtle pt-2">
-                {os.txModal.id ? (
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg badge-red px-3 py-1.5 font-semibold hover:opacity-90" onClick={() => {
-                    const id = os.txModal?.id
-                    if (!id) return
-                    os.setTxModal(null)
-                    deleteTx(id)
-                  }}>
-                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
-                    <span>Delete</span>
-                  </button>
-                ) : <span />}
-                <div className="ml-auto flex items-center gap-2">
-                  <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={() => os.setTxModal(null)}>Cancel</button>
-                  <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]">{os.txModal.id ? "Save Changes" : "Add Transaction"}</button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
+        <TransactionModal
+          draft={os.txModal}
+          todayISO={os.todayISO}
+          transactions={os.transactions}
+          creditCards={os.creditCards}
+          onChange={os.setTxModal}
+          onClose={() => os.setTxModal(null)}
+          onSave={saveTx}
+          onDelete={deleteTx}
+        />
       ) : null}
 
       <div className={cn("modal-backdrop fixed inset-0 z-40", drawerTx ? "" : "hidden")} onClick={() => os.setTxDrawerId(null)} />

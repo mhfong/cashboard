@@ -19,8 +19,42 @@ test-results/
 blob-report/
 coverage/
 *.tsbuildinfo
-data/*.local.csv
-data/*.local.json
+
+# Personal ledger exports, statements, and local data (public repo safeguard)
+data/*
+!data/.gitkeep
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.pdf
+*.ofx
+*.qif
+
+# Secrets, keys, certificates, database dumps, and local Supabase state
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# Local scratch, backups, and AI tool folders
+*.bak
+*.tmp
+*.orig
+.cache/
+.tmp/
+tmp/
+.gemini/
+.claude/
 
 # Editor directories and files
 .vscode/*
