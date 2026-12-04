@@ -5,7 +5,10 @@ import {
   TL_COL_EMPTY,
   TL_COL_EVENT,
   creditTimelineWindow,
+  incomeDatesInWindow,
+  monthlyIncomeDateForMonth,
   nextIncomeIso,
+  resolveCardCycleDates,
   timelineColumnLayout,
   timelineCycleForCard,
   upcomingCycleDate,
@@ -27,11 +30,11 @@ describe("timeline cycle dates", () => {
     expect(hsbc.dueDate).toBe("2026-11-26")
     expect(hsbc.borrowDate).toBe("2026-11-21")
     const window = creditTimelineWindow(TODAY_ISO)
-    expect(window.start).toBe(addDaysIso(TODAY_ISO, -30))
-    expect(window.days).toBe(61)
+    expect(window.start).toBe(addDaysIso(TODAY_ISO, -60))
+    expect(window.days).toBe(121)
   })
 
-  it("keeps statement and due days that still fall in the ±30 day range", () => {
+  it("keeps statement and due days that still fall in the ±60 day range", () => {
     const today = "2026-11-30"
     expect(upcomingCycleDate("2026-11-12", today)).toBe("2026-11-12")
     expect(upcomingCycleDate("2026-12-08", today)).toBe("2026-12-08")
@@ -39,21 +42,54 @@ describe("timeline cycle dates", () => {
     expect(upcomingCycleDate("2026-11-26", today)).toBe("2026-11-26")
     expect(nextIncomeIso(today)).toBe("2026-12-28")
     const window = creditTimelineWindow(today)
-    expect(window.start).toBe("2026-10-31")
-    expect(window.days).toBe(61)
+    expect(window.start).toBe("2026-10-01")
+    expect(window.days).toBe(121)
   })
 
   it("uses a full column for event days and a narrow column otherwise", () => {
     const today = "2026-11-23"
     const layout = timelineColumnLayout(today, ["2026-11-26", "2026-11-28"])
-    const dueIdx = 33
+    const dueIdx = 63
     const emptyIdx = 2
-    expect(layout.days).toBe(61)
+    expect(layout.days).toBe(121)
     expect(layout.widths[dueIdx]).toBe(TL_COL_EVENT)
     expect(addDaysIso(layout.start, dueIdx)).toBe("2026-11-26")
     expect(layout.widths[emptyIdx]).toBe(TL_COL_EMPTY)
-    expect(layout.widths[30]).toBe(TL_COL_EVENT)
-    expect(layout.total).toBeGreaterThan(30 * TL_COL_EMPTY)
-    expect(layout.total).toBeLessThan(61 * TL_COL_EVENT)
+    expect(layout.widths[60]).toBe(TL_COL_EVENT)
+    expect(layout.total).toBeGreaterThan(60 * TL_COL_EMPTY)
+    expect(layout.total).toBeLessThan(121 * TL_COL_EVENT)
+
+    const stacked = timelineColumnLayout(today, ["2026-11-26"], new Map([["2026-11-26", 2]]))
+    expect(stacked.widths[dueIdx]).toBe(2 * TL_COL_EVENT)
+  })
+
+  it("resolves fixed monthly days and advances +1 month when paidThisCycle is true", () => {
+    expect(resolveCardCycleDates(12, 8, false, "2026-12-04")).toEqual({
+      statementDate: "2026-11-12",
+      dueDate: "2026-12-08",
+    })
+    expect(resolveCardCycleDates(12, 8, true, "2026-12-04")).toEqual({
+      statementDate: "2026-12-12",
+      dueDate: "2027-01-08",
+    })
+    expect(resolveCardCycleDates(31, 15, false, "2026-03-10")).toEqual({
+      statementDate: "2026-02-28",
+      dueDate: "2026-03-15",
+    })
+  })
+
+  it("shifts 28th monthly income dates backward to Friday when the 28th falls on a weekend", () => {
+    expect(monthlyIncomeDateForMonth(2026, 9)).toBe("2026-10-28") // Wed
+    expect(monthlyIncomeDateForMonth(2026, 10)).toBe("2026-11-27") // Sat -> Fri
+    expect(monthlyIncomeDateForMonth(2026, 11)).toBe("2026-12-28") // Mon
+    expect(monthlyIncomeDateForMonth(2027, 1)).toBe("2027-02-26") // Sun -> Fri
+    const win = creditTimelineWindow("2026-12-04")
+    expect(incomeDatesInWindow(win.start, win.days)).toEqual([
+      "2026-10-28",
+      "2026-11-27",
+      "2026-12-28",
+      "2027-01-28",
+    ])
+    expect(monthlyIncomeDateForMonth(2026, 10, 15)).toBe("2026-11-13") // Sun -> Fri
   })
 })

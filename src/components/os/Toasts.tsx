@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { motion, useReducedMotion } from "framer-motion"
 import { Undo2 } from "lucide-react"
 import { useOs } from "@/os/store.tsx"
 import type { Toast } from "@/os/types.ts"
@@ -16,6 +17,7 @@ function ToastItem({
   const startedRef = useRef(0)
   const timerRef = useRef<number | null>(null)
   const hoveringRef = useRef(false)
+  const reduce = useReducedMotion()
   const dismissRef = useRef(dismissToast)
   const armRef = useRef<() => void>(() => {})
   const clearRef = useRef<() => void>(() => {})
@@ -48,7 +50,11 @@ function ToastItem({
   }, [toast.id])
 
   return (
-    <div
+    <motion.div
+      layout={!reduce}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, x: 48, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      transition={reduce ? { duration: 0.12 } : { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
       className="pointer-events-auto w-full max-w-xs rounded-xl border border-strong bg-surface/95 p-3 shadow-2xl backdrop-blur-md"
       onMouseEnter={() => {
         hoveringRef.current = true
@@ -87,7 +93,7 @@ function ToastItem({
           </button>
         ) : null}
       </div>
-    </div>
+    </motion.div>
   )
 }
 

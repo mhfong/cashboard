@@ -15,12 +15,9 @@ function cashAccount(balance: number | null = 100): LedgerAccount {
     institution: "Cash",
     productName: "Cash",
     displayName: "Cash",
-    last4: null,
     currency: "HKD",
     isActive: true,
-    notes: null,
     bookBalance: balance,
-    borrowLoanBalance: null,
   }
 }
 
@@ -32,12 +29,9 @@ function cardAccount(balance: number | null = 0): LedgerAccount {
     institution: "HSBC",
     productName: "HSBC Red",
     displayName: "HSBC Red",
-    last4: "0001",
     currency: "HKD",
     isActive: true,
-    notes: null,
     bookBalance: balance,
-    borrowLoanBalance: null,
   }
 }
 
@@ -46,7 +40,6 @@ function card(overrides: Partial<CreditCard> = {}): CreditCard {
     id: cardId,
     accountId: cardAccountId,
     name: "HSBC Red",
-    last4: "0001",
     creditLimit: 1000,
     statementBalance: 40,
     postStatementSpent: 10,
@@ -172,10 +165,26 @@ describe("transaction balance delta", () => {
     expect(next.accounts[0]?.bookBalance).toBe(65)
   })
 
+  it("links FPS and PayMe transactions to the primary cash savings account", () => {
+    const savings: LedgerAccount = {
+      ...cashAccount(1000),
+      displayName: "HSBC HKD Statement Savings",
+    }
+    const afterFps = applyTransactionBalanceDelta([], [tx({ source: "FPS", amount: 500 })], [savings], [])
+    expect(afterFps.accounts[0]?.bookBalance).toBe(1500)
+    const afterPayMe = applyTransactionBalanceDelta(
+      [],
+      [tx({ source: "PayMe", amount: -120.5 })],
+      afterFps.accounts,
+      []
+    )
+    expect(afterPayMe.accounts[0]?.bookBalance).toBe(1379.5)
+  })
+
   it("does nothing for a payment method with no account or card", () => {
     const accounts = [cashAccount()]
     const cards = [card()]
-    const next = applyTransactionBalanceDelta([], [tx({ source: "PayMe" })], accounts, cards)
+    const next = applyTransactionBalanceDelta([], [tx({ source: "Octopus" })], accounts, cards)
     expect(next.accounts).toBe(accounts)
     expect(next.cards).toBe(cards)
   })

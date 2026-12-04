@@ -1,7 +1,13 @@
 import { parseLedgerDate } from "@/os/ledger-import.ts"
-import { canonicalCategory, categoryFromLedger } from "@/os/logic.ts"
+import {
+  canonicalCategory,
+  categoryFromLedger,
+  clampDayOfMonth,
+  dayOfMonthFromIso,
+  resolveCardCycleDates,
+} from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
-import { newRecordId } from "@/os/supabase.ts"
+import { hongKongTodayIso, newRecordId } from "@/os/supabase.ts"
 import type {
   CashAccount,
   CreditCard,
@@ -21,12 +27,9 @@ export type AccountRow = {
   institution: string
   product_name: string
   display_name: string
-  last4: string | null
   currency: string
   is_active: boolean
-  notes: string | null
   book_balance: number | null
-  borrow_loan_balance: number | null
 }
 
 export type CreditAccountRow = {
@@ -37,12 +40,9 @@ export type CreditAccountRow = {
   institution: string
   product_name: string
   display_name: string
-  last4: string | null
   currency: string
   is_active: boolean
-  notes: string | null
   book_balance: number | null
-  borrow_loan_balance: number | null
 }
 
 export type CreditCardRow = {
@@ -51,18 +51,14 @@ export type CreditCardRow = {
   account_id: string
   /** Generated in Postgres. Reads may include it; writes omit it. */
   account_kind?: string
-  slug: string
   display_name: string
-  last4: string | null
   credit_limit: number | null
   statement_balance: number | null
   post_statement_spent: number | null
-  unpaid_balance: number | null
-  statement_date: string | null
-  due_date: string | null
+  statement_day: number | null
+  due_day: number | null
   paid_this_cycle: boolean
   max_borrow_credit: number | null
-  borrow_scheduled: number | null
   borrowed_this_cycle: number | null
   currency: string
   is_active: boolean
@@ -73,19 +69,17 @@ export type TransactionRow = {
   owner_id: string
   account_id: string | null
   external_id: string | null
-  source: string
+  payment_method: string
   account_kind: string | null
   type: "income" | "expense"
   status: string
   trans_date: string
-  posted_date: string | null
   amount: number
   currency: string
   original_description: string
   cleaned_description: string
   category: string | null
   exclude_from_chart: boolean
-  statement_id: string | null
   match_group_id: string | null
   created_at?: string | null
 }
@@ -152,12 +146,9 @@ export function accountFromRow(row: AccountRow): LedgerAccount | null {
     institution: String(row.institution ?? ""),
     productName: String(row.product_name ?? ""),
     displayName: String(row.display_name ?? ""),
-    last4: textOrNull(row.last4),
     currency: String(row.currency ?? CURRENCY).trim() || CURRENCY,
     isActive: row.is_active == null ? true : asBool(row.is_active),
-    notes: row.notes == null ? null : String(row.notes),
     bookBalance: asNullableNumber(row.book_balance),
-    borrowLoanBalance: asNullableNumber(row.borrow_loan_balance),
   }
 }
 
@@ -170,12 +161,9 @@ export function rowFromAccount(account: LedgerAccount, ownerId: string): Account
     institution: account.institution || account.displayName || "Cash",
     product_name: account.productName || account.displayName || "Cash",
     display_name: account.displayName || account.productName || "Cash",
-    last4: textOrNull(account.last4),
     currency: account.currency || CURRENCY,
     is_active: account.isActive,
-    notes: account.notes,
     book_balance: account.bookBalance,
-    borrow_loan_balance: account.borrowLoanBalance,
   }
 }
 
@@ -189,12 +177,9 @@ export function rowFromCreditAccount(account: LedgerAccount, ownerId: string): C
     institution: account.institution || name,
     product_name: account.productName || name,
     display_name: name,
-    last4: textOrNull(account.last4),
     currency: account.currency || CURRENCY,
     is_active: account.isActive,
-    notes: account.notes,
     book_balance: account.bookBalance,
-    borrow_loan_balance: account.borrowLoanBalance,
   }
 }
 
@@ -218,10 +203,6 @@ export function investmentAccountsFrom(accounts: LedgerAccount[]): InvestmentAcc
     }))
 }
 
-export function borrowLoanFrom(accounts: LedgerAccount[]): number {
-  return accounts.reduce((sum, account) => sum + (account.borrowLoanBalance ?? 0), 0)
-}
-
 export function withCashBalances(accounts: LedgerAccount[], cash: CashAccount[]): LedgerAccount[] {
   const byId = new Map(cash.map((account) => [account.id, account]))
   const next = accounts.map((account) => {
@@ -243,29 +224,12 @@ export function withCashBalances(accounts: LedgerAccount[], cash: CashAccount[])
       institution: name,
       productName: name,
       displayName: name,
-      last4: null,
       currency: CURRENCY,
       isActive: true,
-      notes: null,
       bookBalance: row.balance,
-      borrowLoanBalance: null,
     })
   }
   return next
-}
-
-export function withBorrowLoan(accounts: LedgerAccount[], total: number): LedgerAccount[] {
-  if (!accounts.length) return accounts
-  const target =
-    accounts.find((account) => account.borrowLoanBalance != null && accountGroup(account.kind) !== "credit") ??
-    accounts.find((account) => accountGroup(account.kind) === "cash") ??
-    accounts[0]
-  if (!target) return accounts
-  return accounts.map((account) => {
-    if (account.id === target.id) return { ...account, borrowLoanBalance: total }
-    if (account.borrowLoanBalance == null) return account
-    return { ...account, borrowLoanBalance: 0 }
-  })
 }
 
 function creditAccountFor(card: CreditCard, name: string, id: string): LedgerAccount {
@@ -276,12 +240,9 @@ function creditAccountFor(card: CreditCard, name: string, id: string): LedgerAcc
     institution: name,
     productName: name,
     displayName: name,
-    last4: textOrNull(card.last4),
     currency: card.currency || CURRENCY,
     isActive: card.isActive !== false,
-    notes: null,
     bookBalance: null,
-    borrowLoanBalance: null,
   }
 }
 
@@ -302,7 +263,6 @@ export function prepareCreditAccounts(
       linked.productName = name
       linked.institution = linked.institution || name
       linked.slug = ledgerSlug(name, linked.id)
-      linked.last4 = textOrNull(card.last4)
       linked.currency = card.currency || linked.currency || CURRENCY
       linked.isActive = card.isActive !== false
       account = linked
@@ -325,30 +285,33 @@ function cycleAmount(active: boolean, stored: number | null | undefined, fallbac
   return 1
 }
 
-export function cardFromRow(row: CreditCardRow): CreditCard | null {
+export function cardFromRow(row: CreditCardRow, todayISO: string = hongKongTodayIso()): CreditCard | null {
   const id = String(row.id ?? "").trim()
   const accountId = String(row.account_id ?? "").trim()
   if (!id || !accountId) return null
-  const statementDate = isoOrNull(row.statement_date) ?? ""
-  const dueDate = isoOrNull(row.due_date) ?? ""
-  const borrowScheduledAmount = asNullableNumber(row.borrow_scheduled)
+  const statementDay = clampDayOfMonth(row.statement_day, 1)
+  const dueDay = clampDayOfMonth(row.due_day, 15)
+  const paidThisCycle = asBool(row.paid_this_cycle)
+  const { statementDate, dueDate } = resolveCardCycleDates(statementDay, dueDay, paidThisCycle, todayISO)
+  const statementBalance = asNumber(row.statement_balance)
+  const postStatementSpent = asNumber(row.post_statement_spent)
   const borrowedAmount = asNullableNumber(row.borrowed_this_cycle)
   return {
     id,
     accountId,
     name: String(row.display_name ?? ""),
-    last4: String(row.last4 ?? ""),
     creditLimit: asNumber(row.credit_limit),
-    statementBalance: asNumber(row.statement_balance),
-    postStatementSpent: asNumber(row.post_statement_spent),
-    unpaidBalance: asNumber(row.unpaid_balance),
+    statementBalance,
+    postStatementSpent,
+    unpaidBalance: statementBalance + postStatementSpent,
     statementDate,
     dueDate,
+    statementDay,
+    dueDay,
     maxBorrowCredit: asNumber(row.max_borrow_credit),
-    paidThisCycle: asBool(row.paid_this_cycle),
-    borrowScheduledAmount,
+    paidThisCycle,
     borrowedAmount,
-    borrowScheduled: (borrowScheduledAmount ?? 0) > 0,
+    borrowScheduled: false,
     borrowedThisCycle: (borrowedAmount ?? 0) > 0,
     currency: String(row.currency ?? CURRENCY).trim() || CURRENCY,
     isActive: row.is_active == null ? true : asBool(row.is_active),
@@ -363,23 +326,21 @@ export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardR
     id: card.id,
     owner_id: ownerId,
     account_id: accountId,
-    slug: ledgerSlug(name, card.id),
     display_name: name,
-    last4: textOrNull(card.last4),
     credit_limit: card.creditLimit,
     statement_balance: card.statementBalance,
     post_statement_spent: card.postStatementSpent,
-    unpaid_balance: card.unpaidBalance,
-    statement_date: isoOrNull(card.statementDate),
-    due_date: isoOrNull(card.dueDate),
+    statement_day: clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1),
+    due_day: clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15),
     paid_this_cycle: card.paidThisCycle,
     max_borrow_credit: card.maxBorrowCredit,
-    borrow_scheduled: cycleAmount(card.borrowScheduled, card.borrowScheduledAmount, 0),
     borrowed_this_cycle: cycleAmount(card.borrowedThisCycle, card.borrowedAmount, card.maxBorrowCredit),
     currency: card.currency || CURRENCY,
     is_active: card.isActive !== false,
   }
 }
+
+const BANK_CASH_METHODS = new Set(["fps", "payme"])
 
 export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): LedgerAccount | undefined {
   if (tx.accountId) {
@@ -388,7 +349,15 @@ export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): Ledge
   }
   const label = canonicalPaymentMethod(tx.source).trim().toLowerCase()
   if (!label) return undefined
-  return accounts.find((account) => account.displayName.trim().toLowerCase() === label)
+  const exact = accounts.find((account) => account.displayName.trim().toLowerCase() === label)
+  if (exact) return exact
+  if (BANK_CASH_METHODS.has(label)) {
+    return (
+      accounts.find((account) => accountGroup(account.kind) === "cash" && account.isActive) ??
+      accounts.find((account) => accountGroup(account.kind) === "cash")
+    )
+  }
+  return undefined
 }
 
 export function transactionFromRow(row: TransactionRow): Transaction | null {
@@ -413,15 +382,13 @@ export function transactionFromRow(row: TransactionRow): Transaction | null {
     category: categoryFromLedger(canonicalCategory(row.category ?? ""), type, description),
     status: status || (type === "income" ? "Settled" : "Paid"),
     amount: type === "income" ? abs : -abs,
-    source: canonicalPaymentMethod(String(row.source ?? "")),
+    source: canonicalPaymentMethod(String(row.payment_method ?? "")),
     createdAt: dayFromTimestamp(String(row.created_at ?? "")),
     excludeFromChart: asBool(row.exclude_from_chart),
     accountId: textOrNull(row.account_id),
     accountKind: textOrNull(row.account_kind),
     externalId: textOrNull(row.external_id),
-    postedDate: isoOrNull(row.posted_date),
     currency: String(row.currency ?? CURRENCY).trim() || CURRENCY,
-    statementId: textOrNull(row.statement_id),
     matchGroupId: textOrNull(row.match_group_id),
   }
 }
@@ -436,25 +403,23 @@ export function rowFromTransaction(
   const description = tx.description ?? ""
   const linked = linkedAccount(tx, accounts)
   const status = tx.status.trim() || (type === "income" ? "Settled" : "Paid")
-  const source = canonicalPaymentMethod(tx.source).trim() || "manual"
+  const paymentMethod = canonicalPaymentMethod(tx.source).trim() || "Cash"
   return {
     id: tx.id,
     owner_id: ownerId,
     account_id: linked?.id ?? textOrNull(tx.accountId),
     external_id: textOrNull(tx.externalId),
-    source,
+    payment_method: paymentMethod,
     account_kind: linked?.kind ?? textOrNull(tx.accountKind),
     type,
     status,
     trans_date: tx.date,
-    posted_date: isoOrNull(tx.postedDate),
     amount: Math.abs(signed),
     currency: tx.currency || CURRENCY,
     original_description: tx.originalDescription ?? description,
     cleaned_description: description,
     category: canonicalCategory(tx.category) || null,
     exclude_from_chart: Boolean(tx.excludeFromChart),
-    statement_id: textOrNull(tx.statementId),
     match_group_id: textOrNull(tx.matchGroupId),
   }
 }
@@ -482,12 +447,9 @@ export function sameAccount(a: LedgerAccount, b: LedgerAccount): boolean {
     a.institution === b.institution &&
     a.productName === b.productName &&
     a.displayName === b.displayName &&
-    a.last4 === b.last4 &&
     a.currency === b.currency &&
     a.isActive === b.isActive &&
-    a.notes === b.notes &&
-    a.bookBalance === b.bookBalance &&
-    a.borrowLoanBalance === b.borrowLoanBalance
+    a.bookBalance === b.bookBalance
   )
 }
 
@@ -501,7 +463,6 @@ export function sameTransaction(a: Transaction, b: Transaction): boolean {
     a.status === b.status &&
     Boolean(a.excludeFromChart) === Boolean(b.excludeFromChart) &&
     (a.accountId ?? null) === (b.accountId ?? null) &&
-    (a.postedDate ?? null) === (b.postedDate ?? null) &&
     (a.originalDescription ?? null) === (b.originalDescription ?? null)
   )
 }
@@ -510,18 +471,16 @@ export function sameCreditCard(a: CreditCard, b: CreditCard): boolean {
   return (
     (a.accountId ?? "") === (b.accountId ?? "") &&
     a.name === b.name &&
-    a.last4 === b.last4 &&
     a.creditLimit === b.creditLimit &&
     a.statementBalance === b.statementBalance &&
     a.postStatementSpent === b.postStatementSpent &&
     a.unpaidBalance === b.unpaidBalance &&
-    a.statementDate === b.statementDate &&
-    a.dueDate === b.dueDate &&
+    (a.statementDay ?? dayOfMonthFromIso(a.statementDate, 1)) === (b.statementDay ?? dayOfMonthFromIso(b.statementDate, 1)) &&
+    (a.dueDay ?? dayOfMonthFromIso(a.dueDate, 15)) === (b.dueDay ?? dayOfMonthFromIso(b.dueDate, 15)) &&
     a.maxBorrowCredit === b.maxBorrowCredit &&
     a.paidThisCycle === b.paidThisCycle &&
     a.borrowScheduled === b.borrowScheduled &&
     a.borrowedThisCycle === b.borrowedThisCycle &&
-    (a.borrowScheduledAmount ?? 0) === (b.borrowScheduledAmount ?? 0) &&
     (a.borrowedAmount ?? 0) === (b.borrowedAmount ?? 0)
   )
 }

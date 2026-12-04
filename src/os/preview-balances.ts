@@ -75,7 +75,6 @@ export function applyPreviewBalancesOverlay(
     const name = asNonEmptyString(hit.name)
     const next: CreditCard = { ...card }
     if (name) next.name = name
-    if ("last4" in hit) next.last4 = hit.last4 == null ? "" : String(hit.last4).trim()
     const creditLimit = asFiniteNumber(hit.creditLimit)
     const statementBalance = asFiniteNumber(hit.statementBalance)
     const postStatementSpent = asFiniteNumber(hit.postStatementSpent)

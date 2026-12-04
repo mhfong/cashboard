@@ -1,23 +1,22 @@
 import { Link, useLocation } from "react-router"
 import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
-import { LedgerRefreshButton } from "@/components/layout/LedgerRefreshButton.tsx"
+import { HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
+import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { PAGE_TITLES } from "@/components/layout/nav.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
-
-const TIMEFRAMES = ["1M", "6M", "1Y", "ALL"] as const
 
 export function ShellHeader({ onMenu }: { onMenu: () => void }) {
   const location = useLocation()
   const {
     health,
-    toggleHealth,
     timeframe,
     setTimeframe,
     setPaletteOpen,
     initials,
-    ledgerRefreshing,
-    refreshLedger,
+    canUndo,
+    lastUndoLabel,
+    undoLast,
   } = useOs()
   const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
   const isCritical = health.isCritical
@@ -40,39 +39,34 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           <BrandMark />
         </Link>
         <h1 className="truncate text-sm font-semibold tracking-tight text-white sm:text-[15px]">{title}</h1>
-        <button
-          type="button"
-          title="Click to toggle Healthy / At Risk state"
+        <div
+          title={health.statusLabel}
           className={cn(
-            "hidden shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors sm:inline-flex",
+            "hidden shrink-0 items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium sm:inline-flex",
             isCritical ? "badge-red" : "badge-green"
           )}
-          onClick={toggleHealth}
         >
           <span className="relative flex h-2 w-2">
             <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isCritical ? "bg-accent-red" : "bg-accent-green")} />
             <span className={cn("relative inline-flex h-2 w-2 rounded-full", isCritical ? "bg-accent-red" : "bg-accent-green")} />
           </span>
           <span>{isCritical ? "Critical" : "Normal"}</span>
-        </button>
+        </div>
       </div>
       <div className="flex items-center gap-2 sm:gap-2.5">
         {onDashboard ? (
-          <div className="hidden items-center rounded-lg border border-subtle bg-surface p-0.5 font-mono text-xs xl:flex">
-            {TIMEFRAMES.map((tf) => (
-              <button
-                key={tf}
-                type="button"
-                className={cn(
-                  "cursor-pointer rounded-md px-2.5 py-1",
-                  timeframe === tf ? "bg-elevated font-semibold text-white" : "text-[#64748b] hover:text-white"
-                )}
-                onClick={() => setTimeframe(tf)}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+          <CycleToggle
+            value={timeframe}
+            options={[
+              { value: "1M", label: "1M" },
+              { value: "6M", label: "6M" },
+              { value: "1Y", label: "1Y" },
+              { value: "ALL", label: "ALL" },
+            ]}
+            ariaLabel="Dashboard timeframe"
+            className="hidden bg-surface font-mono xl:inline-flex"
+            onChange={setTimeframe}
+          />
         ) : null}
         <button
           type="button"
@@ -88,7 +82,7 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           </span>
           <kbd className="rounded border border-subtle bg-chrome px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">⌘K</kbd>
         </button>
-        <LedgerRefreshButton busy={ledgerRefreshing} onRefresh={() => { void refreshLedger() }} />
+        <HeaderUndoButton canUndo={canUndo} label={lastUndoLabel} onUndo={undoLast} />
         <Link to="/settings" className="cursor-pointer" title="Account & Settings">
           <GradientAvatar initials={initials} sizeClass="h-8 w-8" textClass="text-[11px]" />
         </Link>

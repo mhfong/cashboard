@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HashRouter, MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
-import { LedgerRefreshButton } from "@/components/layout/LedgerRefreshButton.tsx"
+import { HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
 import { App } from "@/App.tsx"
 
 function renderAt(path: string) {
@@ -26,9 +26,11 @@ describe("CashBoard shell", () => {
       await screen.findByRole("heading", { name: "Dashboard" })
     ).toBeInTheDocument()
     expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Monthly Saving").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Avg Monthly Saving").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
     expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Toggle Normal or Critical/i })).not.toBeInTheDocument()
+    expect(screen.queryByTitle(/Click to toggle Healthy/i)).not.toBeInTheDocument()
   })
 
   it("shows the six dashboard metrics without the old side panels", () => {
@@ -36,10 +38,10 @@ describe("CashBoard shell", () => {
     for (const label of [
       "Net Balance",
       "Cash Flow",
-      "Monthly Loan",
+      "Total Loan",
       "Investment Balance",
-      "Monthly Saving",
-      "Monthly Expense",
+      "Avg Monthly Saving",
+      "Avg Monthly Expense",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
@@ -60,6 +62,17 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
     expect(screen.queryByText(/Click once to select/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
+
+    const comboSection = screen.getByRole("heading", { name: "Monthly Income vs. Expense" }).closest("section") as HTMLElement
+    const comboRangeToggle = within(comboSection).getByRole("button", { name: "Chart date range: YTD" })
+    expect(comboRangeToggle).toHaveTextContent("YTD")
+    expect(comboRangeToggle).toHaveTextContent("All Time")
+    expect(within(comboSection).queryByRole("button", { name: /6M/ })).not.toBeInTheDocument()
+    expect(within(comboSection).queryByRole("button", { name: /This Year/ })).not.toBeInTheDocument()
+    expect(within(comboSection).getByRole("button", { name: "Expense" })).toBeInTheDocument()
+    expect(within(comboSection).getByRole("button", { name: "Income" })).toBeInTheDocument()
+    expect(within(comboSection).queryByRole("button", { name: "Monthly Expense" })).not.toBeInTheDocument()
+    expect(within(comboSection).queryByRole("button", { name: "Monthly Income" })).not.toBeInTheDocument()
   })
 
   it("syncs the pie month when a combo month bar is selected", async () => {
@@ -72,19 +85,23 @@ describe("CashBoard shell", () => {
 
   it("edits which categories appear in the pie chart", async () => {
     const user = userEvent.setup()
-    window.localStorage.removeItem("cashboard_pie_hidden_v1")
+    window.localStorage.removeItem("cashboard_pie_hidden_v2")
     renderAt("/dashboard")
     expect(screen.queryByRole("button", { name: /lock dashboard layout/i })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /unlock dashboard layout/i })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-cat-id="cat-loan"]')).toHaveClass("is-hidden-cat")
     await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
+    expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
     expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
     await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
     expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))
     expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
   })
 
-  it("shows net balance split into cash, investment, and loan in the sidebar", () => {
+  it("shows net balance split into cash, investment, and loan in the sidebar", async () => {
+    const user = userEvent.setup()
     renderAt("/dashboard")
     const mix = screen.getByLabelText("Net Balance mix")
     expect(within(mix).getByText("Net Balance")).toBeInTheDocument()
@@ -103,6 +120,17 @@ describe("CashBoard shell", () => {
     expect(within(mix).queryByText("HK$ 424,000")).not.toBeInTheDocument()
     expect(within(mix).queryByText("-HK$ 43,300")).not.toBeInTheDocument()
     expect(screen.queryByText("CHK + SAV")).not.toBeInTheDocument()
+
+    const sidebar = mix.closest("aside") as HTMLElement
+    expect(sidebar).toHaveClass("lg:sticky", "lg:top-0", "lg:self-start")
+    expect(sidebar.parentElement).toHaveClass("overflow-x-clip")
+    expect(sidebar.parentElement).not.toHaveClass("overflow-x-hidden")
+
+    await user.hover(within(mix).getByTestId("net-balance-bar"))
+    const tip = screen.getByRole("tooltip")
+    expect(within(tip).getByText("HK$ 68,400")).toBeInTheDocument()
+    expect(within(tip).getByText("HK$ 424,000")).toBeInTheDocument()
+    expect(within(tip).getByText("HK$ 43,300")).toBeInTheDocument()
   })
 
   it("keeps settings preferences session-only when auth is off", async () => {
@@ -156,46 +184,129 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument()
   })
 
-  it("uses a Payment Method dropdown on add and edit", async () => {
+  it("uses a themed Payment Method dropdown on add and edit", async () => {
     const user = userEvent.setup()
     renderAt("/transactions")
     await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
-    const addSelect = screen.getByRole("combobox", { name: "Payment Method" })
+    const dateInput = screen.getByLabelText("Date")
+    await user.click(dateInput)
+    const calDialog = screen.getByRole("dialog", { name: "Select Transaction Date" })
+    expect(calDialog).toBeInTheDocument()
+    await user.click(within(calDialog).getByRole("button", { name: "18" }))
+    expect(dateInput).toHaveValue("2026-11-18")
+    expect(screen.queryByRole("dialog", { name: "Select Transaction Date" })).not.toBeInTheDocument()
+
+    const addSelect = screen.getByRole("button", { name: /^Payment Method:/ })
     expect(screen.queryByRole("textbox", { name: "Account / Source" })).not.toBeInTheDocument()
-    expect(addSelect).toHaveDisplayValue("HSBC Red")
-    expect(within(addSelect).getByRole("option", { name: "PayMe" })).toBeInTheDocument()
-    expect(within(addSelect).getByRole("option", { name: "MOX" })).toBeInTheDocument()
-    expect(within(addSelect).getByRole("option", { name: "Others" })).toBeInTheDocument()
-    expect(within(addSelect).queryByRole("option", { name: "HSBC Checking" })).not.toBeInTheDocument()
-    const categorySelect = screen.getByRole("combobox", { name: "Category" })
-    expect(within(categorySelect).getByRole("option", { name: "IBKR Deposit" })).toBeInTheDocument()
-    expect(within(categorySelect).getByRole("option", { name: "IBKR Withdrawal" })).toBeInTheDocument()
-    expect(within(categorySelect).getByRole("option", { name: "Loan" })).toBeInTheDocument()
-    expect(within(categorySelect).getByRole("option", { name: "Salary" })).toBeInTheDocument()
-    expect(within(categorySelect).queryByRole("option", { name: "Income" })).not.toBeInTheDocument()
-    expect(within(categorySelect).queryByRole("option", { name: "Investments" })).not.toBeInTheDocument()
-    expect(within(categorySelect).queryByRole("option", { name: "Borrow Draw" })).not.toBeInTheDocument()
+    expect(addSelect).toHaveAccessibleName("Payment Method: HSBC Red")
+    await user.click(addSelect)
+    const addMenu = screen.getByRole("listbox", { name: "Payment Method" })
+    expect(within(addMenu).getByRole("option", { name: "PayMe" })).toBeInTheDocument()
+    expect(within(addMenu).getByRole("option", { name: "MOX" })).toBeInTheDocument()
+    expect(within(addMenu).getByRole("option", { name: "Cash" })).toBeInTheDocument()
+    expect(within(addMenu).queryByRole("option", { name: "Others" })).not.toBeInTheDocument()
+    expect(within(addMenu).queryByRole("option", { name: "IBKR" })).not.toBeInTheDocument()
+    expect(within(addMenu).queryByRole("option", { name: "HSBC Checking" })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: /^Category:/ }))
+    const categoryMenu = screen.getByRole("listbox", { name: "Category" })
+    expect(categoryMenu.parentElement).toBe(document.body)
+    expect(categoryMenu).toHaveClass("fixed")
+    expect(categoryMenu).not.toHaveClass("max-h-56")
+    expect(within(categoryMenu).getByRole("option", { name: "IBKR Deposit" })).toBeInTheDocument()
+    expect(within(categoryMenu).getByRole("option", { name: "IBKR Withdrawal" })).toBeInTheDocument()
+    expect(within(categoryMenu).getByRole("option", { name: "Loan" })).toBeInTheDocument()
+    expect(within(categoryMenu).getByRole("option", { name: "Salary" })).toBeInTheDocument()
+    expect(within(categoryMenu).queryByRole("option", { name: "Income" })).not.toBeInTheDocument()
+    expect(within(categoryMenu).queryByRole("option", { name: "Investments" })).not.toBeInTheDocument()
+    expect(within(categoryMenu).queryByRole("option", { name: "Borrow Draw" })).not.toBeInTheDocument()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("listbox", { name: "Category" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
+
+    const categoryButton = screen.getByRole("button", { name: /^Category:/ })
+    await user.click(categoryButton)
+    await user.keyboard("t")
+    expect(screen.getByRole("button", { name: "Category: Travel" })).toBeInTheDocument()
+    await user.keyboard("t")
+    expect(screen.getByRole("button", { name: "Category: Transport" })).toBeInTheDocument()
+    await user.keyboard("t")
+    expect(screen.getByRole("button", { name: "Category: Tax" })).toBeInTheDocument()
+    await user.keyboard("{Enter}")
+    expect(screen.queryByRole("listbox", { name: "Category" })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: /^Category:/ }))
+    await user.keyboard("ibkr w")
+    expect(screen.getByRole("button", { name: "Category: IBKR Withdrawal" })).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+
+    const paymentButton = screen.getByRole("button", { name: /^Payment Method:/ })
+    paymentButton.focus()
+    await user.keyboard("m")
+    expect(screen.getByRole("button", { name: "Payment Method: MOX" })).toBeInTheDocument()
+
     await user.click(screen.getByRole("button", { name: "Cancel" }))
 
+    const filterMethod = screen.getByRole("button", { name: /^Filter by payment method:/ })
+    filterMethod.focus()
+    await user.keyboard("f")
+    expect(screen.getByRole("button", { name: "Filter by payment method: FPS" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Clear all filters" }))
+
     await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
-    const editSelect = screen.getByRole("combobox", { name: "Payment Method" })
-    expect(editSelect).toHaveDisplayValue("MOX")
-    await user.selectOptions(editSelect, "PayMe")
+    expect(screen.queryByRole("listbox", { name: "Matching descriptions" })).not.toBeInTheDocument()
+    const editSelect = screen.getByRole("button", { name: /^Payment Method:/ })
+    expect(editSelect).toHaveAccessibleName("Payment Method: MOX")
+    await user.click(editSelect)
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "PayMe" }))
     await user.click(screen.getByRole("button", { name: "Save Changes" }))
     expect(screen.getByText("Transaction Updated")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Undo" }))
   })
 
+  it("previews description text and count while typing on add and edit transaction", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const descInput = screen.getByLabelText("Description")
+    await user.type(descInput, "Coffee")
+
+    const preview = screen.getByRole("listbox", { name: "Matching descriptions" })
+    expect(within(preview).getByText("Deliveroo & Specialty Coffee")).toBeInTheDocument()
+    expect(within(preview).getByText("1 time")).toBeInTheDocument()
+    expect(within(preview).queryByText("-HK$ 420.00")).not.toBeInTheDocument()
+    expect(within(preview).queryByText(/2026-11-23/)).not.toBeInTheDocument()
+
+    await user.click(within(preview).getByRole("option", { name: /Deliveroo & Specialty Coffee/ }))
+    expect(screen.queryByRole("listbox", { name: "Matching descriptions" })).not.toBeInTheDocument()
+    expect(descInput).toHaveValue("Deliveroo & Specialty Coffee")
+    expect(screen.getByLabelText("Amount (HK$)")).toHaveValue("")
+    expect(screen.getByRole("button", { name: "Category: Food" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Payment Method: HSBC Red" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    await user.click(screen.getAllByText("Mox High-Yield Savings Interest")[0]!)
+    const editDesc = screen.getByLabelText("Description")
+    await user.clear(editDesc)
+    await user.type(editDesc, "Salary")
+    const editPreview = screen.getByRole("listbox", { name: "Matching descriptions" })
+    expect(within(editPreview).getByText("Monthly Salary Direct Credit")).toBeInTheDocument()
+    expect(within(editPreview).getByText("October Salary Direct Credit")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+  })
+
   it("keeps Others rows labeled Others, not Food, when that filter is on", async () => {
     const user = userEvent.setup()
     renderAt("/transactions")
+    const rangeGroup = screen.getByRole("group", { name: /^Filter by range:/ })
+    await user.click(within(rangeGroup).getByRole("button", { name: "All" }))
     await user.click(screen.getByRole("button", { name: "Others" }))
     expect(screen.getAllByText("Apple Store Causeway Bay Accessory").length).toBeGreaterThan(0)
     expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
     await user.click(screen.getAllByText("Apple Store Causeway Bay Accessory")[0]!)
-    expect(screen.getByRole("combobox", { name: "Category" })).toHaveDisplayValue("Others")
-    expect(screen.getByRole("combobox", { name: "Category" })).not.toHaveDisplayValue("Food")
+    expect(screen.getByRole("button", { name: /^Category:/ })).toHaveAccessibleName("Category: Others")
+    expect(screen.getByRole("button", { name: /^Category:/ })).not.toHaveAccessibleName("Category: Food")
   })
 
   it("clears page filters when opening a page from the menu or bubble", async () => {
@@ -213,11 +324,13 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Others" })).toHaveAttribute("aria-pressed", "false")
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
 
-    await user.click(screen.getByRole("button", { name: "Income" }))
+    const flowToggle = screen.getByRole("group", { name: /^Filter by flow:/ })
+    await user.click(within(flowToggle).getByRole("button", { name: "Income" }))
+    expect(flowToggle).toHaveAccessibleName("Filter by flow: Income")
     expect(screen.queryByText("Deliveroo & Specialty Coffee")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Transactions" }))
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("October Salary Direct Credit").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Monthly Salary Direct Credit").length).toBeGreaterThan(0)
 
     await user.click(
       within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
@@ -234,8 +347,14 @@ describe("CashBoard shell", () => {
     expect(screen.getByText("Nov 2026")).toBeInTheDocument()
   })
 
-  it("shows the dummy transaction list without paging", () => {
+  it("shows the dummy transaction list without paging", async () => {
+    const user = userEvent.setup()
     renderAt("/transactions")
+    expect(screen.getByRole("group", { name: "Filter by range: MTD" })).toBeInTheDocument()
+    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 10 entries")
+    const rangeGroup = screen.getByRole("group", { name: /^Filter by range:/ })
+    await user.click(within(rangeGroup).getByRole("button", { name: "All" }))
+    expect(rangeGroup).toHaveAccessibleName("Filter by range: All")
     expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 15 entries")
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
     expect(screen.getAllByText("Deliveroo & Specialty Coffee").length).toBeGreaterThan(0)
@@ -321,16 +440,175 @@ describe("CashBoard shell", () => {
     expect(screen.getByText("Card Updated")).toBeInTheDocument()
   })
 
-  it("keeps dummy billing events on a ±30 day timeline", () => {
+  it("keeps dummy billing events on a ±60 day timeline and only shows Borrow after a Loan transaction", async () => {
+    const user = userEvent.setup()
     renderAt("/billing")
     expect(screen.queryByRole("heading", { name: "Upcoming & Recurring Bills" })).not.toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Credit Card Due, Borrow & Income Timeline" })).toBeInTheDocument()
-    expect(screen.getByTitle("Oct 24")).toBeInTheDocument()
-    expect(screen.getByTitle("Dec 23")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^Filter timeline events/ })).not.toBeInTheDocument()
+    expect(screen.getByTitle("Sep 24")).toBeInTheDocument()
+    expect(screen.getByTitle("Jan 22")).toBeInTheDocument()
     expect(screen.getByText("Nov 23")).toBeInTheDocument()
-    expect(screen.getAllByTitle("Monthly Salary Direct Credit · +HK$ 58,000 (2026-11-28)").length).toBeGreaterThan(0)
+    expect(within(document.getElementById("timeline-section") as HTMLElement).getByTestId("timeline-today-line")).toBeInTheDocument()
+    expect(screen.getAllByTitle("Monthly Income (2026-10-28)").length).toBeGreaterThan(0)
+    expect(screen.getAllByTitle("Monthly Income (2026-11-27)").length).toBeGreaterThan(0)
+    expect(screen.getAllByTitle("Monthly Income (2026-12-28)").length).toBeGreaterThan(0)
+    const incomeLegendBtn = screen.getByRole("button", { name: "Income" })
+    expect(screen.queryByText("Income (28th)")).not.toBeInTheDocument()
+    await user.click(incomeLegendBtn)
+    const incomeDialog = screen.getByRole("dialog", { name: "Set monthly income day" })
+    const dayInput = within(incomeDialog).getByLabelText("Income day of month")
+    await user.clear(dayInput)
+    await user.type(dayInput, "15")
+    await user.click(within(incomeDialog).getByRole("button", { name: "Apply" }))
+    expect(screen.getAllByTitle("Monthly Income (2026-11-13)").length).toBeGreaterThan(0) // Nov 15 Sun -> Fri Nov 13
     expect(screen.getByTitle("Statement Cut: 2026-11-20")).toBeInTheDocument()
+    expect(screen.getByTitle("Next Statement Cut: 2026-12-20")).toBeInTheDocument()
+    expect(screen.getAllByTitle("Next Statement (From 2026-12-21)").length).toBeGreaterThan(0)
+    expect(screen.getByTitle("Nov 20")).toHaveStyle({ width: "28px" })
+    expect(screen.getByTitle("Nov 26")).toHaveStyle({ width: "86px" })
     expect(screen.getByTitle("HSBC Red Payment Due · HK$ 12,580 (2026-11-26)")).toBeInTheDocument()
+    expect(screen.getByTitle("HSBC Red Next Statement Due · HK$ 2,270 (2026-12-26)")).toBeInTheDocument()
+    const timeline = document.getElementById("timeline-section") as HTMLElement
+    expect(within(timeline).queryByTitle(/Borrow/)).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByRole("button", { name: "Borrow" })[0]!)
+    expect(within(timeline).getByTitle("Payme Max Borrow Cash · HK$ 18,000 (2026-11-23)")).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Undo last change" }))
+    expect(within(timeline).queryByTitle(/Borrow/)).not.toBeInTheDocument()
+  })
+
+  it("enforces credit-card Pending vs non-card Paid status and settles via Pay Due with a Paid timeline window", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    // Add a before-statement HSBC Red expense (must be Pending, no manual Status dropdown)
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Status: Pending")).toBeInTheDocument()
+    await user.clear(screen.getByLabelText("Date"))
+    await user.type(screen.getByLabelText("Date"), "2026-11-18")
+    await user.type(screen.getByLabelText("Amount (HK$)"), "300")
+    await user.type(screen.getByLabelText("Description"), "Pre-Cut HSBC Test")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    // Add a non-credit-card expense (FPS must automatically be Paid)
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "FPS" }))
+    expect(screen.getByLabelText("Status: Paid")).toBeInTheDocument()
+    await user.type(screen.getByLabelText("Amount (HK$)"), "150")
+    await user.type(screen.getByLabelText("Description"), "FPS Auto Paid Test")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    const table = screen.getByRole("table")
+    const preCutRow = within(table).getByText("Pre-Cut HSBC Test").closest("tr") as HTMLElement
+    const fpsRow = within(table).getByText("FPS Auto Paid Test").closest("tr") as HTMLElement
+    expect(within(preCutRow).getByText("Pending")).toBeInTheDocument()
+    expect(within(fpsRow).getByText("Paid")).toBeInTheDocument()
+
+    // Navigate to Billing and click Pay Due on HSBC Red (statementDate 2026-11-20, dueDate 2026-11-26)
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
+    await user.click(screen.getAllByRole("button", { name: "Pay Due" })[0]!)
+
+    const timeline = document.getElementById("timeline-section") as HTMLElement
+    expect(within(timeline).getByTitle("HSBC Red Statement Paid · HK$ 12,580 (2026-11-23)")).toBeInTheDocument()
+    expect(within(timeline).getByTitle("Statement Cut: 2026-12-20")).toBeInTheDocument()
+    expect(within(timeline).getByTitle("Next Statement Cut: 2027-01-20")).toBeInTheDocument()
+    expect(within(timeline).getByTitle("HSBC Red Payment Due · HK$ 2,270 (2026-12-26)")).toBeInTheDocument()
+
+    // Verify Transactions: no Statement Settlement row added; pre-cut became Paid, post-cut (Nov 22) stays Pending
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
+    const updatedTable = screen.getByRole("table")
+    expect(within(updatedTable).queryByText("HSBC Red Statement Settlement")).not.toBeInTheDocument()
+    const settledPreCut = within(updatedTable).getByText("Pre-Cut HSBC Test").closest("tr") as HTMLElement
+    const postCutFlight = within(updatedTable).getByText("Cathay Pacific Flight Booking (HKG-NRT)").closest("tr") as HTMLElement
+    expect(within(settledPreCut).getByText("Paid")).toBeInTheDocument()
+    expect(within(postCutFlight).getByText("Pending")).toBeInTheDocument()
+  })
+
+  it("disables Pay Due when available cash is below the card's before-statement due", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+
+    const payButtons = screen.getAllByRole("button", { name: "Pay Due" })
+    expect(payButtons[0]).toBeEnabled()
+
+    // Raise HSBC Red's Statement Due above dummy totalCash (HK$ 248,500)
+    await user.click(screen.getAllByRole("button", { name: "Edit" })[0]!)
+    const stmtInput = screen.getByLabelText(/Statement Due/)
+    await user.clear(stmtInput)
+    await user.type(stmtInput, "300000")
+    await user.click(screen.getByRole("button", { name: "Update Card" }))
+
+    const disabledPayDue = screen.getAllByRole("button", { name: "Pay Due" })[0]!
+    expect(disabledPayDue).toBeDisabled()
+    expect(screen.getByRole("button", { name: /Pay Now/ })).toBeDisabled()
+
+    // Hovering disabled Pay Due shows main reason and bullet point explaining shortfall
+    await user.hover(disabledPayDue.parentElement as HTMLElement)
+    const payTip = screen.getByRole("tooltip")
+    expect(within(payTip).getByText("Insufficient Cash")).toBeInTheDocument()
+    expect(within(payTip).getByText("Short HK$ 231,600")).toBeInTheDocument()
+    await user.unhover(disabledPayDue.parentElement as HTMLElement)
+
+    // Remaining credit is now negative (< maxBorrow 18,000), so Borrow is also disabled with preview
+    const disabledBorrow = screen.getAllByRole("button", { name: "Borrow" })[0]!
+    expect(disabledBorrow).toBeDisabled()
+    await user.hover(disabledBorrow.parentElement as HTMLElement)
+    const borrowTip = screen.getByRole("tooltip")
+    expect(within(borrowTip).getByText("Borrow Locked")).toBeInTheDocument()
+    expect(within(borrowTip).getByText(/Credit low/)).toBeInTheDocument()
+  })
+
+  it("blocks Borrow when previous month borrow is still Pending and allows it after Pay Due settles it", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    // Add a previous-month Pending Loan on HSBC Red (2026-10-15)
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.clear(screen.getByLabelText("Date"))
+    await user.type(screen.getByLabelText("Date"), "2026-10-15")
+    await user.type(screen.getByLabelText("Amount (HK$)"), "5000")
+    await user.type(screen.getByLabelText("Description"), "Payme Max Borrow Cash")
+    await user.click(screen.getByRole("button", { name: /^Category:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Category" })).getByRole("option", { name: "Loan" }))
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
+    const hsbcBorrow = screen.getAllByRole("button", { name: "Borrow" })[0]!
+    expect(hsbcBorrow).toBeDisabled()
+    await user.hover(hsbcBorrow.parentElement as HTMLElement)
+    const tip = screen.getByRole("tooltip")
+    expect(within(tip).getByText("Borrow Locked")).toBeInTheDocument()
+    expect(within(tip).getByText("Last borrow unpaid (2026-10-15)")).toBeInTheDocument()
+    await user.unhover(hsbcBorrow.parentElement as HTMLElement)
+
+    // Clicking Pay Due settles the Oct Pending Loan to Paid, unlocking Borrow for this month
+    await user.click(screen.getAllByRole("button", { name: "Pay Due" })[0]!)
+    expect(screen.getAllByRole("button", { name: "Borrow" })[0]).toBeEnabled()
+  })
+
+  it("adds a newly created credit card name to payment method dropdowns automatically", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+
+    await user.click(screen.getByRole("button", { name: /Add New Card/ }))
+    await user.type(screen.getByLabelText("Card Name"), "Citi Cash Back")
+    await user.click(screen.getByRole("button", { name: "Add Card" }))
+    expect(screen.getByText("Card Added")).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
+    await user.click(screen.getByRole("button", { name: /^Filter by payment method:/ }))
+    expect(within(screen.getByRole("listbox", { name: "Filter by payment method" })).getByRole("option", { name: "Citi Cash Back" })).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "Citi Cash Back" }))
+    expect(screen.getByRole("button", { name: "Payment Method: Citi Cash Back" })).toBeInTheDocument()
+    expect(screen.getByLabelText("Status: Pending")).toBeInTheDocument()
   })
 
   it("quotes US holdings in USD on the investment page", () => {
@@ -339,12 +617,12 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByText("US$ 142.80").length).toBeGreaterThan(0)
   })
 
-  it("renames a credit card from the edit form and leaves last 4 add-only", async () => {
+  it("renames a credit card from the edit form without last 4", async () => {
     const user = userEvent.setup()
     renderAt("/billing")
     await user.click(screen.getByRole("button", { name: /Add New Card/ }))
     expect(screen.getByLabelText("Card Name")).toBeRequired()
-    expect(screen.getByLabelText("Last 4")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Last 4")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Cancel" }))
 
     const cards = screen.getByRole("heading", { name: "Credit Cards" }).closest("section")
@@ -361,57 +639,131 @@ describe("CashBoard shell", () => {
     expect(screen.getByText("Card Updated")).toBeInTheDocument()
     expect(section.getAllByText("Fixture Renamed Card").length).toBeGreaterThan(0)
     expect(section.queryByText("HSBC Red")).not.toBeInTheDocument()
-    expect(section.getAllByText("•••• 4821").length).toBeGreaterThan(0)
   })
 
-  it("reloads the preview ledger from the header without a document navigation", async () => {
+  it("expands a credit card transaction log showing before and after statement entries", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    // Add a post-statement Pending transaction on HSBC Red (statementDate is 2026-11-20)
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const dateInput = screen.getByLabelText("Date")
+    await user.clear(dateInput)
+    await user.type(dateInput, "2026-11-22")
+    await user.type(screen.getByLabelText(/Amount \(HK\$\)/), "320")
+    await user.type(screen.getByLabelText("Description"), "Post-Cut Sushi Bar")
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "HSBC Red" }))
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
+    const toggleBtn = screen.getByRole("button", { name: "Toggle HSBC Red transaction log" })
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    await user.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+    expect(screen.queryByRole("heading", { name: /Edit HSBC Red/ })).not.toBeInTheDocument()
+
+    const card = toggleBtn.closest(".billing-card-item") as HTMLElement
+    expect(within(card).getByText("Before Statement (≤ 2026-11-20)")).toBeInTheDocument()
+    expect(within(card).getByText("After Statement (> 2026-11-20)")).toBeInTheDocument()
+    expect(within(card).getAllByText("2026-11-22")).toHaveLength(2)
+    expect(within(card).getByText("Post-Cut Sushi Bar")).toBeInTheDocument()
+    expect(within(card).getByText("-HK$ 320.00")).toBeInTheDocument()
+    expect(within(card).getByText("Cathay Pacific Flight Booking (HKG-NRT)")).toBeInTheDocument()
+    expect(within(card).getByText("-HK$ 6,200.00")).toBeInTheDocument()
+    expect(within(card).getByText("HK$ 0.00")).toBeInTheDocument()
+    expect(within(card).queryByText("Matched")).not.toBeInTheDocument()
+  })
+
+  it("undoes pay due and borrow actions from the header undo button without navigation", async () => {
     const user = userEvent.setup()
     const pushState = vi.spyOn(window.history, "pushState")
     const replaceState = vi.spyOn(window.history, "replaceState")
     renderAt("/billing")
     const banner = screen.getByRole("banner")
     const search = within(banner).getByRole("button", { name: /search/i })
-    const refresh = within(banner).getByRole("button", { name: "Refresh ledger" })
+    const undo = within(banner).getByRole("button", { name: "Undo last change" })
     const account = within(banner).getByTitle("Account & Settings")
-    expect(search.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(refresh.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(refresh).toBeEnabled()
-    expect(refresh).toHaveAttribute("aria-busy", "false")
+    expect(search.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(undo.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(undo).toBeDisabled()
 
-    const cards = screen.getByRole("heading", { name: "Credit Cards" }).closest("section")
-    const section = within(cards as HTMLElement)
-    await user.click(section.getAllByRole("button", { name: "Edit" })[0]!)
-    const name = screen.getByLabelText("Card Name")
-    await user.clear(name)
-    await user.type(name, "Fixture Renamed Card")
-    await user.click(screen.getByRole("button", { name: "Update Card" }))
-    expect(section.getAllByText("Fixture Renamed Card").length).toBeGreaterThan(0)
+    await user.click(screen.getAllByRole("button", { name: "Pay Due" })[0]!)
+    expect(undo).toBeEnabled()
+    expect(undo).toHaveAttribute("title", "Undo Statement Paid")
 
-    await user.click(refresh)
+    await user.click(screen.getAllByRole("button", { name: "Borrow" })[0]!)
+    expect(undo).toHaveAttribute("title", "Undo Borrow Completed")
+    expect(screen.getByText("Borrowed")).toBeInTheDocument()
+    const timeline = document.getElementById("timeline-section") as HTMLElement
+    expect(within(timeline).getByTitle("Nov 23")).toHaveStyle({ width: "172px" })
+    expect(within(timeline).getByTitle("HSBC Red Statement Paid · HK$ 12,580 (2026-11-23)")).toBeInTheDocument()
+    expect(within(timeline).getByTitle("Payme Max Borrow Cash · HK$ 18,000 (2026-11-23)")).toBeInTheDocument()
+
+    await user.click(undo)
+    expect(screen.queryByText("Borrowed")).not.toBeInTheDocument()
+    expect(undo).toHaveAttribute("title", "Undo Statement Paid")
+
+    await user.click(undo)
+    expect(undo).toBeDisabled()
     expect(pushState).not.toHaveBeenCalled()
     expect(replaceState).not.toHaveBeenCalled()
-    expect(window.location.pathname).not.toMatch(/\/billing$/)
-    expect(screen.getByRole("heading", { name: "Billing" })).toBeInTheDocument()
-    expect(section.queryByText("Fixture Renamed Card")).not.toBeInTheDocument()
-    expect(section.getAllByText("HSBC Red").length).toBeGreaterThan(0)
-    expect(refresh).toBeEnabled()
     pushState.mockRestore()
     replaceState.mockRestore()
   })
 
-  it("disables the ledger refresh control while it is busy", async () => {
+  it("undoes transaction add, modify, and delete changes from the header undo button", async () => {
     const user = userEvent.setup()
-    const onRefresh = vi.fn()
-    const { rerender } = render(<LedgerRefreshButton busy onRefresh={onRefresh} />)
-    const button = screen.getByRole("button", { name: "Refresh ledger" })
+    renderAt("/transactions")
+    const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Undo last change" })
+    expect(undo).toBeDisabled()
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.type(screen.getByLabelText(/Amount/i), "88")
+    await user.type(screen.getByPlaceholderText("e.g., Specialty Coffee or Salary"), "Fixture Undo Added")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    const table = screen.getByRole("table")
+    expect(within(table).getByText("Fixture Undo Added")).toBeInTheDocument()
+    expect(undo).toBeEnabled()
+
+    await user.click(within(table).getByText("Fixture Undo Added"))
+    const desc = screen.getByPlaceholderText("e.g., Specialty Coffee or Salary")
+    await user.clear(desc)
+    await user.type(desc, "Fixture Undo Edited")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    expect(within(table).getByText("Fixture Undo Edited")).toBeInTheDocument()
+
+    const editedRow = within(table).getByText("Fixture Undo Edited").closest("tr")
+    expect(editedRow).toBeTruthy()
+    await user.click(within(editedRow as HTMLElement).getByRole("button", { name: "Delete transaction" }))
+    expect(within(table).queryByText("Fixture Undo Edited")).not.toBeInTheDocument()
+
+    await user.click(undo)
+    expect(within(table).getByText("Fixture Undo Edited")).toBeInTheDocument()
+
+    await user.click(undo)
+    expect(within(table).queryByText("Fixture Undo Edited")).not.toBeInTheDocument()
+    expect(within(table).getByText("Fixture Undo Added")).toBeInTheDocument()
+
+    await user.click(undo)
+    expect(within(table).queryByText("Fixture Undo Added")).not.toBeInTheDocument()
+    expect(undo).toBeDisabled()
+  })
+
+  it("disables the header undo control when nothing can be undone", async () => {
+    const user = userEvent.setup()
+    const onUndo = vi.fn()
+    const { rerender } = render(<HeaderUndoButton canUndo={false} label={null} onUndo={onUndo} />)
+    const button = screen.getByRole("button", { name: "Undo last change" })
     expect(button).toBeDisabled()
-    expect(button).toHaveAttribute("aria-busy", "true")
-    expect(button.querySelector("svg")).toHaveClass("animate-spin")
+    expect(button).toHaveAttribute("title", "Nothing to undo")
     await user.click(button)
-    expect(onRefresh).not.toHaveBeenCalled()
-    rerender(<LedgerRefreshButton busy={false} onRefresh={onRefresh} />)
-    await user.click(screen.getByRole("button", { name: "Refresh ledger" }))
-    expect(onRefresh).toHaveBeenCalledOnce()
+    expect(onUndo).not.toHaveBeenCalled()
+    rerender(<HeaderUndoButton canUndo label="Transaction Added" onUndo={onUndo} />)
+    const enabled = screen.getByRole("button", { name: "Undo last change" })
+    expect(enabled).toHaveAttribute("title", "Undo Transaction Added")
+    await user.click(enabled)
+    expect(onUndo).toHaveBeenCalledOnce()
   })
 
   it("reads routes from the hash and navigates without a path document", async () => {
@@ -431,5 +783,225 @@ describe("CashBoard shell", () => {
     expect(window.location.pathname).not.toMatch(/\/billing$/)
     expect(window.location.hash).not.toContain("#/cashboard")
     window.history.replaceState(null, "", "/")
+  })
+
+  it("records borrow draws as Pending Loan expenses and adds them to Total Loan and Cash Flow immediately", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+    await user.click(screen.getAllByRole("button", { name: "Borrow" })[0]!)
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" })
+    )
+    const table = await screen.findByRole("table")
+    const borrowRow = within(table).getByText("Payme Max Borrow Cash").closest("tr")
+    expect(borrowRow).toBeTruthy()
+    expect(within(borrowRow as HTMLElement).getByTitle("Loan")).toBeInTheDocument()
+    expect(within(borrowRow as HTMLElement).getByText("Pending")).toBeInTheDocument()
+    expect(within(borrowRow as HTMLElement).getByText(/-HK\$\s*18,000\.00/)).toBeInTheDocument()
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Dashboard" })
+    )
+    const kpiSection = await screen.findByLabelText("KPI Cards")
+    expect(within(kpiSection).getByText("HK$ 18,000")).toBeInTheDocument()
+    expect(within(kpiSection).getByText("HK$ 86,400")).toBeInTheDocument()
+    const calendar = document.getElementById("financial-calendar-section")
+    expect(calendar).toBeTruthy()
+    expect(within(calendar as HTMLElement).queryByText("Payme Max Borrow Cash")).not.toBeInTheDocument()
+  })
+
+  it("excludes deposit, withdrawal, and loan transactions from Financial Calendar", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+    const calendar = document.getElementById("financial-calendar-section") as HTMLElement
+    await user.click(within(calendar).getByRole("button", { name: /^16$/ }))
+    expect(within(calendar).queryByText("IBKR Deposit")).not.toBeInTheDocument()
+    expect(within(calendar).getByText("No expenses or scheduled events on this day.")).toBeInTheDocument()
+  })
+
+  it("does not show spend ranking badges on income days in Financial Calendar", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const dateInput = screen.getByLabelText("Date")
+    await user.clear(dateInput)
+    await user.type(dateInput, "2026-11-15")
+    await user.type(screen.getByLabelText(/Amount \(HK\$\)/), "9000")
+    await user.type(screen.getByLabelText("Description"), "Payday Splurge")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Dashboard" })
+    )
+    const calendar = document.getElementById("financial-calendar-section") as HTMLElement
+    const paydayCell = within(calendar).getByRole("button", { name: /^15\b/ })
+    expect(paydayCell).toHaveTextContent("+$58k")
+    expect(paydayCell).not.toHaveTextContent("#1")
+    expect(paydayCell).not.toHaveTextContent("#2")
+    expect(paydayCell).not.toHaveTextContent("#3")
+  })
+
+  it("shows all toggle values, filters payment methods via dropdown, and clears all filters from the icon button", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+    const table = screen.getByRole("table")
+    expect(within(table).getByText("Cathay Pacific Flight Booking (HKG-NRT)")).toBeInTheDocument()
+    expect(within(table).getByText("CitySuper & Omakase Dinner")).toBeInTheDocument()
+
+    const clearBtn = screen.getByRole("button", { name: "Clear all filters" })
+    expect(clearBtn).toBeDisabled()
+
+    const rangeToggle = screen.getByRole("group", { name: /^Filter by range:/ })
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: MTD")
+    expect(rangeToggle).toHaveTextContent("All")
+    expect(rangeToggle).toHaveTextContent("MTD")
+    expect(rangeToggle).toHaveTextContent("YTD")
+    expect(rangeToggle).not.toHaveTextContent("7D")
+    expect(rangeToggle).not.toHaveTextContent("30D")
+    expect(within(table).queryByText("Autumn Japan JR Pass & Hotel Deposit")).not.toBeInTheDocument()
+    expect(within(table).queryByText("K11 Musea Cinema & Concert Tickets")).not.toBeInTheDocument()
+
+    await user.click(within(rangeToggle).getByRole("button", { name: "All" }))
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: All")
+    expect(clearBtn).toBeEnabled()
+    expect(within(table).getByText("K11 Musea Cinema & Concert Tickets")).toBeInTheDocument()
+
+    await user.click(within(rangeToggle).getByRole("button", { name: "YTD" }))
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: YTD")
+    expect(within(table).getByText("Autumn Japan JR Pass & Hotel Deposit")).toBeInTheDocument()
+    expect(within(table).queryByText("K11 Musea Cinema & Concert Tickets")).not.toBeInTheDocument()
+
+    await user.click(within(rangeToggle).getByRole("button", { name: "MTD" }))
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: MTD")
+    expect(clearBtn).toBeDisabled()
+
+    const statusToggle = screen.getByRole("group", { name: /^Filter by status:/ })
+    expect(statusToggle).toHaveTextContent("All")
+    expect(statusToggle).toHaveTextContent("Pending")
+    expect(statusToggle).toHaveTextContent("Paid")
+
+    await user.click(within(statusToggle).getByRole("button", { name: "Paid" }))
+    expect(statusToggle).toHaveAccessibleName("Filter by status: Paid")
+    expect(clearBtn).toBeEnabled()
+    expect(within(table).getByText("CitySuper & Omakase Dinner")).toBeInTheDocument()
+    expect(within(table).queryByText("Cathay Pacific Flight Booking (HKG-NRT)")).not.toBeInTheDocument()
+
+    await user.click(within(statusToggle).getByRole("button", { name: "Pending" }))
+    expect(statusToggle).toHaveAccessibleName("Filter by status: Pending")
+    expect(within(table).getByText("Cathay Pacific Flight Booking (HKG-NRT)")).toBeInTheDocument()
+    expect(within(table).queryByText("CitySuper & Omakase Dinner")).not.toBeInTheDocument()
+    expect(within(table).queryByText("Monthly Salary Direct Credit")).not.toBeInTheDocument()
+
+    await user.click(within(statusToggle).getByRole("button", { name: "All" }))
+    expect(statusToggle).toHaveAccessibleName("Filter by status: All")
+    expect(clearBtn).toBeDisabled()
+
+    const methodButton = screen.getByRole("button", { name: /^Filter by payment method:/ })
+    expect(methodButton).toHaveAccessibleName("Filter by payment method: All Methods")
+    await user.click(methodButton)
+    const methodList = screen.getByRole("listbox", { name: "Filter by payment method" })
+    await user.click(within(methodList).getByRole("option", { name: "SC Mastercard" }))
+    expect(methodButton).toHaveAccessibleName("Filter by payment method: SC Mastercard")
+    expect(clearBtn).toBeEnabled()
+    expect(within(table).getByText("Pokemon TCG Booster Box (PSA Grading)")).toBeInTheDocument()
+    expect(within(table).queryByText("CitySuper & Omakase Dinner")).not.toBeInTheDocument()
+
+    await user.click(clearBtn)
+    expect(methodButton).toHaveAccessibleName("Filter by payment method: All Methods")
+    expect(clearBtn).toBeDisabled()
+    expect(within(table).getByText("CitySuper & Omakase Dinner")).toBeInTheDocument()
+    expect(within(table).getByText("Pokemon TCG Booster Box (PSA Grading)")).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Pick date" }))
+    const dateDialog = screen.getByRole("dialog", { name: "Select Transaction Date or Range" })
+    expect(dateDialog).toBeInTheDocument()
+    await user.click(within(dateDialog).getByRole("button", { name: "3" }))
+    await user.click(within(dateDialog).getByRole("button", { name: "12" }))
+    expect(within(dateDialog).getByRole("button", { name: "3" })).toHaveAttribute("data-selected", "true")
+    expect(within(dateDialog).getByRole("button", { name: "12" })).toHaveAttribute("data-selected", "true")
+    expect(within(dateDialog).getByRole("button", { name: "7" })).toHaveAttribute("data-in-range", "true")
+    expect(within(dateDialog).getByRole("button", { name: "2" })).not.toHaveAttribute("data-in-range")
+    await user.click(within(dateDialog).getByRole("button", { name: "Clear" }))
+    await user.click(screen.getByRole("button", { name: "Pick date" }))
+    await user.click(screen.getByRole("heading", { name: "Transactions", level: 2 }))
+    expect(screen.queryByRole("dialog", { name: "Select Transaction Date or Range" })).not.toBeInTheDocument()
+
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: MTD")
+    const searchInput = screen.getByRole("searchbox", { name: "Search transactions" })
+    await user.type(searchInput, "October")
+    expect(rangeToggle).toHaveAccessibleName("Filter by range: All")
+    expect(within(screen.getByRole("table")).getByText("October Salary Direct Credit")).toBeInTheDocument()
+  })
+
+  it("calculates simple +-*/ formulas in the Amount (HK$) field", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    const amountInput = screen.getByLabelText(/Amount \(HK\$\)/)
+    await user.type(amountInput, "88+92+110")
+    expect(screen.getByText("= 290.00")).toBeInTheDocument()
+
+    await user.tab()
+    expect(amountInput).toHaveValue("290")
+
+    await user.type(screen.getByLabelText("Description"), "Group Lunch Split")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    expect(screen.getByText("Transaction Added")).toBeInTheDocument()
+    expect(within(screen.getByRole("table")).getByText("-HK$ 290.00")).toBeInTheDocument()
+  })
+
+  it("opens the Add Transaction modal pre-filled with today's date from the row copy button", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    const table = screen.getByRole("table")
+    const targetRow = within(table).getByText("Deliveroo & Specialty Coffee").closest("tr")
+    expect(targetRow).not.toBeNull()
+    const copyBtn = within(targetRow as HTMLElement).getByRole("button", { name: "Copy transaction to today" })
+    await user.click(copyBtn)
+
+    expect(screen.getByRole("heading", { name: "Add Transaction" })).toBeInTheDocument()
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-11-23")
+    expect(screen.getByLabelText(/Amount \(HK\$\)/)).toHaveValue("420")
+    expect(screen.getByLabelText("Description")).toHaveValue("Deliveroo & Specialty Coffee")
+    expect(within(table).getAllByText("Deliveroo & Specialty Coffee")).toHaveLength(1)
+
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    expect(screen.getByText("Transaction Added")).toBeInTheDocument()
+    expect(within(table).getAllByText("Deliveroo & Specialty Coffee")).toHaveLength(2)
+  })
+
+  it("cycles dashboard chart toggles cleanly from the same button", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+    const centerVal = screen.getByTestId("donut-center-value")
+    const totalSize = Number.parseFloat(centerVal.style.fontSize)
+    expect(totalSize).toBeGreaterThanOrEqual(11)
+    expect(totalSize).toBeLessThanOrEqual(22)
+
+    await user.click(screen.getByRole("button", { name: "Breakdown view: Expense" }))
+    expect(screen.getByRole("button", { name: "Breakdown view: Income" })).toBeInTheDocument()
+    const breakdownSection = screen.getByRole("heading", { name: "Income Breakdown" }).closest("section") as HTMLElement
+    expect(within(breakdownSection).getByText("NOV26 INCOME")).toBeInTheDocument()
+    expect(within(breakdownSection).getByText("Salary")).toBeInTheDocument()
+    await user.click(within(breakdownSection).getByRole("button", { name: "Previous Month" }))
+    expect(within(breakdownSection).getByText("OCT26 INCOME")).toBeInTheDocument()
+    expect(within(breakdownSection).getByTestId("donut-center-value")).toHaveTextContent("HK$ 56,400")
+    await user.click(within(breakdownSection).getByRole("button", { name: "Next Month" }))
+    expect(within(breakdownSection).getByText("NOV26 INCOME")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Breakdown view: Income" }))
+    expect(screen.getByRole("button", { name: "Breakdown view: Expense" })).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Chart date range: YTD" }))
+    expect(screen.getByRole("button", { name: "Chart date range: All Time" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Chart date range: All Time" }))
+    expect(screen.getByRole("button", { name: "Chart date range: YTD" })).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Chart shape: Donut" }))
+    expect(screen.getByRole("button", { name: "Chart shape: Treemap" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Chart shape: Treemap" }))
+    expect(screen.getByRole("button", { name: "Chart shape: Donut" })).toBeInTheDocument()
   })
 })

@@ -40,7 +40,7 @@ export function AppShell() {
   }, [paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal, setDeleteTxId])
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-canvas text-[#e2e8f0]">
+    <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
       {menuOpen ? (
         <button
           type="button"

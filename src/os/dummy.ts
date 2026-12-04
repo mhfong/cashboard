@@ -27,7 +27,6 @@ export const CREDIT_CARDS: CreditCard[] = [
   {
     id: "cc-hsbc-red",
     name: "HSBC Red",
-    last4: "4821",
     creditLimit: 120000,
     statementBalance: 12580,
     postStatementSpent: 2270,
@@ -42,7 +41,6 @@ export const CREDIT_CARDS: CreditCard[] = [
   {
     id: "cc-sc-mc",
     name: "SC Mastercard",
-    last4: "9034",
     creditLimit: 80000,
     statementBalance: 5500,
     postStatementSpent: 2300,
@@ -57,7 +55,6 @@ export const CREDIT_CARDS: CreditCard[] = [
   {
     id: "cc-mox",
     name: "Mox",
-    last4: "3107",
     creditLimit: 60000,
     statementBalance: 2100,
     postStatementSpent: 2100,
@@ -72,7 +69,6 @@ export const CREDIT_CARDS: CreditCard[] = [
   {
     id: "cc-dbs-eminent",
     name: "DBS Eminent",
-    last4: "7752",
     creditLimit: 100000,
     statementBalance: 5151,
     postStatementSpent: 1299,
@@ -99,6 +95,7 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   { id: "cat-tax", name: "Tax", categoryKey: "Tax", spent: 0, baseSpent: 0, monthlyAvg: 1500 },
   { id: "cat-home", name: "Home", categoryKey: "Home", spent: 14500, baseSpent: 14500, monthlyAvg: 17500 },
   { id: "cat-other", name: "Others", categoryKey: "Others", spent: 900, baseSpent: 900, monthlyAvg: 3000 },
+  { id: "cat-loan", name: "Loan", categoryKey: "Loan", spent: 0, baseSpent: 0, monthlyAvg: 0 },
 ]
 
 export const CAT_MONTHLY_HISTORY: MonthHistory[] = [
@@ -165,12 +162,12 @@ export const TRANSACTIONS: Transaction[] = [
   { id: "tx-108", date: "2026-11-21", description: "Pokemon TCG Booster Box (PSA Grading)", category: "Card Collecting", status: "Pending", amount: -2300, source: "SC Mastercard" },
   { id: "tx-107", date: "2026-11-20", description: "CitySuper & Omakase Dinner", category: "Food", status: "Paid", amount: -1480.5, source: "HSBC Red" },
   { id: "tx-106", date: "2026-11-19", description: "MTR Monthly Pass & Airport Express", category: "Transport", status: "Paid", amount: -840, source: "DBS Eminent" },
-  { id: "tx-104", date: "2026-11-16", description: "IBKR Deposit", category: "IBKR Deposit", status: "Settled", amount: -16240, source: "IBKR" },
-  { id: "tx-103", date: "2026-11-15", description: "Monthly Salary Direct Credit", category: "Salary", status: "Settled", amount: 58000, source: "Others" },
-  { id: "tx-102", date: "2026-11-10", description: "Kowloon Residence Monthly Rent", category: "Home", status: "Paid", amount: -14500, source: "Others" },
+  { id: "tx-104", date: "2026-11-16", description: "IBKR Deposit", category: "IBKR Deposit", status: "Settled", amount: -16240, source: "FPS" },
+  { id: "tx-103", date: "2026-11-15", description: "Monthly Salary Direct Credit", category: "Salary", status: "Settled", amount: 58000, source: "FPS" },
+  { id: "tx-102", date: "2026-11-10", description: "Kowloon Residence Monthly Rent", category: "Home", status: "Paid", amount: -14500, source: "FPS" },
   { id: "tx-101", date: "2026-11-05", description: "Mox High-Yield Savings Interest", category: "Others", status: "Settled", amount: 1120.4, source: "MOX" },
   { id: "tx-100", date: "2026-10-18", description: "Autumn Japan JR Pass & Hotel Deposit", category: "Travel", status: "Paid", amount: -3420, source: "HSBC Red" },
-  { id: "tx-099", date: "2026-10-15", description: "October Salary Direct Credit", category: "Salary", status: "Settled", amount: 56400, source: "Others" },
+  { id: "tx-099", date: "2026-10-15", description: "October Salary Direct Credit", category: "Salary", status: "Settled", amount: 56400, source: "FPS" },
 ]
 
 export const KPI_DELTAS: Record<string, { pct: number; up: boolean }> = {

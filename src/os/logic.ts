@@ -1,12 +1,14 @@
 import { CATEGORY_META, CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
 import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt } from "@/os/format.ts"
+import { canonicalPaymentMethod, isCreditCardPaymentMethod } from "@/os/payment-methods.ts"
 import { isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
 import type {
   Bill,
+  ComboRange,
   CreditCard,
   ExpenseCategory,
-  HealthOverride,
   HealthResult,
+  KpiId,
   KpiValues,
   MonthlyPoint,
   MonthHistory,
@@ -14,6 +16,7 @@ import type {
   Transaction,
   TxFlow,
   TxRange,
+  TxStatusFilter,
 } from "@/os/types.ts"
 
 export function getCardStatementDue(card: CreditCard): number {
@@ -33,7 +36,142 @@ export function getCardBorrowDate(card: CreditCard): string | null {
   return addDaysIso(card.statementDate, 1)
 }
 
-export const TIMELINE_RANGE_DAYS = 30
+export type BorrowCheckResult = {
+  canBorrow: boolean
+  maxBorrow: number
+  remainingCredit: number
+  borrowedThisMonth: boolean
+  unpaidPreviousBorrow: Transaction | null
+  reasons: string[]
+}
+
+/**
+ * Evaluates whether a credit card is allowed to Borrow its max borrow limit:
+ * 1. Each month can only borrow 1 time per card.
+ * 2. If a previous month's borrow is still Pending, borrowing this month is blocked.
+ * 3. Each borrow uses the card's full `maxBorrowCredit`.
+ * 4. Remaining card credit (`creditLimit - totalSpent`) must cover `maxBorrowCredit`.
+ */
+export function evaluateCardBorrow(
+  card: CreditCard,
+  transactions: readonly Transaction[],
+  todayISO: string
+): BorrowCheckResult {
+  const maxBorrow = Math.max(0, Number(card.maxBorrowCredit) || 0)
+  const remainingCredit = (Number(card.creditLimit) || 0) - getCardTotalSpent(card)
+  const currentMonth = String(todayISO ?? "").slice(0, 7)
+  const cardKey = canonicalPaymentMethod(card.name).toLowerCase()
+
+  let thisMonthTx: Transaction | null = null
+  let unpaidPreviousBorrow: Transaction | null = null
+
+  for (const tx of transactions) {
+    if (canonicalCategory(tx.category).toLowerCase() !== "loan") continue
+    if (Math.abs(Number(tx.amount) || 0) <= 0) continue
+    const sameCard =
+      (card.accountId && tx.accountId && tx.accountId === card.accountId) ||
+      canonicalPaymentMethod(tx.source).toLowerCase() === cardKey
+    if (!sameCard) continue
+    const txMonth = String(tx.date ?? "").slice(0, 7)
+    if (currentMonth && txMonth === currentMonth) {
+      if (!thisMonthTx || tx.date > thisMonthTx.date) thisMonthTx = tx
+    } else if (
+      currentMonth &&
+      txMonth < currentMonth &&
+      String(tx.status ?? "").trim().toLowerCase() === "pending"
+    ) {
+      if (!unpaidPreviousBorrow || tx.date > unpaidPreviousBorrow.date) {
+        unpaidPreviousBorrow = tx
+      }
+    }
+  }
+
+  const borrowedThisMonth = Boolean(card.borrowedThisCycle || thisMonthTx)
+  const reasons: string[] = []
+
+  if (maxBorrow <= 0) {
+    reasons.push("No borrow limit")
+  } else {
+    if (borrowedThisMonth) {
+      reasons.push(thisMonthTx ? `Used 1/1 (${thisMonthTx.date})` : "Used 1/1 this month")
+    }
+    if (unpaidPreviousBorrow) {
+      reasons.push(`Last borrow unpaid (${unpaidPreviousBorrow.date})`)
+    }
+    if (remainingCredit < maxBorrow) {
+      reasons.push(`Credit low (${formatHkdInt(Math.max(0, remainingCredit))} / ${formatHkdInt(maxBorrow)})`)
+    }
+  }
+
+  return {
+    canBorrow: reasons.length === 0,
+    maxBorrow,
+    remainingCredit,
+    borrowedThisMonth,
+    unpaidPreviousBorrow,
+    reasons,
+  }
+}
+
+export function borrowDescriptionForCard(cardName: string): string {
+  const raw = String(cardName ?? "").trim()
+  const lower = raw.toLowerCase()
+  if (lower.includes("dbs")) return "DBS Max Borrow Cash"
+  if (lower.includes("hsbc")) return "Payme Max Borrow Cash"
+  if (lower.includes("mox")) return "MOX Max Borrow Cash"
+  if (lower === "sc" || lower.startsWith("sc ") || lower.includes("standard chartered") || lower.includes("cathay")) {
+    return "SC Pay Max Borrow Cash"
+  }
+  return `${raw || "Card"} Max Borrow Cash`
+}
+
+export function clampDayOfMonth(day: number | null | undefined, fallback = 1): number {
+  const n = Math.trunc(Number(day) || fallback)
+  return Math.min(31, Math.max(1, n))
+}
+
+export function dayOfMonthFromIso(iso: string | null | undefined, fallback = 1): number {
+  const part = Number.parseInt(String(iso ?? "").slice(8, 10), 10)
+  return Number.isFinite(part) && part >= 1 && part <= 31 ? part : clampDayOfMonth(fallback)
+}
+
+function clampedMonthDateIso(year: number, monthZeroBased: number, dayOfMonth: number): string {
+  const dt = new Date(year, monthZeroBased, 1)
+  const lastDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate()
+  const y = dt.getFullYear()
+  const m = String(dt.getMonth() + 1).padStart(2, "0")
+  const d = String(Math.min(clampDayOfMonth(dayOfMonth), lastDay)).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+/**
+ * Resolves the active cycle's `statementDate` and `dueDate` from fixed monthly
+ * day numbers (`1..31`), advancing both by +1 month when `paidThisCycle` is true.
+ */
+export function resolveCardCycleDates(
+  statementDay: number,
+  dueDay: number,
+  paidThisCycle: boolean,
+  todayISO: string
+): { statementDate: string; dueDate: string } {
+  const sDay = clampDayOfMonth(statementDay, 1)
+  const dDay = clampDayOfMonth(dueDay, 15)
+  const [yRaw, mRaw] = String(todayISO || "2026-01-01").split("-")
+  const year = Number.parseInt(yRaw ?? "2026", 10) || 2026
+  const monthIdx = (Number.parseInt(mRaw ?? "1", 10) || 1) - 1
+
+  const cutThisMonth = clampedMonthDateIso(year, monthIdx, sDay)
+  const baseCutMonth = todayISO >= cutThisMonth ? monthIdx : monthIdx - 1
+  const baseDueMonth = dDay < sDay ? baseCutMonth + 1 : baseCutMonth
+  const offset = paidThisCycle ? 1 : 0
+
+  return {
+    statementDate: clampedMonthDateIso(year, baseCutMonth + offset, sDay),
+    dueDate: clampedMonthDateIso(year, baseDueMonth + offset, dDay),
+  }
+}
+
+export const TIMELINE_RANGE_DAYS = 60
 export const TL_COL_EVENT = 86
 export const TL_COL_EMPTY = 28
 
@@ -53,6 +191,45 @@ export function nextIncomeIso(todayISO: string): string {
   return addMonthsIso(`${yearMonth}28`, 1)
 }
 
+/**
+ * Returns `incomeDay` (default 28, clamped to the month's last day) in `(year, monthIndex)`,
+ * shifted back 1 day at a time until it falls on a weekday (Mon–Fri).
+ */
+export function monthlyIncomeDateForMonth(year: number, monthIndex: number, incomeDay = 28): string {
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate()
+  const day = Math.min(clampDayOfMonth(incomeDay, 28), lastDay)
+  const dt = new Date(year, monthIndex, day)
+  while (dt.getDay() === 0 || dt.getDay() === 6) {
+    dt.setDate(dt.getDate() - 1)
+  }
+  const y = dt.getFullYear()
+  const m = String(dt.getMonth() + 1).padStart(2, "0")
+  const d = String(dt.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+/** Returns all weekday-adjusted monthly income dates falling within `[startISO, startISO + days - 1]`. */
+export function incomeDatesInWindow(startISO: string, days: number, incomeDay = 28): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0) return []
+  const endISO = addDaysIso(startISO, days - 1)
+  const [sy, sm] = startISO.split("-").map((part) => Number.parseInt(part, 10))
+  const [ey, em] = endISO.split("-").map((part) => Number.parseInt(part, 10))
+  if (!sy || !sm || !ey || !em) return []
+  const results: string[] = []
+  let year = sy
+  let monthIdx = sm - 1
+  while (year < ey || (year === ey && monthIdx <= em - 1)) {
+    const iso = monthlyIncomeDateForMonth(year, monthIdx, incomeDay)
+    if (iso >= startISO && iso <= endISO) results.push(iso)
+    monthIdx += 1
+    if (monthIdx > 11) {
+      monthIdx = 0
+      year += 1
+    }
+  }
+  return results
+}
+
 export function timelineCycleForCard(card: CreditCard, todayISO: string) {
   const statementDate = upcomingCycleDate(card.statementDate, todayISO)
   const dueDate = upcomingCycleDate(card.dueDate, todayISO)
@@ -68,16 +245,37 @@ export function creditTimelineWindow(todayISO: string) {
   }
 }
 
-export function timelineColumnLayout(todayISO: string, eventDates: Iterable<string>) {
+export function timelineColumnLayout(
+  todayISO: string,
+  eventDates: Iterable<string>,
+  maxEventsPerDate?: ReadonlyMap<string, number>
+) {
   const { start, days } = creditTimelineWindow(todayISO)
   const events = new Set(eventDates)
   const widths = Array.from({ length: days }, (_, i) => {
     const iso = addDaysIso(start, i)
+    const count = maxEventsPerDate?.get(iso) ?? 0
+    if (count > 1) return count * TL_COL_EVENT
     return iso === todayISO || events.has(iso) ? TL_COL_EVENT : TL_COL_EMPTY
   })
   const offsets: number[] = [0]
   for (const width of widths) offsets.push(offsets[offsets.length - 1]! + width)
   return { start, days, widths, offsets, total: offsets[days]! }
+}
+
+/** Sums unpaid (`Pending`) expense amounts in the `Loan` category. */
+export function totalUnpaidLoan(
+  transactions: Pick<Transaction, "category" | "status" | "amount">[]
+): number {
+  let total = 0
+  for (const tx of transactions) {
+    if (canonicalCategory(tx.category).toLowerCase() !== "loan") continue
+    if (String(tx.status ?? "").trim().toLowerCase() !== "pending") continue
+    const amount = Number(tx.amount) || 0
+    if (amount >= 0) continue
+    total += Math.abs(amount)
+  }
+  return Math.round((total + Number.EPSILON) * 100) / 100
 }
 
 export function computeKpis(
@@ -86,22 +284,116 @@ export function computeKpis(
   creditCards: CreditCard[],
   monthlySeries: MonthlyPoint[],
   borrowLoanBalance: number,
-  cashFlowAdjustment = 2000
+  cashFlowAdjustment = 2000,
+  transactions: Pick<Transaction, "category" | "status" | "amount">[] = []
 ): KpiValues {
   const totalCash = cashAccounts.reduce((sum, account) => sum + account.balance, 0)
   const totalInv = investmentAccounts.reduce((sum, account) => sum + account.balance, 0)
   const unpaidCc = creditCards.reduce((sum, card) => sum + getCardTotalSpent(card), 0)
-  const latest = monthlySeries[monthlySeries.length - 1]
-  const income = latest?.income ?? 0
-  const expense = latest?.expense ?? 0
+  const totalLoan = totalUnpaidLoan(transactions)
+  const monthCount = monthlySeries.length
+  const totalExpense = monthlySeries.reduce((sum, point) => sum + point.expense, 0)
+  const totalNet = monthlySeries.reduce((sum, point) => sum + (point.income - point.expense), 0)
+  void cashFlowAdjustment
   return {
     totalCash,
     netBalance: totalCash + totalInv - unpaidCc,
-    cashFlow: latest ? income - expense - cashFlowAdjustment : 0,
+    cashFlow: totalCash,
     monthlyLoan: unpaidCc + (Number(borrowLoanBalance) || 0),
+    totalLoan,
     investmentBalance: totalInv,
-    monthlySaving: latest ? Math.max(0, income - expense) : 0,
-    monthlyExpense: expense,
+    monthlySaving: monthCount ? Math.max(0, totalNet / monthCount) : 0,
+    monthlyExpense: monthCount ? totalExpense / monthCount : 0,
+  }
+}
+
+export type KpiDelta = { pct: number; up: boolean }
+
+function pctDelta(current: number, previous: number): KpiDelta {
+  if (previous === 0) {
+    if (current === 0) return { pct: 0, up: true }
+    return { pct: current > 0 ? 100 : -100, up: current >= 0 }
+  }
+  const raw = ((current - previous) / Math.abs(previous)) * 100
+  const pct = Math.round(raw * 10) / 10
+  return { pct: Object.is(pct, -0) ? 0 : pct, up: pct >= 0 }
+}
+
+/**
+ * Computes percentage change vs last month for all 6 Dashboard KPIs
+ * directly from the `transactions` ledger and current KPI values.
+ */
+export function computeKpiDeltas(
+  kpis: KpiValues,
+  transactions: Pick<Transaction, "date" | "category" | "status" | "amount" | "excludeFromChart">[],
+  todayISO: string
+): Record<KpiId, KpiDelta> {
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  const prevYM = /^\d{4}-\d{2}$/.test(curYM) ? addMonthsIso(`${curYM}-01`, -1).slice(0, 7) : ""
+
+  const byMonth = new Map<string, { income: number; expense: number }>()
+  let curMonthTxNet = 0
+  let curMonthInvNet = 0
+
+  for (const tx of transactions) {
+    const ym = String(tx.date ?? "").slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(ym) || (curYM && ym > curYM)) continue
+    const amt = Number(tx.amount) || 0
+    const cat = canonicalCategory(tx.category)
+    const catLower = cat.toLowerCase()
+
+    if (ym === curYM) {
+      if (catLower === "ibkr deposit") curMonthInvNet += Math.abs(amt)
+      else if (catLower === "ibkr withdrawal") curMonthInvNet -= Math.abs(amt)
+      if (!tx.excludeFromChart && !isExcludedKpiCategory(cat)) {
+        curMonthTxNet += amt
+      }
+    }
+
+    if (tx.excludeFromChart || isExcludedKpiCategory(cat)) continue
+    const rec = byMonth.get(ym) ?? { income: 0, expense: 0 }
+    if (amt > 0) rec.income += amt
+    else if (amt < 0) rec.expense += Math.abs(amt)
+    byMonth.set(ym, rec)
+  }
+
+  const curMonth = byMonth.get(curYM) ?? { income: 0, expense: 0 }
+
+  const curPendingLoan = totalUnpaidLoan(transactions)
+  const prevPendingLoan = totalUnpaidLoan(
+    transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) <= prevYM)
+  )
+  const curMonthLoanAdded = totalUnpaidLoan(
+    transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) === curYM)
+  )
+
+  const curMonthCashDelta = curMonth.income - curMonth.expense + curMonthLoanAdded - curMonthInvNet
+  const prevTotalCash = kpis.totalCash - curMonthCashDelta
+
+  const monthsUpToCur = [...byMonth.entries()].filter(([ym]) => ym <= curYM)
+  const monthsUpToPrev = [...byMonth.entries()].filter(([ym]) => ym <= prevYM)
+
+  const avgSaving = (entries: [string, { income: number; expense: number }][]) => {
+    if (!entries.length) return 0
+    const totalNet = entries.reduce((sum, [, m]) => sum + (m.income - m.expense), 0)
+    return Math.max(0, totalNet / entries.length)
+  }
+  const avgExpense = (entries: [string, { income: number; expense: number }][]) => {
+    if (!entries.length) return 0
+    const totalExp = entries.reduce((sum, [, m]) => sum + m.expense, 0)
+    return totalExp / entries.length
+  }
+
+  const prevNetBalance = kpis.netBalance - curMonthTxNet
+  const prevInvestmentBalance = kpis.investmentBalance - curMonthInvNet
+
+  return {
+    "net-balance": pctDelta(kpis.netBalance, prevNetBalance),
+    "cash-flow": pctDelta(kpis.totalCash, prevTotalCash),
+    "monthly-loan": pctDelta(curPendingLoan, prevPendingLoan),
+    "investment-balance": pctDelta(kpis.investmentBalance, prevInvestmentBalance),
+    "monthly-saving": pctDelta(avgSaving(monthsUpToCur), avgSaving(monthsUpToPrev)),
+    "monthly-expense": pctDelta(avgExpense(monthsUpToCur), avgExpense(monthsUpToPrev)),
   }
 }
 
@@ -154,7 +446,6 @@ export function dueCountdownLabel(daysToDue: number): string {
 export function evaluateFinancialHealth(input: {
   cashAccounts: { balance: number }[]
   creditCards: CreditCard[]
-  healthSimOverride: HealthOverride
   bills: Bill[]
   todayISO: string
 }): HealthResult {
@@ -171,18 +462,11 @@ export function evaluateFinancialHealth(input: {
   const enoughForAllDue = totalCash >= totalUnpaidDue
   const shortfall = Math.max(0, dueAmt - totalCash)
 
-  let isCritical = !enoughTotal || isUrgentDue
-  if (input.healthSimOverride === "risk") {
-    isCritical = true
-  } else if (input.healthSimOverride === "healthy") {
-    isCritical = false
-  }
+  const isCritical = !enoughTotal || isUrgentDue
 
   let statusLabel = "Normal · Cash Ready"
   if (isCritical) {
-    if (!enoughTotal) statusLabel = "Critical · Cash Shortfall"
-    else if (isUrgentDue) statusLabel = "Critical · Due Soon"
-    else statusLabel = "Critical · Risk Preview"
+    statusLabel = !enoughTotal ? "Critical · Cash Shortfall" : "Critical · Due Soon"
   } else if (!nextCard) {
     statusLabel = "Normal · Clear"
   }
@@ -191,7 +475,6 @@ export function evaluateFinancialHealth(input: {
   if (isCritical) {
     if (!enoughTotal) reasons.push(`Short ${formatHkdInt(shortfall)} for latest due`)
     else if (isUrgentDue && nextCard) reasons.push(`${nextCard.name} due ${dueCountdownLabel(daysToDue ?? 0)}`)
-    else reasons.push("Simulated critical status preview")
   }
 
   return {
@@ -218,6 +501,11 @@ export function canonicalCategory(name: string): string {
   return trimmed.toLowerCase() === "other" ? "Others" : trimmed
 }
 
+export function isExcludedKpiCategory(category: string | null | undefined): boolean {
+  const key = canonicalCategory(category ?? "").toLowerCase()
+  return key === "loan" || key.includes("withdrawal") || key.includes("deposit")
+}
+
 export function categoryFromLedger(category: string, type: string, description: string): string {
   const isIncome = String(type ?? "").trim().toLowerCase() === "income"
   if (isIncome && /salary/i.test(String(description ?? ""))) return "Salary"
@@ -229,9 +517,8 @@ export function categoryMeta(name: string) {
   return CATEGORY_META[canonicalCategory(name)] ?? CATEGORY_META.Others
 }
 
-export function comboSeries(series: MonthlyPoint[], range: "6M" | "YTD" | "ALL") {
+export function comboSeries(series: MonthlyPoint[], range: ComboRange) {
   if (range === "ALL") return series
-  if (range === "6M") return series.slice(-6)
   return series.filter((point) => point.label.endsWith("26"))
 }
 
@@ -246,6 +533,40 @@ export function monthCategorySpend(
     spent: month?.spentById[category.id] ?? category.spent,
     baseSpent: month?.spentById[category.id] ?? category.baseSpent,
   }))
+}
+
+export function monthCategoryIncome(
+  transactions: Transaction[],
+  monthKey: string
+) {
+  const byCategory = new Map<string, { earned: number; total: number }>()
+  const incomeMonths = new Set<string>()
+  for (const tx of transactions) {
+    if (tx.amount <= 0 || tx.excludeFromChart || isExcludedKpiCategory(tx.category)) continue
+    const categoryKey = categoryFromLedger(tx.category, "income", tx.description)
+    const entry = byCategory.get(categoryKey) ?? { earned: 0, total: 0 }
+    const txMonth = tx.date.slice(0, 7)
+    if (txMonth === monthKey) entry.earned += tx.amount
+    entry.total += tx.amount
+    if (txMonth.length === 7) incomeMonths.add(txMonth)
+    byCategory.set(categoryKey, entry)
+  }
+
+  const monthCount = Math.max(1, incomeMonths.size)
+  return Array.from(byCategory.entries())
+    .sort((a, b) => b[1].earned - a[1].earned || b[1].total - a[1].total)
+    .map(([categoryKey, entry]) => {
+      const meta = categoryMeta(categoryKey)
+      return {
+        id: `inc-${categoryKey.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        name: categoryKey,
+        categoryKey,
+        value: Math.round(entry.earned * 100) / 100,
+        monthlyAvg: Math.round((entry.total / monthCount) * 100) / 100,
+        color: meta.color,
+        badge: meta.badge,
+      }
+    })
 }
 
 export function comboAxis(peak: number) {
@@ -263,6 +584,8 @@ export function filterTransactions(
     todayISO: string
     range: TxRange
     flow: TxFlow
+    status?: TxStatusFilter
+    paymentMethod?: string
     search: string
     category: string
     dateStart: string
@@ -271,17 +594,24 @@ export function filterTransactions(
 ): Transaction[] {
   const today = opts.todayISO
   const search = opts.search.trim().toLowerCase()
+  const targetMethod = opts.paymentMethod && opts.paymentMethod !== "All" ? canonicalPaymentMethod(opts.paymentMethod) : ""
   return transactions.filter((tx) => {
     if (opts.dateStart) {
       const endBound = opts.dateEnd || opts.dateStart
       if (tx.date < opts.dateStart || tx.date > endBound) return false
-    } else if (opts.range === "7D") {
-      if (tx.date < addDaysIso(today, -7)) return false
-    } else if (opts.range === "30D") {
-      if (tx.date < addDaysIso(today, -30)) return false
+    } else if (opts.range === "MTD") {
+      const monthStart = `${today.slice(0, 7)}-01`
+      if (tx.date < monthStart || tx.date > today) return false
+    } else if (opts.range === "YTD") {
+      const yearStart = `${today.slice(0, 4)}-01-01`
+      if (tx.date < yearStart || tx.date > today) return false
     }
     if (opts.flow === "Expense" && tx.amount >= 0) return false
     if (opts.flow === "Income" && tx.amount <= 0) return false
+    const txStatus = String(tx.status ?? "").trim().toLowerCase()
+    if (opts.status === "Pending" && txStatus !== "pending") return false
+    if (opts.status === "Paid" && txStatus !== "paid") return false
+    if (targetMethod && canonicalPaymentMethod(tx.source) !== targetMethod) return false
     if (
       opts.category !== "All" &&
       canonicalCategory(tx.category) !== canonicalCategory(opts.category)
@@ -294,6 +624,78 @@ export function filterTransactions(
     }
     return true
   })
+}
+
+export type TransactionSuggestion = {
+  description: string
+  latestDate: string
+  count: number
+}
+
+/** Finds unique historical descriptions with match counts for a typed query. */
+export function suggestTransactionsByDescription(
+  transactions: Transaction[],
+  query: string,
+  limit = 6
+): TransactionSuggestion[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const grouped = new Map<string, TransactionSuggestion>()
+  for (const tx of transactions) {
+    const desc = String(tx.description ?? "").trim()
+    if (!desc) continue
+    const key = desc.toLowerCase()
+    if (!key.includes(needle)) continue
+    const existing = grouped.get(key)
+    if (existing) {
+      existing.count += 1
+      if (tx.date > existing.latestDate) {
+        existing.latestDate = tx.date
+        existing.description = desc
+      }
+      continue
+    }
+    grouped.set(key, {
+      description: desc,
+      latestDate: tx.date,
+      count: 1,
+    })
+  }
+  return [...grouped.values()]
+    .sort((a, b) => {
+      const aPrefix = a.description.toLowerCase().startsWith(needle) ? 0 : 1
+      const bPrefix = b.description.toLowerCase().startsWith(needle) ? 0 : 1
+      if (aPrefix !== bPrefix) return aPrefix - bPrefix
+      if (a.count !== b.count) return b.count - a.count
+      return b.latestDate.localeCompare(a.latestDate) || a.description.localeCompare(b.description)
+    })
+    .slice(0, limit)
+}
+
+/**
+ * Derives transaction status from flow and payment method:
+ * - Income is always `"Settled"`.
+ * - Non-credit-card expenses are always `"Paid"`.
+ * - Credit-card expenses are always `"Pending"`, except when editing a credit-card
+ *   expense that was already settled (`"Paid"`) via Pay Due and stays on a credit card.
+ */
+export function resolveTransactionStatus(input: {
+  flow: "expense" | "income"
+  source: string
+  creditCards?: readonly { name: string }[]
+  previous?: { status: string; source: string; amount: number } | null
+}): "Paid" | "Pending" | "Settled" {
+  if (input.flow === "income") return "Settled"
+  if (!isCreditCardPaymentMethod(input.source, input.creditCards)) return "Paid"
+  if (
+    input.previous &&
+    input.previous.amount < 0 &&
+    isCreditCardPaymentMethod(input.previous.source, input.creditCards) &&
+    String(input.previous.status ?? "").trim().toLowerCase() === "paid"
+  ) {
+    return "Paid"
+  }
+  return "Pending"
 }
 
 export function nextTxId(transactions: Transaction[]): string {

@@ -1,11 +1,11 @@
 export type LoginMode = "dev" | "prod"
-export type HealthOverride = "healthy" | "risk" | null
-export type ComboRange = "6M" | "YTD" | "ALL"
+export type ComboRange = "YTD" | "ALL"
 export type Timeframe = "1M" | "6M" | "1Y" | "ALL"
-export type PieView = "expense" | "assets"
+export type PieView = "expense" | "income"
 export type PieShape = "donut" | "treemap"
-export type TxRange = "7D" | "30D" | "ALL"
+export type TxRange = "MTD" | "YTD" | "ALL"
 export type TxFlow = "All" | "Expense" | "Income"
+export type TxStatusFilter = "All" | "Pending" | "Paid"
 export type IbPerfRange = "1M" | "3M" | "YTD" | "1Y"
 export type IbMarket = "All" | "US" | "HK" | "ETF"
 export type BillStatus = "Due Soon" | "Scheduled" | "Paid"
@@ -20,31 +20,29 @@ export type LedgerAccount = {
   institution: string
   productName: string
   displayName: string
-  last4: string | null
   currency: string
   isActive: boolean
-  notes: string | null
   bookBalance: number | null
-  borrowLoanBalance: number | null
 }
 
 export type CreditCard = {
   id: string
   accountId?: string
   name: string
-  last4: string
   creditLimit: number
   statementBalance: number
   postStatementSpent: number
   unpaidBalance: number
   statementDate: string
   dueDate: string
+  statementDay?: number
+  dueDay?: number
   maxBorrowCredit: number
   paidThisCycle: boolean
+  lastPaidDate?: string
+  lastPaidAmount?: number
   borrowScheduled: boolean
   borrowedThisCycle: boolean
-  /** Numeric `borrow_scheduled` from the ledger, when the row has one. */
-  borrowScheduledAmount?: number | null
   /** Numeric `borrowed_this_cycle` from the ledger, when the row has one. */
   borrowedAmount?: number | null
   currency?: string
@@ -90,10 +88,8 @@ export type Transaction = {
   accountId?: string | null
   accountKind?: string | null
   externalId?: string | null
-  postedDate?: string | null
   originalDescription?: string
   currency?: string
-  statementId?: string | null
   matchGroupId?: string | null
 }
 
@@ -134,6 +130,7 @@ export type KpiValues = {
   netBalance: number
   cashFlow: number
   monthlyLoan: number
+  totalLoan: number
   investmentBalance: number
   monthlySaving: number
   monthlyExpense: number
@@ -203,11 +200,10 @@ export type TxDraft = {
 export type CardDraft = {
   id: string | null
   name: string
-  last4: string
   creditLimit: string
   maxBorrowCredit: string
   statementBalance: string
   postStatementSpent: string
-  statementDate: string
-  dueDate: string
+  statementDay: string
+  dueDay: string
 }
