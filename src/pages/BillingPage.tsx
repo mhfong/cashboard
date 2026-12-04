@@ -565,15 +565,10 @@ function BillingCardItem({
           <div className="max-h-64 space-y-3 overflow-y-auto border-t border-subtle/75 px-3 py-2.5 text-[11px]">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="flex items-center gap-1.5 font-semibold text-accent-red">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
-                    <span className="truncate">Before Statement (≤ {card.statementDate})</span>
-                  </span>
-                  <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8] tabular-nums">
-                    {cycleTxs.before.length} {cycleTxs.before.length === 1 ? "tx" : "txs"}
-                  </span>
-                </div>
+                <span className="flex min-w-0 items-center gap-1.5 font-semibold text-accent-red">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
+                  <span className="truncate">Before Statement (≤ {card.statementDate})</span>
+                </span>
                 <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
                   {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : "HK$ 0.00"}
                 </span>
@@ -597,15 +592,10 @@ function BillingCardItem({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="flex items-center gap-1.5 font-semibold text-accent-blue">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
-                    <span className="truncate">After Statement (&gt; {card.statementDate})</span>
-                  </span>
-                  <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8] tabular-nums">
-                    {cycleTxs.after.length} {cycleTxs.after.length === 1 ? "tx" : "txs"}
-                  </span>
-                </div>
+                <span className="flex min-w-0 items-center gap-1.5 font-semibold text-accent-blue">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
+                  <span className="truncate">After Statement (&gt; {card.statementDate})</span>
+                </span>
                 <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.afterNet < 0 ? "text-accent-red" : cycleTxs.afterNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
                   {cycleTxs.after.length ? formatSignedHkdDec(cycleTxs.afterNet) : "HK$ 0.00"}
                 </span>
