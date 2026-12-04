@@ -47,10 +47,10 @@ export type BorrowCheckResult = {
 
 /**
  * Evaluates whether a credit card is allowed to Borrow its max borrow limit:
- * 1. Each month can only borrow 1 time per card.
- * 2. If a previous month's borrow is still Pending, borrowing this month is blocked.
- * 3. Each borrow uses the card's full `maxBorrowCredit`.
- * 4. Remaining card credit (`creditLimit - totalSpent`) must cover `maxBorrowCredit`.
+ * 1. Each calendar month can only borrow 1 time per card (resets on the 1st of the next month,
+ *    even if a previous month's borrow is still Pending).
+ * 2. Each borrow uses the card's full `maxBorrowCredit`.
+ * 3. Remaining card credit (`creditLimit - totalSpent`) must cover `maxBorrowCredit`.
  */
 export function evaluateCardBorrow(
   card: CreditCard,
@@ -64,6 +64,7 @@ export function evaluateCardBorrow(
 
   let thisMonthTx: Transaction | null = null
   let unpaidPreviousBorrow: Transaction | null = null
+  let hasPreviousMonthLoan = false
 
   for (const tx of transactions) {
     if (canonicalCategory(tx.category).toLowerCase() !== "loan") continue
@@ -75,18 +76,21 @@ export function evaluateCardBorrow(
     const txMonth = String(tx.date ?? "").slice(0, 7)
     if (currentMonth && txMonth === currentMonth) {
       if (!thisMonthTx || tx.date > thisMonthTx.date) thisMonthTx = tx
-    } else if (
-      currentMonth &&
-      txMonth < currentMonth &&
-      String(tx.status ?? "").trim().toLowerCase() === "pending"
-    ) {
-      if (!unpaidPreviousBorrow || tx.date > unpaidPreviousBorrow.date) {
-        unpaidPreviousBorrow = tx
+    } else if (currentMonth && txMonth < currentMonth) {
+      hasPreviousMonthLoan = true
+      if (String(tx.status ?? "").trim().toLowerCase() === "pending") {
+        if (!unpaidPreviousBorrow || tx.date > unpaidPreviousBorrow.date) {
+          unpaidPreviousBorrow = tx
+        }
       }
     }
   }
 
-  const borrowedThisMonth = Boolean(card.borrowedThisCycle || thisMonthTx)
+  const borrowedThisMonth = thisMonthTx
+    ? true
+    : hasPreviousMonthLoan
+      ? false
+      : Boolean(card.borrowedThisCycle)
   const reasons: string[] = []
 
   if (maxBorrow <= 0) {
@@ -94,9 +98,6 @@ export function evaluateCardBorrow(
   } else {
     if (borrowedThisMonth) {
       reasons.push(thisMonthTx ? `Used 1/1 (${thisMonthTx.date})` : "Used 1/1 this month")
-    }
-    if (unpaidPreviousBorrow) {
-      reasons.push(`Last borrow unpaid (${unpaidPreviousBorrow.date})`)
     }
     if (remainingCredit < maxBorrow) {
       reasons.push(`Credit low (${formatHkdInt(Math.max(0, remainingCredit))} / ${formatHkdInt(maxBorrow)})`)
@@ -443,38 +444,112 @@ export function dueCountdownLabel(daysToDue: number): string {
   return `${daysToDue}${daysToDue === 1 ? " day left" : " days left"}`
 }
 
+function estimateFutureMonthlyIncome(
+  transactions: readonly Transaction[],
+  todayISO: string,
+  dueDate: string | null,
+  incomeDay: number
+): number {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(todayISO)) return 0
+  const [year, month] = todayISO.split("-").map((part) => Number.parseInt(part, 10))
+  if (!year || !month) return 0
+  const currentMonth = todayISO.slice(0, 7)
+
+  const salaryTxs = transactions.filter(
+    (tx) => canonicalCategory(tx.category).toLowerCase() === "salary" && (Number(tx.amount) || 0) > 0
+  )
+  if (salaryTxs.length === 0) return 0
+
+  const scheduledFuture = salaryTxs.filter(
+    (tx) => tx.date.slice(0, 7) === currentMonth && tx.date > todayISO && tx.date <= dueDate
+  )
+  if (scheduledFuture.length > 0) {
+    return scheduledFuture.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0)
+  }
+
+  const receivedThisMonth = salaryTxs.some(
+    (tx) => tx.date.slice(0, 7) === currentMonth && tx.date <= todayISO
+  )
+  if (receivedThisMonth) return 0
+
+  const thisMonthIncomeDate = monthlyIncomeDateForMonth(year, month - 1, incomeDay)
+  if (thisMonthIncomeDate <= todayISO || thisMonthIncomeDate > dueDate) return 0
+
+  let latestMonth = ""
+  for (const tx of salaryTxs) {
+    const m = tx.date.slice(0, 7)
+    if (m < currentMonth && m > latestMonth) latestMonth = m
+  }
+  if (!latestMonth) return 0
+  return salaryTxs
+    .filter((tx) => tx.date.slice(0, 7) === latestMonth)
+    .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0)
+}
+
 export function evaluateFinancialHealth(input: {
   cashAccounts: { balance: number }[]
   creditCards: CreditCard[]
   bills: Bill[]
+  transactions?: readonly Transaction[]
+  incomeDay?: number
   todayISO: string
 }): HealthResult {
   const totalCash = input.cashAccounts.reduce((sum, account) => sum + account.balance, 0)
+  const transactions = input.transactions ?? []
+  const availableBorrow = input.creditCards.reduce((sum, card) => {
+    const check = evaluateCardBorrow(card, transactions, input.todayISO)
+    return check.canBorrow ? sum + check.maxBorrow : sum
+  }, 0)
   const unpaidCards = input.creditCards
     .filter((card) => getCardStatementDue(card) > 0)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   const nextCard = unpaidCards[0] ?? null
   const dueAmt = nextCard ? getCardStatementDue(nextCard) : 0
+  const expectedIncome = estimateFutureMonthlyIncome(
+    transactions,
+    input.todayISO,
+    nextCard?.dueDate ?? null,
+    input.incomeDay ?? 28
+  )
+  const effectiveCash = totalCash + expectedIncome + availableBorrow
   const totalUnpaidDue = unpaidCards.reduce((sum, card) => sum + getCardStatementDue(card), 0)
   const daysToDue = nextCard ? daysBetweenIso(input.todayISO, nextCard.dueDate) : null
-  const isUrgentDue = Boolean(nextCard && daysToDue !== null && daysToDue <= 3)
+  const isUrgentDue = unpaidCards.some((card) => daysBetweenIso(input.todayISO, card.dueDate) <= 3)
   const enoughTotal = totalCash >= dueAmt
+  const enoughWithIncome = totalCash + expectedIncome >= dueAmt
+  const enoughWithBorrow = effectiveCash >= dueAmt
   const enoughForAllDue = totalCash >= totalUnpaidDue
   const shortfall = Math.max(0, dueAmt - totalCash)
+  const shortfallWithBorrow = Math.max(0, dueAmt - effectiveCash)
 
-  const isCritical = !enoughTotal || isUrgentDue
+  const isCritical = Boolean(nextCard) && (!enoughWithBorrow || isUrgentDue)
 
-  let statusLabel = "Normal · Cash Ready"
+  let statusLabel = "Healthy · Clear"
   if (isCritical) {
-    statusLabel = !enoughTotal ? "Critical · Cash Shortfall" : "Critical · Due Soon"
-  } else if (!nextCard) {
-    statusLabel = "Normal · Clear"
+    statusLabel = !enoughWithBorrow ? "Critical · Cash Shortfall" : "Critical · Due Soon"
+  } else if (nextCard) {
+    statusLabel = enoughTotal
+      ? "Healthy · Cash Ready"
+      : enoughWithIncome
+        ? "Healthy · Income Ready"
+        : "Healthy · Borrow Ready"
   }
 
   const reasons: string[] = []
   if (isCritical) {
-    if (!enoughTotal) reasons.push(`Short ${formatHkdInt(shortfall)} for latest due`)
-    else if (isUrgentDue && nextCard) reasons.push(`${nextCard.name} due ${dueCountdownLabel(daysToDue ?? 0)}`)
+    if (!enoughWithBorrow) {
+      if (expectedIncome > 0 && availableBorrow > 0) {
+        reasons.push(`Short ${formatHkdInt(shortfallWithBorrow)} even with income & borrow`)
+      } else if (expectedIncome > 0) {
+        reasons.push(`Short ${formatHkdInt(shortfallWithBorrow)} even with income`)
+      } else if (availableBorrow > 0) {
+        reasons.push(`Short ${formatHkdInt(shortfallWithBorrow)} even with borrow`)
+      } else {
+        reasons.push(`Short ${formatHkdInt(shortfallWithBorrow)} for latest due`)
+      }
+    } else if (isUrgentDue && nextCard) {
+      reasons.push(`${nextCard.name} due ${dueCountdownLabel(daysToDue ?? 0)}`)
+    }
   }
 
   return {
@@ -486,11 +561,16 @@ export function evaluateFinancialHealth(input: {
     dueAmt,
     totalUnpaidDue,
     totalCash,
+    expectedIncome,
+    availableBorrow,
+    effectiveCash,
     daysToDue,
     isUrgentDue,
     enoughTotal,
+    enoughWithBorrow,
     enoughForAllDue,
     shortfall,
+    shortfallWithBorrow,
     reasons,
     nextAction: getNextUpcomingAction(input.bills, input.creditCards),
   }

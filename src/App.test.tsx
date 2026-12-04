@@ -27,8 +27,8 @@ describe("CashBoard shell", () => {
     ).toBeInTheDocument()
     expect(screen.getAllByText("Net Balance").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Avg Monthly Saving").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
-    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
+    expect(screen.getAllByText("CRITICAL").length).toBeGreaterThan(0)
+    expect(screen.getByText("Due Soon")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Toggle Normal or Critical/i })).not.toBeInTheDocument()
     expect(screen.queryByTitle(/Click to toggle Healthy/i)).not.toBeInTheDocument()
   })
@@ -56,9 +56,9 @@ describe("CashBoard shell", () => {
     expect(
       screen.getByRole("heading", { name: "Financial Calendar" })
     ).toBeInTheDocument()
-    expect(screen.getAllByText("Critical").length).toBeGreaterThan(0)
-    expect(screen.getByText("Critical · Due Soon")).toBeInTheDocument()
-    expect(screen.queryByText("Healthy")).not.toBeInTheDocument()
+    expect(screen.getAllByText("CRITICAL").length).toBeGreaterThan(0)
+    expect(screen.getByText("Due Soon")).toBeInTheDocument()
+    expect(screen.queryByText("HEALTHY")).not.toBeInTheDocument()
     expect(screen.queryByText("At Risk")).not.toBeInTheDocument()
     expect(screen.queryByText(/Click once to select/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
@@ -562,11 +562,11 @@ describe("CashBoard shell", () => {
     expect(within(borrowTip).getByText(/Credit low/)).toBeInTheDocument()
   })
 
-  it("blocks Borrow when previous month borrow is still Pending and allows it after Pay Due settles it", async () => {
+  it("allows Borrow in a new month even when previous month borrow is still Pending, then locks 1/1 for the current month", async () => {
     const user = userEvent.setup()
     renderAt("/transactions")
 
-    // Add a previous-month Pending Loan on HSBC Red (2026-10-15)
+    // Add a previous-month Pending Loan on HSBC Red (2026-10-15) while today is 2026-11-23
     await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
     await user.clear(screen.getByLabelText("Date"))
     await user.type(screen.getByLabelText("Date"), "2026-10-15")
@@ -578,16 +578,16 @@ describe("CashBoard shell", () => {
 
     await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
     const hsbcBorrow = screen.getAllByRole("button", { name: "Borrow" })[0]!
-    expect(hsbcBorrow).toBeDisabled()
-    await user.hover(hsbcBorrow.parentElement as HTMLElement)
+    expect(hsbcBorrow).toBeEnabled()
+
+    // Borrowing in November locks Borrow for the rest of November (1/1)
+    await user.click(hsbcBorrow)
+    const lockedBorrow = screen.getByRole("button", { name: "Borrowed" })
+    expect(lockedBorrow).toBeDisabled()
+    await user.hover(lockedBorrow.parentElement as HTMLElement)
     const tip = screen.getByRole("tooltip")
     expect(within(tip).getByText("Borrow Locked")).toBeInTheDocument()
-    expect(within(tip).getByText("Last borrow unpaid (2026-10-15)")).toBeInTheDocument()
-    await user.unhover(hsbcBorrow.parentElement as HTMLElement)
-
-    // Clicking Pay Due settles the Oct Pending Loan to Paid, unlocking Borrow for this month
-    await user.click(screen.getAllByRole("button", { name: "Pay Due" })[0]!)
-    expect(screen.getAllByRole("button", { name: "Borrow" })[0]).toBeEnabled()
+    expect(within(tip).getByText("Used 1/1 (2026-11-23)")).toBeInTheDocument()
   })
 
   it("adds a newly created credit card name to payment method dropdowns automatically", async () => {
@@ -1003,5 +1003,31 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Chart shape: Treemap" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Chart shape: Treemap" }))
     expect(screen.getByRole("button", { name: "Chart shape: Donut" })).toBeInTheDocument()
+  })
+
+  it("shows recurring monthly bills in Pending to Confirm and adds them to the ledger on confirm", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    const pendingSection = screen.getByRole("region", { name: "Pending to Confirm" })
+    expect(within(pendingSection).getByText("0")).toBeInTheDocument()
+
+    // Add an allowlisted prior-month Bill (clubsim) and verify it appears in Pending to Confirm for Nov 1st
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.clear(screen.getByLabelText("Date"))
+    await user.type(screen.getByLabelText("Date"), "2026-10-02")
+    await user.type(screen.getByLabelText("Amount (HK$)"), "88")
+    await user.type(screen.getByLabelText("Description"), "clubsim")
+    await user.click(screen.getByRole("button", { name: /^Category:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Category" })).getByRole("option", { name: "Bills" }))
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    expect(within(pendingSection).getByText("clubsim")).toBeInTheDocument()
+    expect(within(pendingSection).getByText("Monthly Bill · 1st")).toBeInTheDocument()
+    expect(within(pendingSection).getByText("2026-11-01")).toBeInTheDocument()
+
+    await user.click(within(pendingSection).getByRole("button", { name: "Confirm clubsim" }))
+    expect(within(pendingSection).queryByText("clubsim")).not.toBeInTheDocument()
+    expect(within(screen.getByRole("table")).getByText("clubsim")).toBeInTheDocument()
   })
 })

@@ -109,11 +109,16 @@ export type HealthResult = {
   dueAmt: number
   totalUnpaidDue: number
   totalCash: number
+  expectedIncome: number
+  availableBorrow: number
+  effectiveCash: number
   daysToDue: number | null
   isUrgentDue: boolean
   enoughTotal: boolean
+  enoughWithBorrow: boolean
   enoughForAllDue: boolean
   shortfall: number
+  shortfallWithBorrow: number
   reasons: string[]
   nextAction: TimelineAction
 }
@@ -195,6 +200,7 @@ export type TxDraft = {
   category: string
   status: string
   source: string
+  pendingKey?: string
 }
 
 export type CardDraft = {

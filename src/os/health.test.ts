@@ -25,16 +25,203 @@ describe("2-state financial health", () => {
       todayISO: TODAY_ISO,
     })
     expect(result.isCritical).toBe(false)
-    expect(result.statusLabel).toBe("Normal · Cash Ready")
+    expect(result.statusLabel).toBe("Healthy · Cash Ready")
   })
 
-  it("is Critical · Cash Shortfall when cash does not cover the next due", () => {
+  it("is Normal · Borrow Ready when cash alone is short but borrowable cards cover the next due", () => {
     const result = evaluateFinancialHealth({
       cashAccounts: [{ balance: 1000 }],
       creditCards: CREDIT_CARDS.map((card) => ({ ...card, dueDate: "2026-12-20" })),
       bills: BILLS,
       todayISO: TODAY_ISO,
     })
+    expect(result.isCritical).toBe(false)
+    expect(result.enoughTotal).toBe(false)
+    expect(result.enoughWithBorrow).toBe(true)
+    expect(result.availableBorrow).toBe(55000)
+    expect(result.statusLabel).toBe("Healthy · Borrow Ready")
+  })
+
+  it("is Critical · Cash Shortfall when cash plus all borrowable cards still do not cover the next due", () => {
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 1000 }],
+      creditCards: CREDIT_CARDS.map((card) => ({
+        ...card,
+        dueDate: "2026-12-20",
+        borrowedThisCycle: true,
+      })),
+      bills: BILLS,
+      todayISO: TODAY_ISO,
+    })
+    expect(result.isCritical).toBe(true)
+    expect(result.availableBorrow).toBe(0)
+    expect(result.enoughWithBorrow).toBe(false)
+    expect(result.statusLabel).toBe("Critical · Cash Shortfall")
+  })
+
+  it("allows borrowing again in a new month even when previous-month borrow is still Pending if credit limit allows", () => {
+    const cards = CREDIT_CARDS.map((card) => ({
+      ...card,
+      dueDate: "2026-12-20",
+      borrowedThisCycle: card.name === "HSBC Red",
+      maxBorrowCredit: card.name === "HSBC Red" ? 20000 : 0,
+    }))
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 1000 }],
+      creditCards: cards,
+      bills: BILLS,
+      transactions: [
+        {
+          id: "tx-prev-loan",
+          date: "2026-10-21",
+          description: "Payme Max Borrow Cash",
+          category: "Loan",
+          source: "HSBC Red",
+          amount: -20000,
+          status: "Pending",
+        },
+      ],
+      todayISO: TODAY_ISO,
+    })
+    expect(result.availableBorrow).toBe(20000)
+    expect(result.isCritical).toBe(false)
+    expect(result.statusLabel).toBe("Healthy · Borrow Ready")
+  })
+
+  it("excludes a card from availableBorrow when already borrowed in the current month", () => {
+    const cards = CREDIT_CARDS.map((card) => ({
+      ...card,
+      dueDate: "2026-12-20",
+      maxBorrowCredit: card.name === "HSBC Red" ? 20000 : 0,
+    }))
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 1000 }],
+      creditCards: cards,
+      bills: BILLS,
+      transactions: [
+        {
+          id: "tx-cur-loan",
+          date: "2026-11-05",
+          description: "Payme Max Borrow Cash",
+          category: "Loan",
+          source: "HSBC Red",
+          amount: -20000,
+          status: "Pending",
+        },
+      ],
+      todayISO: TODAY_ISO,
+    })
+    expect(result.availableBorrow).toBe(0)
+    expect(result.isCritical).toBe(true)
+    expect(result.statusLabel).toBe("Critical · Cash Shortfall")
+  })
+
+  it("is Normal · Clear when all cards are paid even if dueDate is within 3 days", () => {
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 0 }],
+      creditCards: CREDIT_CARDS.map((card) => ({
+        ...card,
+        statementBalance: 0,
+        unpaidBalance: 0,
+        paidThisCycle: true,
+      })),
+      bills: BILLS,
+      todayISO: TODAY_ISO,
+    })
+    expect(result.isCritical).toBe(false)
+    expect(result.statusLabel).toBe("Healthy · Clear")
+  })
+
+  it("accounts for expected future income this month when payday is on or before next due", () => {
+    const cards = CREDIT_CARDS.map((card) => ({
+      ...card,
+      dueDate: "2027-01-08",
+      statementBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      unpaidBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      borrowedThisCycle: true,
+    }))
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 41551.93 }],
+      creditCards: cards,
+      bills: BILLS,
+      transactions: [
+        {
+          id: "tx-nov-sal",
+          date: "2026-11-27",
+          description: "Monthly Salary",
+          category: "Salary",
+          source: "FPS",
+          amount: 30000,
+          status: "Settled",
+        },
+      ],
+      incomeDay: 28,
+      todayISO: "2026-12-05",
+    })
+    expect(result.expectedIncome).toBe(30000)
+    expect(result.availableBorrow).toBe(0)
+    expect(result.isCritical).toBe(false)
+    expect(result.statusLabel).toBe("Healthy · Income Ready")
+  })
+
+  it("does not double-count salary if this month's salary is already received", () => {
+    const cards = CREDIT_CARDS.map((card) => ({
+      ...card,
+      dueDate: "2027-01-08",
+      statementBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      unpaidBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      borrowedThisCycle: true,
+    }))
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 41551.93 }],
+      creditCards: cards,
+      bills: BILLS,
+      transactions: [
+        {
+          id: "tx-dec-sal",
+          date: "2026-12-01",
+          description: "Monthly Salary",
+          category: "Salary",
+          source: "FPS",
+          amount: 30000,
+          status: "Settled",
+        },
+      ],
+      incomeDay: 28,
+      todayISO: "2026-12-05",
+    })
+    expect(result.expectedIncome).toBe(0)
+    expect(result.isCritical).toBe(true)
+    expect(result.statusLabel).toBe("Critical · Cash Shortfall")
+  })
+
+  it("ignores this month's future income if payday falls after the next due date", () => {
+    const cards = CREDIT_CARDS.map((card) => ({
+      ...card,
+      dueDate: "2026-12-20",
+      statementBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      unpaidBalance: card.name === "SC Mastercard" ? 60000 : 0,
+      borrowedThisCycle: true,
+    }))
+    const result = evaluateFinancialHealth({
+      cashAccounts: [{ balance: 41551.93 }],
+      creditCards: cards,
+      bills: BILLS,
+      transactions: [
+        {
+          id: "tx-nov-sal",
+          date: "2026-11-27",
+          description: "Monthly Salary",
+          category: "Salary",
+          source: "FPS",
+          amount: 30000,
+          status: "Settled",
+        },
+      ],
+      incomeDay: 28,
+      todayISO: "2026-12-05",
+    })
+    expect(result.expectedIncome).toBe(0)
     expect(result.isCritical).toBe(true)
     expect(result.statusLabel).toBe("Critical · Cash Shortfall")
   })

@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest"
+import { computePendingConfirmations } from "@/os/pending-confirmations.ts"
+import type { Transaction } from "@/os/types.ts"
+
+const HISTORY_TXS: Transaction[] = [
+  { id: "tx-1", date: "2026-11-01", description: "netflix", category: "Bills", status: "Paid", amount: -118, source: "HSBC Red" },
+  { id: "tx-2", date: "2026-11-02", description: "clubsim", category: "Bills", status: "Paid", amount: -88, source: "HSBC Red" },
+  { id: "tx-3", date: "2026-11-02", description: "icloud", category: "Bills", status: "Paid", amount: -78, source: "HSBC Red" },
+  { id: "tx-4", date: "2026-11-28", description: "youtube", category: "Bills", status: "Paid", amount: -208, source: "HSBC Red" },
+  { id: "tx-5", date: "2026-11-11", description: "youtube member", category: "Bills", status: "Paid", amount: -25, source: "HSBC Red" },
+  { id: "tx-6", date: "2026-11-19", description: "Google One", category: "Bills", status: "Paid", amount: -38, source: "HSBC Red" },
+  { id: "tx-7", date: "2026-10-28", description: "Monthly Salary", category: "Salary", status: "Settled", amount: 32000, source: "FPS" },
+  { id: "tx-8", date: "2026-10-28", description: "Pay to parent", category: "Home", status: "Paid", amount: -8000, source: "FPS" },
+  { id: "tx-9", date: "2026-11-27", description: "Monthly Salary", category: "Salary", status: "Settled", amount: 32660, source: "FPS" },
+  { id: "tx-10", date: "2026-11-27", description: "Pay to parent", category: "Home", status: "Paid", amount: -8000, source: "FPS" },
+  { id: "tx-11", date: "2026-11-18", description: "IKEA Towels", category: "Home", status: "Paid", amount: -150, source: "MOX" },
+]
+
+describe("computePendingConfirmations", () => {
+  it("shows only clubsim, icloud, netflix, and youtube for monthly Bills on the 1st and skips already-entered items", () => {
+    const txs: Transaction[] = [
+      { id: "tx-dec-1", date: "2026-12-01", description: "netflix", category: "Bills", status: "Pending", amount: -118, source: "HSBC Red" },
+      ...HISTORY_TXS,
+    ]
+    const res = computePendingConfirmations({
+      transactions: txs,
+      todayISO: "2026-12-05",
+      incomeDay: 28,
+    })
+    expect(res.monthIncomeDate).toBe("2026-12-28")
+    // Netflix is already in Dec; youtube member & Google One are excluded; clubsim, icloud, youtube remain
+    expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
+      { kind: "monthly-bill", desc: "clubsim", date: "2026-12-01", amt: -88 },
+      { kind: "monthly-bill", desc: "icloud", date: "2026-12-01", amt: -78 },
+      { kind: "monthly-bill", desc: "youtube", date: "2026-12-01", amt: -208 },
+    ])
+  })
+
+  it("shows all four bills (clubsim, icloud, netflix, youtube) on the 1st of the next month when none are entered yet", () => {
+    const txs: Transaction[] = [
+      { id: "tx-dec-sal", date: "2026-12-28", description: "Monthly Salary", category: "Salary", status: "Settled", amount: 32660, source: "FPS" },
+      { id: "tx-dec-home", date: "2026-12-28", description: "Pay to parent", category: "Home", status: "Paid", amount: -8000, source: "FPS" },
+      ...HISTORY_TXS,
+    ]
+    const res = computePendingConfirmations({
+      transactions: txs,
+      todayISO: "2027-01-01",
+      incomeDay: 28,
+    })
+    expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
+      { kind: "monthly-bill", desc: "clubsim", date: "2027-01-01", amt: -88 },
+      { kind: "monthly-bill", desc: "icloud", date: "2027-01-01", amt: -78 },
+      { kind: "monthly-bill", desc: "netflix", date: "2027-01-01", amt: -118 },
+      { kind: "monthly-bill", desc: "youtube", date: "2027-01-01", amt: -208 },
+    ])
+  })
+
+  it("generates Salary and Home pay-to-parent items once Income Day arrives", () => {
+    const res = computePendingConfirmations({
+      transactions: HISTORY_TXS,
+      todayISO: "2026-12-28",
+      incomeDay: 28,
+    })
+    expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
+      { kind: "income-day-salary", desc: "Monthly Salary", date: "2026-12-28", amt: 32660 },
+      { kind: "income-day-home", desc: "Pay to parent", date: "2026-12-28", amt: -8000 },
+      { kind: "monthly-bill", desc: "clubsim", date: "2026-12-01", amt: -88 },
+      { kind: "monthly-bill", desc: "icloud", date: "2026-12-01", amt: -78 },
+      { kind: "monthly-bill", desc: "netflix", date: "2026-12-01", amt: -118 },
+      { kind: "monthly-bill", desc: "youtube", date: "2026-12-01", amt: -208 },
+    ])
+  })
+
+  it("omits dismissed keys and already-confirmed current-month Salary and Home entries", () => {
+    const txs: Transaction[] = [
+      { id: "tx-dec-sal", date: "2026-12-28", description: "Monthly Salary", category: "Salary", status: "Settled", amount: 33000, source: "FPS" },
+      { id: "tx-dec-home", date: "2026-12-28", description: "Pay to parent", category: "Home", status: "Paid", amount: -8000, source: "FPS" },
+      ...HISTORY_TXS,
+    ]
+    const res = computePendingConfirmations({
+      transactions: txs,
+      todayISO: "2026-12-29",
+      incomeDay: 28,
+      dismissedKeys: ["monthly-bill:2026-12:netflix", "monthly-bill:2026-12:youtube"],
+    })
+    expect(res.items.map((i) => i.description)).toEqual(["clubsim", "icloud"])
+  })
+})

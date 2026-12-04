@@ -41,6 +41,11 @@ import {
   evaluateFinancialHealth,
   validatePasswordChange,
 } from "@/os/logic.ts"
+import {
+  computePendingConfirmations,
+  readDismissedPendingKeys,
+  writeDismissedPendingKeys,
+} from "@/os/pending-confirmations.ts"
 import type { LedgerSnapshot } from "@/os/supabase-sync.ts"
 import type {
   Bill,
@@ -233,6 +238,7 @@ function useOsState() {
   const [stmtNotice, setStmtNotice] = useState(false)
   const [deleteTxId, setDeleteTxId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
+  const [dismissedPendingKeys, setDismissedPendingKeysState] = useState<string[]>([])
   const [viewEpoch, setViewEpoch] = useState(0)
   const [undoStack, setUndoStack] = useState<{ id: number; label: string; undo: () => void }[]>([])
   const persistReady = useRef(false)
@@ -512,6 +518,7 @@ function useOsState() {
         setInvestmentAccountsState([])
         setBorrowLoanBalanceState(0)
         setBillsState([])
+        setDismissedPendingKeysState([])
         clearUndoHistory()
         setAuthReady(true)
         return
@@ -519,6 +526,7 @@ function useOsState() {
       const named = displayNameFromUser(nextSession.user)
       savedDisplayNameRef.current = named
       setDisplayName(named)
+      setDismissedPendingKeysState(readDismissedPendingKeys(userId!))
       if (loadedFor === userId) {
         persistReady.current = true
         ledgerReadyRef.current = true
@@ -653,9 +661,45 @@ function useOsState() {
         cashAccounts,
         creditCards,
         bills,
+        transactions,
+        incomeDay,
         todayISO,
       }),
-    [cashAccounts, creditCards, bills, todayISO]
+    [cashAccounts, creditCards, bills, transactions, incomeDay, todayISO]
+  )
+
+  const resolvePendingKeys = useCallback((keysToAdd: readonly string[]) => {
+    if (!keysToAdd.length) return
+    setDismissedPendingKeysState((prev) => {
+      const next = [...new Set([...prev, ...keysToAdd])]
+      if (supabaseEnabled && userIdRef.current) {
+        writeDismissedPendingKeys(userIdRef.current, next)
+      }
+      return next
+    })
+  }, [supabaseEnabled])
+
+  const unresolvePendingKeys = useCallback((keysToRemove: readonly string[]) => {
+    if (!keysToRemove.length) return
+    const removeSet = new Set(keysToRemove)
+    setDismissedPendingKeysState((prev) => {
+      const next = prev.filter((k) => !removeSet.has(k))
+      if (supabaseEnabled && userIdRef.current) {
+        writeDismissedPendingKeys(userIdRef.current, next)
+      }
+      return next
+    })
+  }, [supabaseEnabled])
+
+  const pendingConfirmationState = useMemo(
+    () =>
+      computePendingConfirmations({
+        transactions,
+        todayISO,
+        incomeDay,
+        dismissedKeys: dismissedPendingKeys,
+      }),
+    [transactions, todayISO, incomeDay, dismissedPendingKeys]
   )
 
   const dismissToast = useCallback((id: number) => {
@@ -1004,6 +1048,11 @@ function useOsState() {
     investmentAccounts,
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,
+    pendingConfirmations: pendingConfirmationState.items,
+    pendingIncomeDate: pendingConfirmationState.monthIncomeDate,
+    pendingFirstOfMonthDate: pendingConfirmationState.firstOfMonthDate,
+    resolvePendingKeys,
+    unresolvePendingKeys,
   }
 }
 
