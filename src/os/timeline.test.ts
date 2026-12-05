@@ -4,7 +4,9 @@ import { addDaysIso, addMonthsIso } from "@/os/format.ts"
 import {
   TL_COL_EMPTY,
   TL_COL_EVENT,
+  billExpenseDatesInWindow,
   creditTimelineWindow,
+  homeExpenseDatesInWindow,
   incomeDatesInWindow,
   monthlyIncomeDateForMonth,
   nextIncomeIso,
@@ -91,5 +93,21 @@ describe("timeline cycle dates", () => {
       "2027-01-28",
     ])
     expect(monthlyIncomeDateForMonth(2026, 10, 15)).toBe("2026-11-13") // Sun -> Fri
+  })
+
+  it("computes Home (income + 1 day) and Bill (1st of month) expense dates within the timeline window", () => {
+    const win = creditTimelineWindow("2026-12-04")
+    expect(homeExpenseDatesInWindow(win.start, win.days)).toEqual([
+      "2026-10-29",
+      "2026-11-28",
+      "2026-12-29",
+      "2027-01-29",
+    ])
+    expect(billExpenseDatesInWindow(win.start, win.days)).toEqual([
+      "2026-11-01",
+      "2026-12-01",
+      "2027-01-01",
+      "2027-02-01",
+    ])
   })
 })

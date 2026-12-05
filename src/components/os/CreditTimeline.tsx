@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useLocation } from "react-router"
 import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, parseIsoDate } from "@/os/format.ts"
 import {
   TL_COL_EVENT,
+  billExpenseDatesInWindow,
   canonicalCategory,
   creditTimelineWindow,
   getCardPostSpent,
   getCardStatementDue,
+  homeExpenseDatesInWindow,
   incomeDatesInWindow,
   timelineColumnLayout,
   timelineCycleForCard,
@@ -20,17 +21,22 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 
 export function CreditTimeline() {
   const os = useOs()
-  const location = useLocation()
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
   const incomeMenuRef = useRef<HTMLDivElement>(null)
   const [incomeMenuOpen, setIncomeMenuOpen] = useState(false)
   const [incomeDayDraft, setIncomeDayDraft] = useState(String(os.incomeDay))
-  const incomeDates = useMemo(() => {
+  const { incomeDates, homeDates, billDates } = useMemo(() => {
     const win = creditTimelineWindow(os.todayISO)
-    return incomeDatesInWindow(win.start, win.days, os.incomeDay)
+    return {
+      incomeDates: incomeDatesInWindow(win.start, win.days, os.incomeDay),
+      homeDates: homeExpenseDatesInWindow(win.start, win.days, os.incomeDay),
+      billDates: billExpenseDatesInWindow(win.start, win.days),
+    }
   }, [os.incomeDay, os.todayISO])
   const incomeDateSet = useMemo(() => new Set(incomeDates), [incomeDates])
+  const homeDateSet = useMemo(() => new Set(homeDates), [homeDates])
+  const billDateSet = useMemo(() => new Set(billDates), [billDates])
 
   useEffect(() => {
     if (!incomeMenuOpen) return
@@ -142,6 +148,8 @@ export function CreditTimeline() {
   const layout = useMemo(() => {
     const eventDates = [
       ...incomeDates,
+      ...homeDates,
+      ...billDates,
       ...lanes.flatMap((lane) => lane.events.map((event) => event.date)),
     ]
     const maxEventsPerDate = new Map<string, number>()
@@ -156,7 +164,7 @@ export function CreditTimeline() {
       }
     }
     return timelineColumnLayout(os.todayISO, eventDates, maxEventsPerDate)
-  }, [incomeDates, lanes, os.todayISO])
+  }, [billDates, homeDates, incomeDates, lanes, os.todayISO])
 
   const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
   const todayIdx = daysBetweenIso(tlStart, os.todayISO)
@@ -186,19 +194,6 @@ export function CreditTimeline() {
     if (!vp) return
     vp.scrollLeft = Math.max(0, todayLineLeft - vp.clientWidth / 2)
   }, [os.tlRecenter, todayLineLeft])
-
-  useEffect(() => {
-    const state = location.state as { focusTimeline?: number } | null
-    if (!state?.focusTimeline) return
-    const timer = window.setTimeout(() => {
-      const tl = document.getElementById("timeline-section")
-      if (!tl) return
-      tl.scrollIntoView({ behavior: "smooth", block: "center" })
-      tl.classList.add("tl-focus-ring")
-      window.setTimeout(() => tl.classList.remove("tl-focus-ring"), 1800)
-    }, 120)
-    return () => window.clearTimeout(timer)
-  }, [location.state])
 
   return (
     <section id="timeline-section" className="init-reveal saas-card p-5" style={{ animationDelay: "0.14s" }}>
@@ -279,6 +274,14 @@ export function CreditTimeline() {
                 </form>
               ) : null}
             </div>
+            <span className="inline-flex items-center gap-1.5" title="Auto Home expense (day after Income)">
+              <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
+              <span>Home</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5" title="Auto Monthly Bills (1st of month)">
+              <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
+              <span>Bill</span>
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -318,27 +321,48 @@ export function CreditTimeline() {
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
                 const isIncome = incomeDateSet.has(iso)
+                const isHome = homeDateSet.has(iso)
+                const isBill = billDateSet.has(iso)
                 const colW = colWidths[i] ?? TL_COL_EVENT
                 const isEventCol = colW >= TL_COL_EVENT
                 const monthLabel = `${MONTH_SHORT[dt.getMonth()]} ${dt.getDate()}`
+                const headerTags: { label: string; cls: string }[] = []
+                if (isToday) headerTags.push({ label: "Today", cls: "text-accent-amber" })
+                if (isIncome) headerTags.push({ label: "Income", cls: "text-accent-green" })
+                if (isHome) headerTags.push({ label: "Home", cls: "text-accent-red" })
+                if (isBill) headerTags.push({ label: "Bill", cls: "text-accent-red" })
+                const headerTitles = [
+                  isIncome ? `Monthly Income (${iso})` : "",
+                  isHome ? `Home Expense (${iso})` : "",
+                  isBill ? `Monthly Bill (${iso})` : "",
+                ].filter(Boolean)
                 return (
                   <div
                     key={iso}
-                    title={isIncome ? `Monthly Income (${iso})` : monthLabel}
+                    title={headerTitles.join(" · ") || monthLabel}
                     style={{ width: colW }}
                     className={cn(
                       "shrink-0 overflow-hidden border-l border-subtle/50 py-2 text-center font-mono",
                       isEventCol ? "text-[10px]" : "px-0 text-[9px]",
-                      isToday ? "bg-[#ecc46b]/15 font-bold text-accent-amber" : isIncome ? "bg-[#68d391]/15 font-bold text-accent-green" : "text-[#64748b]"
+                      isToday
+                        ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
+                        : isIncome
+                          ? "bg-[#68d391]/15 font-bold text-accent-green"
+                          : isHome || isBill
+                            ? "bg-[#f07178]/15 font-bold text-accent-red"
+                            : "text-[#64748b]"
                     )}
                   >
                     <div className="truncate">{isEventCol ? monthLabel : dt.getDate()}</div>
-                    {isToday && isIncome ? (
-                      <div className="text-[9px] uppercase"><span className="text-accent-amber">Today</span> · <span className="text-accent-green">Income</span></div>
-                    ) : isToday ? (
-                      <div className="text-[9px] text-accent-amber uppercase">Today</div>
-                    ) : isIncome ? (
-                      <div className="text-[9px] text-accent-green uppercase">Income</div>
+                    {headerTags.length > 0 ? (
+                      <div className="truncate text-[9px] uppercase">
+                        {headerTags.map((tag, tagIdx) => (
+                          <span key={tag.label}>
+                            {tagIdx > 0 ? <span className="text-[#64748b]"> · </span> : null}
+                            <span className={tag.cls}>{tag.label}</span>
+                          </span>
+                        ))}
+                      </div>
                     ) : null}
                   </div>
                 )
@@ -451,6 +475,34 @@ export function CreditTimeline() {
                   title={`Monthly Income (${iso})`}
                   style={{ left: lineLeft }}
                   className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green shadow-[0_0_8px_rgba(104,211,145,0.65)]"
+                />
+              )
+            })}
+            {homeDates.map((iso) => {
+              const idx = daysBetweenIso(tlStart, iso)
+              if (idx < 0 || idx >= tlDays) return null
+              const lineLeft = TL_LABEL + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              return (
+                <div
+                  key={`home-line-${iso}`}
+                  data-testid="timeline-home-line"
+                  title={`Home Expense (${iso})`}
+                  style={{ left: lineLeft }}
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]"
+                />
+              )
+            })}
+            {billDates.map((iso) => {
+              const idx = daysBetweenIso(tlStart, iso)
+              if (idx < 0 || idx >= tlDays) return null
+              const lineLeft = TL_LABEL + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              return (
+                <div
+                  key={`bill-line-${iso}`}
+                  data-testid="timeline-bill-line"
+                  title={`Monthly Bill (${iso})`}
+                  style={{ left: lineLeft }}
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]"
                 />
               )
             })}

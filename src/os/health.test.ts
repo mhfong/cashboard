@@ -255,11 +255,26 @@ describe("computeKpis", () => {
     expect(borrowDescriptionForCard("SC Mastercard")).toBe("SC Pay Max Borrow Cash")
   })
 
-  it("computes totalLoan from unpaid (Pending) Loan expenses and aligns cashFlow with totalCash", () => {
+  it("computes totalDebt from unpaid card balances, totalLoan from Pending Loan expenses, and aligns netBalance", () => {
     const kpis = computeKpis(
       [{ balance: 41551.93 }],
-      [],
-      [],
+      [{ balance: 10000 }],
+      [
+        {
+          id: "cc-1",
+          name: "HSBC Red",
+          creditLimit: 120000,
+          statementBalance: 85000,
+          postStatementSpent: 5880,
+          unpaidBalance: 90880,
+          statementDate: "2026-11-20",
+          dueDate: "2026-11-26",
+          maxBorrowCredit: 0,
+          paidThisCycle: false,
+          borrowScheduled: false,
+          borrowedThisCycle: false,
+        },
+      ],
       [
         { label: "Oct26", income: 40000, expense: 10000 },
         { label: "Nov26", income: 50000, expense: 20000 },
@@ -276,9 +291,11 @@ describe("computeKpis", () => {
         { category: "Travel", status: "Pending", amount: -5880 },
       ]
     )
+    expect(kpis.totalDebt).toBe(90880)
     expect(kpis.totalLoan).toBe(85000)
     expect(kpis.cashFlow).toBe(41551.93)
     expect(kpis.totalCash).toBe(41551.93)
+    expect(kpis.netBalance).toBeCloseTo(41551.93 + 10000 - 90880, 2)
   })
 
   it("computes percentage change vs last month for all 6 KPIs from transactions", () => {

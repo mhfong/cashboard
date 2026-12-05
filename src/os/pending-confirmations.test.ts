@@ -32,10 +32,12 @@ describe("computePendingConfirmations", () => {
       incomeDay: 28,
     })
     expect(res.monthIncomeDate).toBe("2026-12-28")
-    // Netflix is already in Dec; youtube member & Google One are excluded; clubsim, icloud, youtube remain
+    // Netflix is already in Dec; youtube member & Google One are excluded; clubsim, icloud (+CBF), netflix CBF, youtube remain
     expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
       { kind: "monthly-bill", desc: "clubsim", date: "2026-12-01", amt: -88 },
       { kind: "monthly-bill", desc: "icloud", date: "2026-12-01", amt: -78 },
+      { kind: "monthly-bill", desc: "icloud CBF", date: "2026-12-01", amt: -0.78 },
+      { kind: "monthly-bill", desc: "netflix CBF", date: "2026-12-01", amt: -1.18 },
       { kind: "monthly-bill", desc: "youtube", date: "2026-12-01", amt: -208 },
     ])
   })
@@ -54,23 +56,42 @@ describe("computePendingConfirmations", () => {
     expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
       { kind: "monthly-bill", desc: "clubsim", date: "2027-01-01", amt: -88 },
       { kind: "monthly-bill", desc: "icloud", date: "2027-01-01", amt: -78 },
+      { kind: "monthly-bill", desc: "icloud CBF", date: "2027-01-01", amt: -0.78 },
       { kind: "monthly-bill", desc: "netflix", date: "2027-01-01", amt: -118 },
+      { kind: "monthly-bill", desc: "netflix CBF", date: "2027-01-01", amt: -1.18 },
       { kind: "monthly-bill", desc: "youtube", date: "2027-01-01", amt: -208 },
     ])
   })
 
-  it("generates Salary and Home pay-to-parent items once Income Day arrives", () => {
-    const res = computePendingConfirmations({
+  it("generates Salary on Income Day and Home pay-to-parent the day after Income Day", () => {
+    const onIncomeDay = computePendingConfirmations({
       transactions: HISTORY_TXS,
       todayISO: "2026-12-28",
       incomeDay: 28,
     })
-    expect(res.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
+    expect(onIncomeDay.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
       { kind: "income-day-salary", desc: "Monthly Salary", date: "2026-12-28", amt: 32660 },
-      { kind: "income-day-home", desc: "Pay to parent", date: "2026-12-28", amt: -8000 },
       { kind: "monthly-bill", desc: "clubsim", date: "2026-12-01", amt: -88 },
       { kind: "monthly-bill", desc: "icloud", date: "2026-12-01", amt: -78 },
+      { kind: "monthly-bill", desc: "icloud CBF", date: "2026-12-01", amt: -0.78 },
       { kind: "monthly-bill", desc: "netflix", date: "2026-12-01", amt: -118 },
+      { kind: "monthly-bill", desc: "netflix CBF", date: "2026-12-01", amt: -1.18 },
+      { kind: "monthly-bill", desc: "youtube", date: "2026-12-01", amt: -208 },
+    ])
+
+    const dayAfter = computePendingConfirmations({
+      transactions: HISTORY_TXS,
+      todayISO: "2026-12-29",
+      incomeDay: 28,
+    })
+    expect(dayAfter.items.map((i) => ({ kind: i.sourceKind, desc: i.description, date: i.date, amt: i.amount }))).toEqual([
+      { kind: "income-day-salary", desc: "Monthly Salary", date: "2026-12-28", amt: 32660 },
+      { kind: "income-day-home", desc: "Pay to parent", date: "2026-12-29", amt: -8000 },
+      { kind: "monthly-bill", desc: "clubsim", date: "2026-12-01", amt: -88 },
+      { kind: "monthly-bill", desc: "icloud", date: "2026-12-01", amt: -78 },
+      { kind: "monthly-bill", desc: "icloud CBF", date: "2026-12-01", amt: -0.78 },
+      { kind: "monthly-bill", desc: "netflix", date: "2026-12-01", amt: -118 },
+      { kind: "monthly-bill", desc: "netflix CBF", date: "2026-12-01", amt: -1.18 },
       { kind: "monthly-bill", desc: "youtube", date: "2026-12-01", amt: -208 },
     ])
   })
@@ -85,9 +106,28 @@ describe("computePendingConfirmations", () => {
       transactions: txs,
       todayISO: "2026-12-29",
       incomeDay: 28,
-      dismissedKeys: ["monthly-bill:2026-12:netflix", "monthly-bill:2026-12:youtube"],
+      dismissedKeys: [
+        "monthly-bill:2026-12:netflix",
+        "monthly-bill:2026-12:youtube",
+        "monthly-bill-cbf:2026-12:icloud",
+        "monthly-bill-cbf:2026-12:netflix",
+      ],
     })
     expect(res.items.map((i) => i.description)).toEqual(["clubsim", "icloud"])
+  })
+
+  it("skips HSBC 1% CBF rows when icloud or netflix is paid with a non-HSBC card or CBF is already recorded", () => {
+    const txs: Transaction[] = [
+      { id: "tx-1", date: "2026-11-01", description: "icloud", category: "Bills", status: "Paid", amount: -78, source: "SC Mastercard" },
+      { id: "tx-2", date: "2026-11-02", description: "netflix", category: "Bills", status: "Paid", amount: -118, source: "HSBC Red" },
+      { id: "tx-3", date: "2026-12-01", description: "netflix CBF", category: "Bills", status: "Pending", amount: -1.18, source: "HSBC Red" },
+    ]
+    const res = computePendingConfirmations({
+      transactions: txs,
+      todayISO: "2026-12-05",
+      incomeDay: 28,
+    })
+    expect(res.items.map((i) => i.description)).toEqual(["icloud", "netflix"])
   })
 
   it("prepends external iPhone Shortcut items ahead of scheduled drafts in newest-first order", () => {

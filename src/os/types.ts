@@ -135,6 +135,7 @@ export type KpiValues = {
   netBalance: number
   cashFlow: number
   monthlyLoan: number
+  totalDebt: number
   totalLoan: number
   investmentBalance: number
   monthlySaving: number

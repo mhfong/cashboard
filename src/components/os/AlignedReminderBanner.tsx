@@ -1,22 +1,16 @@
-import { useNavigate } from "react-router"
-import { DisabledPreviewTooltip } from "@/components/os/DisabledPreviewTooltip.tsx"
 import { dueCountdownLabel } from "@/os/logic.ts"
 import { formatHkdInt } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
-import type { CreditCard } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
 export function AlignedReminderBanner({
   variant,
-  onPay,
   animationDelay,
 }: {
   variant: "dashboard" | "billing"
-  onPay?: (card: CreditCard) => void
   animationDelay: string
 }) {
   const os = useOs()
-  const navigate = useNavigate()
   const res = os.health
   const isCritical = res.isCritical
   const nextCard = res.nextCard
@@ -27,7 +21,6 @@ export function AlignedReminderBanner({
     : "bg-[#68d391]/[0.07] border-[#68d391]/30"
   const iconCls = isCritical ? "badge-red" : "badge-green"
   const statusBadgeCls = isCritical ? "badge-red" : "badge-green"
-  const actionBtnCls = isCritical ? "badge-red hover:opacity-90" : "badge-green hover:opacity-90"
   const statusDetail = res.statusLabel.split("·")[1]?.trim() ?? ""
   const dueCountdown = nextCard
     ? dueCountdownLabel(res.daysToDue ?? 0)
@@ -95,38 +88,6 @@ export function AlignedReminderBanner({
             )}
           </div>
         </div>
-        {isDashboard ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              className={cn("w-full cursor-pointer rounded-lg px-4 py-2 font-mono text-xs font-semibold whitespace-nowrap transition-opacity sm:w-auto", actionBtnCls)}
-              onClick={() => navigate("/billing", { state: { focusTimeline: Date.now() } })}
-            >
-              Inspect Billing →
-            </button>
-          </div>
-        ) : nextCard ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <DisabledPreviewTooltip
-              disabled={!res.enoughTotal}
-              heading="Insufficient Cash"
-              reasons={[`Short ${formatHkdInt(res.shortfall)}`]}
-            >
-              <button
-                type="button"
-                disabled={!res.enoughTotal}
-                title={res.enoughTotal ? `Pay ${nextCard.name} statement due (${formatHkdInt(res.dueAmt)})` : undefined}
-                className={cn(
-                  "w-full rounded-lg px-4 py-2 font-mono text-xs font-semibold whitespace-nowrap transition-opacity sm:w-auto",
-                  res.enoughTotal ? cn("cursor-pointer", actionBtnCls) : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
-                )}
-                onClick={() => onPay?.(nextCard)}
-              >
-                Pay Now · {formatHkdInt(res.dueAmt)}
-              </button>
-            </DisabledPreviewTooltip>
-          </div>
-        ) : null}
       </div>
       {isDashboard ? null : (
         <div className="grid grid-cols-2 gap-3 border-t border-white/[0.07] pt-3 font-mono tabular-nums sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle/80">

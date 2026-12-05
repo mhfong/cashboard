@@ -231,6 +231,52 @@ export function incomeDatesInWindow(startISO: string, days: number, incomeDay = 
   return results
 }
 
+export function homeExpenseDatesInWindow(startISO: string, days: number, incomeDay = 28): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0) return []
+  const endISO = addDaysIso(startISO, days - 1)
+  const [sy, sm] = startISO.split("-").map((part) => Number.parseInt(part, 10))
+  const [ey, em] = endISO.split("-").map((part) => Number.parseInt(part, 10))
+  if (!sy || !sm || !ey || !em) return []
+  const results: string[] = []
+  let year = sy
+  let monthIdx = sm - 2
+  if (monthIdx < 0) {
+    monthIdx = 11
+    year -= 1
+  }
+  while (year < ey || (year === ey && monthIdx <= em - 1)) {
+    const iso = addDaysIso(monthlyIncomeDateForMonth(year, monthIdx, incomeDay), 1)
+    if (iso >= startISO && iso <= endISO) results.push(iso)
+    monthIdx += 1
+    if (monthIdx > 11) {
+      monthIdx = 0
+      year += 1
+    }
+  }
+  return results
+}
+
+export function billExpenseDatesInWindow(startISO: string, days: number): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0) return []
+  const endISO = addDaysIso(startISO, days - 1)
+  const [sy, sm] = startISO.split("-").map((part) => Number.parseInt(part, 10))
+  const [ey, em] = endISO.split("-").map((part) => Number.parseInt(part, 10))
+  if (!sy || !sm || !ey || !em) return []
+  const results: string[] = []
+  let year = sy
+  let monthIdx = sm - 1
+  while (year < ey || (year === ey && monthIdx <= em - 1)) {
+    const iso = `${year}-${String(monthIdx + 1).padStart(2, "0")}-01`
+    if (iso >= startISO && iso <= endISO) results.push(iso)
+    monthIdx += 1
+    if (monthIdx > 11) {
+      monthIdx = 0
+      year += 1
+    }
+  }
+  return results
+}
+
 export function timelineCycleForCard(card: CreditCard, todayISO: string) {
   const statementDate = upcomingCycleDate(card.statementDate, todayISO)
   const dueDate = upcomingCycleDate(card.dueDate, todayISO)
@@ -264,19 +310,26 @@ export function timelineColumnLayout(
   return { start, days, widths, offsets, total: offsets[days]! }
 }
 
-/** Sums unpaid (`Pending`) expense amounts in the `Loan` category. */
-export function totalUnpaidLoan(
-  transactions: Pick<Transaction, "category" | "status" | "amount">[]
+function sumUnpaidPendingExpenses(
+  transactions: Pick<Transaction, "category" | "status" | "amount">[],
+  onlyLoan = false
 ): number {
   let total = 0
   for (const tx of transactions) {
-    if (canonicalCategory(tx.category).toLowerCase() !== "loan") continue
+    if (onlyLoan && canonicalCategory(tx.category).toLowerCase() !== "loan") continue
     if (String(tx.status ?? "").trim().toLowerCase() !== "pending") continue
     const amount = Number(tx.amount) || 0
     if (amount >= 0) continue
     total += Math.abs(amount)
   }
   return Math.round((total + Number.EPSILON) * 100) / 100
+}
+
+/** Sums unpaid (`Pending`) expense amounts in the `Loan` category. */
+export function totalUnpaidLoan(
+  transactions: Pick<Transaction, "category" | "status" | "amount">[]
+): number {
+  return sumUnpaidPendingExpenses(transactions, true)
 }
 
 export function computeKpis(
@@ -301,6 +354,7 @@ export function computeKpis(
     netBalance: totalCash + totalInv - unpaidCc,
     cashFlow: totalCash,
     monthlyLoan: unpaidCc + (Number(borrowLoanBalance) || 0),
+    totalDebt: unpaidCc,
     totalLoan,
     investmentBalance: totalInv,
     monthlySaving: monthCount ? Math.max(0, totalNet / monthCount) : 0,
@@ -360,13 +414,10 @@ export function computeKpiDeltas(
 
   const curMonth = byMonth.get(curYM) ?? { income: 0, expense: 0 }
 
-  const curPendingLoan = totalUnpaidLoan(transactions)
-  const prevPendingLoan = totalUnpaidLoan(
-    transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) <= prevYM)
-  )
-  const curMonthLoanAdded = totalUnpaidLoan(
-    transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) === curYM)
-  )
+  const curMonthTxs = transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) === curYM)
+  const curMonthLoanAdded = totalUnpaidLoan(curMonthTxs)
+  const curMonthDebtAdded = sumUnpaidPendingExpenses(curMonthTxs)
+  const prevTotalDebt = Math.max(0, kpis.totalDebt - curMonthDebtAdded)
 
   const curMonthCashDelta = curMonth.income - curMonth.expense + curMonthLoanAdded - curMonthInvNet
   const prevTotalCash = kpis.totalCash - curMonthCashDelta
@@ -391,7 +442,7 @@ export function computeKpiDeltas(
   return {
     "net-balance": pctDelta(kpis.netBalance, prevNetBalance),
     "cash-flow": pctDelta(kpis.totalCash, prevTotalCash),
-    "monthly-loan": pctDelta(curPendingLoan, prevPendingLoan),
+    "monthly-loan": pctDelta(kpis.totalDebt, prevTotalDebt),
     "investment-balance": pctDelta(kpis.investmentBalance, prevInvestmentBalance),
     "monthly-saving": pctDelta(avgSaving(monthsUpToCur), avgSaving(monthsUpToPrev)),
     "monthly-expense": pctDelta(avgExpense(monthsUpToCur), avgExpense(monthsUpToPrev)),

@@ -38,7 +38,7 @@ describe("CashBoard shell", () => {
     for (const label of [
       "Net Balance",
       "Cash Flow",
-      "Total Loan",
+      "Total Debt",
       "Investment Balance",
       "Avg Monthly Saving",
       "Avg Monthly Expense",
@@ -454,6 +454,10 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByTitle("Monthly Income (2026-10-28)").length).toBeGreaterThan(0)
     expect(screen.getAllByTitle("Monthly Income (2026-11-27)").length).toBeGreaterThan(0)
     expect(screen.getAllByTitle("Monthly Income (2026-12-28)").length).toBeGreaterThan(0)
+    expect(screen.getAllByTestId("timeline-home-line").length).toBeGreaterThan(0)
+    expect(screen.getAllByTestId("timeline-bill-line").length).toBeGreaterThan(0)
+    expect(screen.getAllByTitle("Home Expense (2026-11-28)").length).toBeGreaterThan(0)
+    expect(screen.getAllByTitle("Monthly Bill (2026-12-01)").length).toBeGreaterThan(0)
     const incomeLegendBtn = screen.getByRole("button", { name: "Income" })
     expect(screen.queryByText("Income (28th)")).not.toBeInTheDocument()
     await user.click(incomeLegendBtn)
@@ -545,7 +549,7 @@ describe("CashBoard shell", () => {
 
     const disabledPayDue = screen.getAllByRole("button", { name: "Pay Due" })[0]!
     expect(disabledPayDue).toBeDisabled()
-    expect(screen.getByRole("button", { name: /Pay Now/ })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: /Pay Now/ })).not.toBeInTheDocument()
 
     // Hovering disabled Pay Due shows main reason and bullet point explaining shortfall
     await user.hover(disabledPayDue.parentElement as HTMLElement)
@@ -786,7 +790,7 @@ describe("CashBoard shell", () => {
     window.history.replaceState(null, "", "/")
   })
 
-  it("records borrow draws as Pending Loan expenses and adds them to Total Loan and Cash Flow immediately", async () => {
+  it("records borrow draws as Pending Loan expenses and adds them to Total Debt, Loan, and Cash Flow immediately", async () => {
     const user = userEvent.setup()
     renderAt("/billing")
     await user.click(screen.getAllByRole("button", { name: "Borrow" })[0]!)
@@ -804,7 +808,9 @@ describe("CashBoard shell", () => {
       within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Dashboard" })
     )
     const kpiSection = await screen.findByLabelText("KPI Cards")
-    expect(within(kpiSection).getByText("HK$ 18,000")).toBeInTheDocument()
+    expect(within(kpiSection).getByText("Total Debt")).toBeInTheDocument()
+    expect(within(kpiSection).getByText("HK$ 51,300")).toBeInTheDocument()
+    expect(within(kpiSection).getByTitle("Unpaid Loan: HK$ 18,000")).toHaveTextContent("(HK$ 18,000)")
     expect(within(kpiSection).getByText("HK$ 86,400")).toBeInTheDocument()
     const calendar = document.getElementById("financial-calendar-section")
     expect(calendar).toBeTruthy()

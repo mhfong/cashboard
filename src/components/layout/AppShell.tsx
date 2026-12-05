@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Outlet, useNavigate } from "react-router"
 import { CommandPalette } from "@/components/os/CommandPalette.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
+import { PullToRefresh } from "@/components/os/PullToRefresh.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
 import { Sidebar } from "@/components/layout/Sidebar.tsx"
 import { useOs } from "@/os/store.tsx"
@@ -13,7 +14,10 @@ export function AppShell() {
     setPaletteOpen,
     setTxDrawerId,
     setCardModal,
+    cardModal,
     setTxModal,
+    txModal,
+    txDrawerId,
     resetPageFilters,
     viewEpoch,
     signOut,
@@ -59,6 +63,7 @@ export function AppShell() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <ShellHeader onMenu={() => setMenuOpen(true)} />
+        <PullToRefresh disabled={menuOpen || paletteOpen || Boolean(txDrawerId || cardModal || txModal)} />
         <Outlet key={viewEpoch} />
       </div>
       <MobileFab />

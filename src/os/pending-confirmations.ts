@@ -1,3 +1,4 @@
+import { addDaysIso } from "@/os/format.ts"
 import { canonicalCategory, monthlyIncomeDateForMonth } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import type { Transaction } from "@/os/types.ts"
@@ -33,6 +34,8 @@ export function shortcutRemoteIdFromKey(key: string): string | null {
 const DISMISSED_STORAGE_PREFIX = "cashboard_dismissed_pending_v1"
 const MONTHLY_BILL_ALLOWLIST = ["clubsim", "icloud", "netflix", "youtube"] as const
 const MONTHLY_BILL_SET = new Set<string>(MONTHLY_BILL_ALLOWLIST)
+const HSBC_CBF_BILLS = new Set<string>(["icloud", "netflix"])
+const HSBC_CBF_RATE = 0.01
 const PARENT_HOME_RE =
   /parent|parents|mom|mum|mother|dad|father|family|家用|阿媽|阿爸|屋企/i
 
@@ -102,6 +105,7 @@ export function computePendingConfirmations(input: {
   const currentMonth = todayISO.slice(0, 7)
   const firstOfMonthDate = `${currentMonth}-01`
   const monthIncomeDate = monthlyIncomeDateForMonth(year, month - 1, incomeDay)
+  const homeDayDate = addDaysIso(monthIncomeDate, 1)
   const items: PendingConfirmation[] = []
 
   // Collect all distinct prior months present in the ledger
@@ -156,8 +160,10 @@ export function computePendingConfirmations(input: {
         }
       }
     }
+  }
 
-    // Rule 3: Home expense (pay to parent) on every income day
+  // Rule 3: Home expense (pay to parent) on the day after Income Day
+  if (todayISO >= homeDayDate) {
     const priorHomes = transactions.filter(
       (tx) =>
         tx.date.slice(0, 7) < currentMonth &&
@@ -230,7 +236,7 @@ export function computePendingConfirmations(input: {
             key,
             sourceKind: "income-day-home",
             ruleBadge: "Income Day · Home",
-            date: monthIncomeDate,
+            date: homeDayDate,
             description: homeTemplate.description,
             category: "Home",
             amount: -Math.abs(homeTemplate.amount),
@@ -269,19 +275,38 @@ export function computePendingConfirmations(input: {
     for (const norm of MONTHLY_BILL_ALLOWLIST) {
       const template = latestAllowlistedByNorm.get(norm)
       if (!template) continue
+      const source = canonicalPaymentMethod(template.source)
       const key = `monthly-bill:${currentMonth}:${norm}`
-      if (dismissed.has(key)) continue
-      if (curMonthExpenseNorms.has(norm)) continue
-      items.push({
-        key,
-        sourceKind: "monthly-bill",
-        ruleBadge: "Monthly Bill · 1st",
-        date: firstOfMonthDate,
-        description: template.description,
-        category: "Bills",
-        amount: -Math.abs(template.amount),
-        source: canonicalPaymentMethod(template.source),
-      })
+      if (!dismissed.has(key) && !curMonthExpenseNorms.has(norm)) {
+        items.push({
+          key,
+          sourceKind: "monthly-bill",
+          ruleBadge: "Monthly Bill · 1st",
+          date: firstOfMonthDate,
+          description: template.description,
+          category: "Bills",
+          amount: -Math.abs(template.amount),
+          source,
+        })
+      }
+
+      if (HSBC_CBF_BILLS.has(norm) && source.toLowerCase().includes("hsbc")) {
+        const feeAmount = Math.round(Math.abs(template.amount) * HSBC_CBF_RATE * 100) / 100
+        const feeDesc = `${template.description} CBF`
+        const feeKey = `monthly-bill-cbf:${currentMonth}:${norm}`
+        if (feeAmount > 0 && !dismissed.has(feeKey) && !curMonthExpenseNorms.has(normalizeTxDescription(feeDesc))) {
+          items.push({
+            key: feeKey,
+            sourceKind: "monthly-bill",
+            ruleBadge: "Monthly Bill · 1st",
+            date: firstOfMonthDate,
+            description: feeDesc,
+            category: "Bills",
+            amount: -feeAmount,
+            source,
+          })
+        }
+      }
     }
   }
 

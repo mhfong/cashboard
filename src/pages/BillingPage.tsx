@@ -223,7 +223,7 @@ export function BillingPage() {
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
-      <AlignedReminderBanner variant="billing" animationDelay="0.02s" onPay={payCard} />
+      <AlignedReminderBanner variant="billing" animationDelay="0.02s" />
 
       <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
