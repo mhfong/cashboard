@@ -126,14 +126,23 @@ export function formatSignedHkdDec(value: number): string {
   return `HK$ ${abs}`
 }
 
-export function formatTimeHm(timestamp?: string | null): string | null {
+export function parseTimestampMs(timestamp?: string | null): number | null {
   const raw = String(timestamp ?? "").trim()
   if (!raw || /^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
+  let normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
     ? raw.replace(" ", "T")
     : raw
-  const dt = new Date(normalized)
-  if (Number.isNaN(dt.getTime())) return null
+  if (/([+-]\d{2})$/.test(normalized)) {
+    normalized = `${normalized}:00`
+  }
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : null
+}
+
+export function formatTimeHm(timestamp?: string | null): string | null {
+  const ms = parseTimestampMs(timestamp)
+  if (ms === null) return null
+  const dt = new Date(ms)
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Hong_Kong",
     hour: "2-digit",

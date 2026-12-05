@@ -1,15 +1,13 @@
+import { formatTimeHm, parseTimestampMs } from "@/os/format.ts"
 import type { Transaction } from "@/os/types.ts"
 
 export const TX_PAGE_SIZE = 100
 
-function timestampMillis(value?: string | null): number {
-  const raw = String(value ?? "").trim()
-  if (!raw || /^\d{4}-\d{2}-\d{2}$/.test(raw)) return 0
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
-    ? raw.replace(" ", "T")
-    : raw
-  const ms = Date.parse(normalized)
-  return Number.isFinite(ms) ? ms : 0
+function timeOfDayMinutes(value?: string | null): number {
+  const hm = formatTimeHm(value)
+  if (!hm) return -1
+  const [hh, mm] = hm.split(":").map(Number)
+  return hh * 60 + mm
 }
 
 export function compareTransactionsNewestFirst(
@@ -18,9 +16,11 @@ export function compareTransactionsNewestFirst(
 ): number {
   const byDate = b.date.localeCompare(a.date)
   if (byDate !== 0) return byDate
-  const byTs = timestampMillis(b.createdAt) - timestampMillis(a.createdAt)
+  const byHm = timeOfDayMinutes(b.createdAt) - timeOfDayMinutes(a.createdAt)
+  if (byHm !== 0) return byHm
+  const byTs = (parseTimestampMs(b.createdAt) ?? 0) - (parseTimestampMs(a.createdAt) ?? 0)
   if (byTs !== 0) return byTs
-  return b.id.localeCompare(a.id)
+  return b.id.localeCompare(a.id, undefined, { numeric: true })
 }
 
 export function orderTransactionsForList(rows: Transaction[]): Transaction[] {
