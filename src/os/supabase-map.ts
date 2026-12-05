@@ -359,7 +359,7 @@ export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardR
   }
 }
 
-const BANK_CASH_METHODS = new Set(["fps", "payme"])
+const BANK_CASH_METHODS = new Set(["fps", "payme", "octopus", "cash"])
 
 export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): LedgerAccount | undefined {
   if (tx.accountId) {

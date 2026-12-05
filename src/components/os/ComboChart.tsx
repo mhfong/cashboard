@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
-import { comboMonthTitle, formatComboNet, formatHkdInt } from "@/os/format.ts"
+import { comboMonthTitle, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -141,7 +141,7 @@ export function ComboChart({
           </defs>
           {axis.ticks.map((v, idx) => {
             const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
-            const lbl = v === 0 ? "$0k" : `$${Math.round(v / 1000)}k`
+            const lbl = formatChartAxisTick(v)
             return (
               <g key={v}>
                 <line

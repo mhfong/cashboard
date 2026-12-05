@@ -255,7 +255,7 @@ export function BillingCardItem({
                   <span className="truncate">Before Statement (≤ {card.statementDate})</span>
                 </span>
                 <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
-                  {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : "HK$ 0.00"}
+                  {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : formatSignedHkdDec(0)}
                 </span>
               </div>
               {cycleTxs.before.length ? (
@@ -282,7 +282,7 @@ export function BillingCardItem({
                   <span className="truncate">After Statement (&gt; {card.statementDate})</span>
                 </span>
                 <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.afterNet < 0 ? "text-accent-red" : cycleTxs.afterNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
-                  {cycleTxs.after.length ? formatSignedHkdDec(cycleTxs.afterNet) : "HK$ 0.00"}
+                  {cycleTxs.after.length ? formatSignedHkdDec(cycleTxs.afterNet) : formatSignedHkdDec(0)}
                 </span>
               </div>
               {cycleTxs.after.length ? (

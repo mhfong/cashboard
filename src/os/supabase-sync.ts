@@ -187,3 +187,68 @@ export async function updatePendingInboxStatus(
     .in("id", ids)
   if (error) throw saveError()
 }
+
+export function parseDismissedPendingKeysMeta(meta: unknown): string[] | null {
+  if (!meta || typeof meta !== "object") return null
+  const raw = (meta as Record<string, unknown>).dismissed_pending_keys
+  if (!Array.isArray(raw)) return null
+  return [
+    ...new Set(
+      raw
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    ),
+  ]
+}
+
+export function parseHideAmountsMeta(meta: unknown): boolean | null {
+  if (!meta || typeof meta !== "object") return null
+  const raw = (meta as Record<string, unknown>).hide_amounts
+  return typeof raw === "boolean" ? raw : null
+}
+
+export async function fetchRemoteUserPreferences(): Promise<{
+  dismissedPendingKeys: string[] | null
+  hideAmounts: boolean | null
+}> {
+  const supabase = getSupabase()
+  if (!supabase) return { dismissedPendingKeys: null, hideAmounts: null }
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data.user) return { dismissedPendingKeys: null, hideAmounts: null }
+  return {
+    dismissedPendingKeys: parseDismissedPendingKeysMeta(data.user.user_metadata),
+    hideAmounts: parseHideAmountsMeta(data.user.user_metadata),
+  }
+}
+
+export async function fetchRemoteDismissedPendingKeys(): Promise<string[] | null> {
+  const prefs = await fetchRemoteUserPreferences()
+  return prefs.dismissedPendingKeys
+}
+
+export async function persistRemoteHideAmounts(hidden: boolean): Promise<boolean> {
+  const supabase = getSupabase()
+  if (!supabase) return false
+  const { error } = await supabase.auth.updateUser({
+    data: { hide_amounts: Boolean(hidden) },
+  })
+  return !error
+}
+
+export async function persistRemoteDismissedPendingKeys(keys: readonly string[]): Promise<boolean> {
+  const supabase = getSupabase()
+  if (!supabase) return false
+  const cleaned = [
+    ...new Set(
+      keys
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    ),
+  ]
+  const { error } = await supabase.auth.updateUser({
+    data: { dismissed_pending_keys: cleaned },
+  })
+  return !error
+}

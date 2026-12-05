@@ -165,7 +165,7 @@ describe("transaction balance delta", () => {
     expect(next.accounts[0]?.bookBalance).toBe(65)
   })
 
-  it("links FPS and PayMe transactions to the primary cash savings account", () => {
+  it("links FPS, PayMe, Octopus, and Cash transactions to the primary cash savings account", () => {
     const savings: LedgerAccount = {
       ...cashAccount(1000),
       displayName: "HSBC HKD Statement Savings",
@@ -179,12 +179,26 @@ describe("transaction balance delta", () => {
       []
     )
     expect(afterPayMe.accounts[0]?.bookBalance).toBe(1379.5)
+    const afterOctopus = applyTransactionBalanceDelta(
+      [],
+      [tx({ source: "Octopus", amount: -10 })],
+      afterPayMe.accounts,
+      []
+    )
+    expect(afterOctopus.accounts[0]?.bookBalance).toBe(1369.5)
+    const afterCash = applyTransactionBalanceDelta(
+      [],
+      [tx({ source: "Cash", amount: -20 })],
+      afterOctopus.accounts,
+      []
+    )
+    expect(afterCash.accounts[0]?.bookBalance).toBe(1349.5)
   })
 
   it("does nothing for a payment method with no account or card", () => {
     const accounts = [cashAccount()]
     const cards = [card()]
-    const next = applyTransactionBalanceDelta([], [tx({ source: "Octopus" })], accounts, cards)
+    const next = applyTransactionBalanceDelta([], [tx({ source: "Gift Card" })], accounts, cards)
     expect(next.accounts).toBe(accounts)
     expect(next.cards).toBe(cards)
   })

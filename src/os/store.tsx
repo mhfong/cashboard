@@ -23,7 +23,7 @@ import {
   TODAY_ISO,
   TRANSACTIONS,
 } from "@/os/dummy.ts"
-import { computeInitials } from "@/os/format.ts"
+import { computeInitials, setAmountsHidden } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
 import { applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
@@ -37,9 +37,14 @@ import {
 } from "@/os/supabase-map.ts"
 import {
   fetchPendingInbox,
+  fetchRemoteUserPreferences,
   loadLedger,
+  parseDismissedPendingKeysMeta,
+  parseHideAmountsMeta,
   persistAccounts,
   persistCreditCards,
+  persistRemoteDismissedPendingKeys,
+  persistRemoteHideAmounts,
   persistTransactions,
   updatePendingInboxStatus,
 } from "@/os/supabase-sync.ts"
@@ -50,6 +55,7 @@ import {
 } from "@/os/logic.ts"
 import {
   computePendingConfirmations,
+  pruneDismissedPendingKeys,
   readDismissedPendingKeys,
   remotePendingIdFromKey,
   writeDismissedPendingKeys,
@@ -83,6 +89,23 @@ import type {
 
 const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
 const CAT_ORDER_KEY = "cashboard_cat_order_v1"
+const HIDE_AMOUNTS_PREFIX = "cashboard_hide_amounts_v1"
+
+function readHideAmounts(scope: string): boolean {
+  try {
+    return localStorage.getItem(`${HIDE_AMOUNTS_PREFIX}:${scope || "local"}`) === "1"
+  } catch {
+    return false
+  }
+}
+
+function writeHideAmounts(scope: string, hidden: boolean): void {
+  try {
+    localStorage.setItem(`${HIDE_AMOUNTS_PREFIX}:${scope || "local"}`, hidden ? "1" : "0")
+  } catch {
+    // ignore storage errors
+  }
+}
 const PIE_HIDDEN_KEY = "cashboard_pie_hidden_v2"
 const INCOME_DAY_KEY = "cashboard_income_day_v1"
 export const DEFAULT_PIE_HIDDEN_IDS = ["cat-loan"] as const
@@ -238,13 +261,21 @@ function useOsState() {
   const [ibCalYear, setIbCalYear] = useState(2026)
   const [ibCalMonth, setIbCalMonth] = useState(10)
   const [ibCalSelectedDay, setIbCalSelectedDay] = useState(25)
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [hideAmounts, setHideAmountsState] = useState<boolean>(() => readHideAmounts("local"))
+  const hideAmountsRef = useRef(hideAmounts)
+  const hideAmountsWriteGenRef = useRef(0)
+  const hideAmountsSyncInFlightRef = useRef(0)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
+  const todayISORef = useRef(todayISO)
   const [dismissedPendingKeys, setDismissedPendingKeysState] = useState<string[]>([])
+  const dismissedPendingKeysRef = useRef<string[]>([])
+  const dismissWriteGenRef = useRef(0)
+  const dismissSyncInFlightRef = useRef(0)
+  const dismissSyncQueueRef = useRef(Promise.resolve())
   const [remotePendingItems, setRemotePendingItems] = useState<PendingConfirmation[]>([])
   const [refreshingPending, setRefreshingPending] = useState(false)
   const resolvedRemoteSnapshotRef = useRef(new Map<string, PendingConfirmation>())
@@ -265,6 +296,74 @@ function useOsState() {
   const mountedRef = useRef(true)
   const previewLoadGen = useRef(0)
   const undoStackRef = useRef<{ id: number; label: string; undo: () => void }[]>([])
+
+  useEffect(() => {
+    todayISORef.current = todayISO
+  }, [todayISO])
+
+  const applyDismissedPendingKeys = useCallback(
+    (
+      nextKeys: readonly string[],
+      options?: { persistRemote?: boolean; userId?: string | null }
+    ) => {
+      const pruned = pruneDismissedPendingKeys(nextKeys, todayISORef.current)
+      dismissedPendingKeysRef.current = pruned
+      setDismissedPendingKeysState(pruned)
+      const uid = options?.userId !== undefined ? options.userId : userIdRef.current
+      if (supabaseEnabled && uid) {
+        writeDismissedPendingKeys(uid, pruned)
+        if (options?.persistRemote) {
+          dismissWriteGenRef.current += 1
+          dismissSyncInFlightRef.current += 1
+          dismissSyncQueueRef.current = dismissSyncQueueRef.current
+            .then(async () => {
+              await persistRemoteDismissedPendingKeys(dismissedPendingKeysRef.current)
+            })
+            .catch(() => {
+              // Keep optimistic local state; next refresh reconciles with server.
+            })
+            .finally(() => {
+              dismissSyncInFlightRef.current = Math.max(0, dismissSyncInFlightRef.current - 1)
+            })
+        }
+      }
+    },
+    [supabaseEnabled]
+  )
+
+  const applyHideAmounts = useCallback(
+    (
+      nextHidden: boolean,
+      options?: { persistRemote?: boolean; userId?: string | null }
+    ) => {
+      const hidden = Boolean(nextHidden)
+      hideAmountsRef.current = hidden
+      setAmountsHidden(hidden)
+      setHideAmountsState(hidden)
+      const uid = options?.userId !== undefined ? options.userId : userIdRef.current
+      const scope = supabaseEnabled && uid ? uid : "local"
+      writeHideAmounts(scope, hidden)
+      if (supabaseEnabled && uid && options?.persistRemote) {
+        hideAmountsWriteGenRef.current += 1
+        hideAmountsSyncInFlightRef.current += 1
+        dismissSyncQueueRef.current = dismissSyncQueueRef.current
+          .then(async () => {
+            await persistRemoteHideAmounts(hideAmountsRef.current)
+          })
+          .catch(() => {
+            // Keep optimistic local state; next refresh reconciles with server.
+          })
+          .finally(() => {
+            hideAmountsSyncInFlightRef.current = Math.max(0, hideAmountsSyncInFlightRef.current - 1)
+          })
+      }
+    },
+    [supabaseEnabled]
+  )
+
+  const toggleHideAmounts = useCallback(() => {
+    applyHideAmounts(!hideAmountsRef.current, { persistRemote: true })
+  }, [applyHideAmounts])
 
   const initials = computeInitials(displayName)
   const removeUndoById = useCallback((id: number) => {
@@ -519,7 +618,11 @@ function useOsState() {
         setInvestmentAccountsState([])
         setBorrowLoanBalanceState(0)
         setBillsState([])
+        dismissWriteGenRef.current += 1
+        dismissedPendingKeysRef.current = []
         setDismissedPendingKeysState([])
+        hideAmountsWriteGenRef.current += 1
+        applyHideAmounts(false, { userId: null })
         setRemotePendingItems([])
         resolvedRemoteSnapshotRef.current.clear()
         clearUndoHistory()
@@ -529,23 +632,51 @@ function useOsState() {
       const named = displayNameFromUser(nextSession.user)
       savedDisplayNameRef.current = named
       setDisplayName(named)
-      setDismissedPendingKeysState(readDismissedPendingKeys(userId!))
+      const sessionDismissed = parseDismissedPendingKeysMeta(nextSession.user.user_metadata)
+      const sessionHideAmounts = parseHideAmountsMeta(nextSession.user.user_metadata)
       if (loadedFor === userId) {
+        if (sessionDismissed !== null && dismissSyncInFlightRef.current === 0) {
+          applyDismissedPendingKeys(sessionDismissed, { userId })
+        }
+        if (sessionHideAmounts !== null && hideAmountsSyncInFlightRef.current === 0) {
+          applyHideAmounts(sessionHideAmounts, { userId })
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
         setAuthReady(true)
         return
       }
+      const localDismissed = readDismissedPendingKeys(userId!)
+      const localHideAmounts = readHideAmounts(userId!)
+      applyDismissedPendingKeys(sessionDismissed ?? localDismissed, { userId })
+      applyHideAmounts(sessionHideAmounts ?? localHideAmounts, { userId })
+      const dismissGen = dismissWriteGenRef.current
+      const hideGen = hideAmountsWriteGenRef.current
       try {
-        const [ledger, inbox] = await Promise.all([
+        const [ledger, inbox, remotePrefs] = await Promise.all([
           loadLedger(nextSession.user.id),
           fetchPendingInbox(nextSession.user.id),
+          fetchRemoteUserPreferences(),
         ])
         if (cancelled) return
         loadedFor = userId
         adoptLedger(ledger)
         setRemotePendingItems(inbox)
+        if (dismissWriteGenRef.current === dismissGen && dismissSyncInFlightRef.current === 0) {
+          if (remotePrefs.dismissedPendingKeys !== null) {
+            applyDismissedPendingKeys(remotePrefs.dismissedPendingKeys, { userId })
+          } else if (localDismissed.length > 0) {
+            applyDismissedPendingKeys(localDismissed, { persistRemote: true, userId })
+          }
+        }
+        if (hideAmountsWriteGenRef.current === hideGen && hideAmountsSyncInFlightRef.current === 0) {
+          if (remotePrefs.hideAmounts !== null) {
+            applyHideAmounts(remotePrefs.hideAmounts, { userId })
+          } else if (localHideAmounts) {
+            applyHideAmounts(localHideAmounts, { persistRemote: true, userId })
+          }
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -570,7 +701,7 @@ function useOsState() {
       cancelled = true
       data.subscription.unsubscribe()
     }
-  }, [adoptLedger, clearUndoHistory, toast])
+  }, [adoptLedger, applyDismissedPendingKeys, applyHideAmounts, clearUndoHistory, toast])
 
   const loadLocalPreview = useCallback(async (gen: number) => {
     if (supabaseEnabled) return
@@ -678,14 +809,34 @@ function useOsState() {
   const refreshPendingInbox = useCallback(async () => {
     const userId = userIdRef.current
     if (!supabaseEnabled || !userId || !ledgerReadyRef.current) return
+    const dismissGen = dismissWriteGenRef.current
+    const hideGen = hideAmountsWriteGenRef.current
     setRefreshingPending(true)
     try {
-      const inbox = await fetchPendingInbox(userId)
-      if (mountedRef.current) setRemotePendingItems(inbox)
+      const [inbox, remotePrefs] = await Promise.all([
+        fetchPendingInbox(userId),
+        fetchRemoteUserPreferences(),
+      ])
+      if (!mountedRef.current) return
+      setRemotePendingItems(inbox)
+      if (
+        remotePrefs.dismissedPendingKeys !== null &&
+        dismissWriteGenRef.current === dismissGen &&
+        dismissSyncInFlightRef.current === 0
+      ) {
+        applyDismissedPendingKeys(remotePrefs.dismissedPendingKeys, { userId })
+      }
+      if (
+        remotePrefs.hideAmounts !== null &&
+        hideAmountsWriteGenRef.current === hideGen &&
+        hideAmountsSyncInFlightRef.current === 0
+      ) {
+        applyHideAmounts(remotePrefs.hideAmounts, { userId })
+      }
     } finally {
       if (mountedRef.current) setRefreshingPending(false)
     }
-  }, [supabaseEnabled])
+  }, [applyDismissedPendingKeys, applyHideAmounts, supabaseEnabled])
 
   useEffect(() => {
     if (!supabaseEnabled) return
@@ -714,13 +865,8 @@ function useOsState() {
         else localKeys.push(key)
       }
       if (localKeys.length) {
-        setDismissedPendingKeysState((prev) => {
-          const next = [...new Set([...prev, ...localKeys])]
-          if (supabaseEnabled && userIdRef.current) {
-            writeDismissedPendingKeys(userIdRef.current, next)
-          }
-          return next
-        })
+        const next = [...new Set([...dismissedPendingKeysRef.current, ...localKeys])]
+        applyDismissedPendingKeys(next, { persistRemote: true })
       }
       if (remoteIds.length) {
         const idSet = new Set(remoteIds)
@@ -740,7 +886,7 @@ function useOsState() {
         }
       }
     },
-    [refreshPendingInbox, supabaseEnabled]
+    [applyDismissedPendingKeys, refreshPendingInbox, supabaseEnabled]
   )
 
   const unresolvePendingKeys = useCallback(
@@ -754,13 +900,8 @@ function useOsState() {
         else localSet.add(key)
       }
       if (localSet.size) {
-        setDismissedPendingKeysState((prev) => {
-          const next = prev.filter((k) => !localSet.has(k))
-          if (supabaseEnabled && userIdRef.current) {
-            writeDismissedPendingKeys(userIdRef.current, next)
-          }
-          return next
-        })
+        const next = dismissedPendingKeysRef.current.filter((k) => !localSet.has(k))
+        applyDismissedPendingKeys(next, { persistRemote: true })
       }
       if (remoteIds.length) {
         const restored = remoteIds
@@ -780,7 +921,7 @@ function useOsState() {
         }
       }
     },
-    [refreshPendingInbox, supabaseEnabled]
+    [applyDismissedPendingKeys, refreshPendingInbox, supabaseEnabled]
   )
 
   const pendingConfirmationState = useMemo(
@@ -1121,8 +1262,8 @@ function useOsState() {
     setIbCalMonth,
     ibCalSelectedDay,
     setIbCalSelectedDay,
-    paletteOpen,
-    setPaletteOpen,
+    hideAmounts,
+    toggleHideAmounts,
     toasts,
     toast,
     dismissToast,
@@ -1156,6 +1297,7 @@ function useOsState() {
 
 export function OsProvider({ children }: { children: ReactNode }) {
   const value = useOsState()
+  setAmountsHidden(value.hideAmounts)
   return <OsContext.Provider value={value}>{children}</OsContext.Provider>
 }
 
