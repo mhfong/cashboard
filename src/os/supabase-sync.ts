@@ -3,6 +3,7 @@ import {
   accountFromRow,
   cardFromRow,
   diffById,
+  pendingConfirmationFromRow,
   prepareCreditAccounts,
   rowFromAccount,
   rowFromCard,
@@ -14,8 +15,10 @@ import {
   transactionFromRow,
   type AccountRow,
   type CreditCardRow,
+  type PendingTransactionRow,
   type TransactionRow,
 } from "@/os/supabase-map.ts"
+import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import type { CreditCard, LedgerAccount, Transaction } from "@/os/types.ts"
 
 export type LedgerSnapshot = {
@@ -152,4 +155,35 @@ export async function persistCreditCards(
   await upsertRows(supabase, "credit_cards", [...inserted, ...updated].map((card) => rowFromCard(card, userId)))
   await deleteRows(supabase, "credit_cards", userId, deleted.map((card) => card.id))
   return prepared.accounts
+}
+
+export async function fetchPendingInbox(userId: string): Promise<PendingConfirmation[]> {
+  const supabase = getSupabase()
+  if (!supabase || !userId) return []
+  const { data, error } = await supabase
+    .from("pending_transactions")
+    .select("*")
+    .eq("owner_id", userId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+  if (error || !Array.isArray(data)) return []
+  return (data as PendingTransactionRow[])
+    .map((row) => pendingConfirmationFromRow(row))
+    .filter((item): item is PendingConfirmation => Boolean(item))
+}
+
+export async function updatePendingInboxStatus(
+  userId: string,
+  ids: string[],
+  status: "pending" | "confirmed" | "dismissed"
+): Promise<void> {
+  const supabase = getSupabase()
+  if (!supabase || !userId || !ids.length) return
+  const resolvedAt = status === "pending" ? null : new Date().toISOString()
+  const { error } = await supabase
+    .from("pending_transactions")
+    .update({ status, resolved_at: resolvedAt })
+    .eq("owner_id", userId)
+    .in("id", ids)
+  if (error) throw saveError()
 }

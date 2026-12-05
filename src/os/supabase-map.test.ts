@@ -5,6 +5,7 @@ import {
   cashAccountsFrom,
   diffById,
   investmentAccountsFrom,
+  pendingConfirmationFromRow,
   prepareCreditAccounts,
   rowFromAccount,
   rowFromCard,
@@ -283,6 +284,41 @@ describe("supabase mapping", () => {
     expect(drop.deleted.map((tx) => tx.id)).toEqual([fixtureTx.id])
     const card = fixtureCard()
     expect(sameCreditCard(cardFromRow(rowFromCard(card, ownerId), "1999-07-10")!, card)).toBe(true)
+  })
+
+  it("maps pending_transactions rows into iPhone Shortcut confirmation items", () => {
+    const item = pendingConfirmationFromRow({
+      id: "00000000-0000-4000-8000-0000000000f1",
+      owner_id: ownerId,
+      source_kind: "shortcut",
+      status: "pending",
+      type: "expense",
+      trans_date: "2026-12-05",
+      amount: 48.5,
+      description: "McDonald's",
+      category: "Food",
+      payment_method: "HSBC Red",
+    })
+    expect(item).toEqual({
+      key: "shortcut:00000000-0000-4000-8000-0000000000f1",
+      remoteId: "00000000-0000-4000-8000-0000000000f1",
+      sourceKind: "shortcut",
+      ruleBadge: "iPhone Shortcut",
+      date: "2026-12-05",
+      description: "McDonald's",
+      category: "Food",
+      amount: -48.5,
+      source: "HSBC Red",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f2",
+        owner_id: ownerId,
+        trans_date: "2026-12-05",
+        amount: 0,
+        description: "Zero",
+      })
+    ).toBeNull()
   })
 
   it("leaves CI builds on dummy data when env is absent", () => {

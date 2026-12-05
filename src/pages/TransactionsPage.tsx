@@ -237,7 +237,7 @@ export function TransactionsPage() {
       },
       ...prev,
     ])
-    if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey])
+    if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey], "confirmed")
     os.afterPersist(pending, () => {
       os.toast(
         "Transaction Added",
@@ -355,7 +355,7 @@ export function TransactionsPage() {
     const createdIds = new Set(createdTxs.map((tx) => tx.id))
     const keys = itemsToConfirm.map((item) => item.key)
     const pending = os.setTransactions((prev) => [...createdTxs, ...prev])
-    os.resolvePendingKeys(keys)
+    os.resolvePendingKeys(keys, "confirmed")
     os.afterPersist(pending, () => {
       const single = itemsToConfirm.length === 1 ? itemsToConfirm[0] : null
       os.toast(
@@ -372,7 +372,7 @@ export function TransactionsPage() {
 
   function dismissPendingItem(item: PendingConfirmation) {
     if (!os.ensureEditable()) return
-    os.resolvePendingKeys([item.key])
+    os.resolvePendingKeys([item.key], "dismissed")
     os.toast("Draft Dismissed", item.description, "badge-amber", () => {
       os.unresolvePendingKeys([item.key])
     })
@@ -409,6 +409,8 @@ export function TransactionsPage() {
         onConfirmBatch={confirmPendingBatch}
         onEdit={editPendingItem}
         onDismiss={dismissPendingItem}
+        onRefresh={os.supabaseEnabled ? () => void os.refreshPendingInbox() : undefined}
+        refreshing={os.refreshingPending}
       />
       <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">

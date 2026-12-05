@@ -10,6 +10,7 @@ export type PendingSourceKind =
 
 export type PendingConfirmation = {
   key: string
+  remoteId?: string
   sourceKind: PendingSourceKind
   ruleBadge: string
   date: string
@@ -17,6 +18,16 @@ export type PendingConfirmation = {
   category: string
   amount: number
   source: string
+}
+
+export const SHORTCUT_KEY_PREFIX = "shortcut:"
+
+export function shortcutKeyForId(id: string): string {
+  return `${SHORTCUT_KEY_PREFIX}${id}`
+}
+
+export function shortcutRemoteIdFromKey(key: string): string | null {
+  return key.startsWith(SHORTCUT_KEY_PREFIX) ? key.slice(SHORTCUT_KEY_PREFIX.length) || null : null
 }
 
 const DISMISSED_STORAGE_PREFIX = "cashboard_dismissed_pending_v1"
@@ -274,9 +285,7 @@ export function computePendingConfirmations(input: {
     }
   }
 
-  for (const ext of input.externalItems ?? []) {
-    if (!dismissed.has(ext.key)) items.push(ext)
-  }
+  const external = (input.externalItems ?? []).filter((ext) => !dismissed.has(ext.key))
 
-  return { items, monthIncomeDate, firstOfMonthDate }
+  return { items: [...external, ...items], monthIncomeDate, firstOfMonthDate }
 }

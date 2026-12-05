@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatSignedHkdDec } from "@/os/format.ts"
 import { categoryMeta } from "@/os/logic.ts"
@@ -9,11 +10,15 @@ export function PendingConfirmationsCard({
   onConfirmBatch,
   onEdit,
   onDismiss,
+  onRefresh,
+  refreshing = false,
 }: {
   items: readonly PendingConfirmation[]
   onConfirmBatch: (items: readonly PendingConfirmation[]) => void
   onEdit: (item: PendingConfirmation) => void
   onDismiss: (item: PendingConfirmation) => void
+  onRefresh?: () => void
+  refreshing?: boolean
 }) {
   return (
     <section
@@ -45,17 +50,31 @@ export function PendingConfirmationsCard({
             {items.length}
           </span>
         </div>
-        {items.length > 1 ? (
-          <button
-            type="button"
-            className="badge-green cursor-pointer rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-opacity hover:opacity-90"
-            onClick={() => onConfirmBatch(items)}
-          >
-            Confirm All ({items.length})
-          </button>
-        ) : items.length === 0 ? (
-          <span className="font-mono text-[11px] text-[#64748b]">No pending transactions</span>
-        ) : null}
+        <div className="flex items-center gap-2">
+          {items.length > 1 ? (
+            <button
+              type="button"
+              className="badge-green cursor-pointer rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-opacity hover:opacity-90"
+              onClick={() => onConfirmBatch(items)}
+            >
+              Confirm All ({items.length})
+            </button>
+          ) : items.length === 0 ? (
+            <span className="font-mono text-[11px] text-[#64748b]">No pending transactions</span>
+          ) : null}
+          {onRefresh ? (
+            <button
+              type="button"
+              title="Sync Shortcut inbox"
+              aria-label="Sync Shortcut inbox"
+              disabled={refreshing}
+              onClick={onRefresh}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-canvas text-[#94a3b8] transition-colors hover:border-strong hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+            </button>
+          ) : null}
+        </div>
       </div>
       {items.length > 0 ? (
         <div className="divide-y divide-subtle/60 overflow-hidden rounded-xl border border-subtle bg-canvas">
