@@ -402,7 +402,7 @@ export function transactionFromRow(row: TransactionRow): Transaction | null {
     status: status || (type === "income" ? "Settled" : "Paid"),
     amount: type === "income" ? abs : -abs,
     source: canonicalPaymentMethod(String(row.payment_method ?? "")),
-    createdAt: dayFromTimestamp(String(row.created_at ?? "")),
+    createdAt: textOrNull(row.created_at) ?? undefined,
     excludeFromChart: asBool(row.exclude_from_chart),
     accountId: textOrNull(row.account_id),
     accountKind: textOrNull(row.account_kind),
@@ -423,6 +423,8 @@ export function rowFromTransaction(
   const linked = linkedAccount(tx, accounts)
   const status = tx.status.trim() || (type === "income" ? "Settled" : "Paid")
   const paymentMethod = canonicalPaymentMethod(tx.source).trim() || "Cash"
+  const createdAt = textOrNull(tx.createdAt)
+  const hasTimestamp = Boolean(createdAt && /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(createdAt))
   return {
     id: tx.id,
     owner_id: ownerId,
@@ -433,6 +435,7 @@ export function rowFromTransaction(
     type,
     status,
     trans_date: tx.date,
+    ...(hasTimestamp ? { created_at: createdAt! } : {}),
     amount: Math.abs(signed),
     currency: tx.currency || CURRENCY,
     original_description: tx.originalDescription ?? description,
@@ -509,6 +512,7 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
     ruleBadge: isGmail ? "Gmail" : "iPhone Shortcut",
     ...(checkStatus ? { checkStatus } : {}),
     date,
+    createdAt: textOrNull(row.created_at) ?? undefined,
     description,
     category,
     amount: type === "income" ? abs : -abs,

@@ -1,6 +1,6 @@
 import { RefreshCw } from "lucide-react"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
-import { formatSignedHkdDec } from "@/os/format.ts"
+import { formatSignedHkdDec, formatTimeHm } from "@/os/format.ts"
 import { categoryMeta } from "@/os/logic.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { cn } from "@/lib/utils.ts"
@@ -80,6 +80,7 @@ export function PendingConfirmationsCard({
         <div className="divide-y divide-subtle/60 overflow-hidden rounded-xl border border-subtle bg-canvas">
           {items.map((item) => {
             const meta = categoryMeta(item.category)
+            const timeLabel = formatTimeHm(item.createdAt)
             const isRemote = item.sourceKind === "shortcut" || item.sourceKind === "gmail"
             const ruleTone =
               item.sourceKind === "income-day-salary"
@@ -122,6 +123,12 @@ export function PendingConfirmationsCard({
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#64748b]">
                       <span className="tabular-nums">{item.date}</span>
+                      {timeLabel ? (
+                        <>
+                          <span>·</span>
+                          <span className="tabular-nums">{timeLabel}</span>
+                        </>
+                      ) : null}
                       <span>·</span>
                       <span>{item.source}</span>
                       <span>·</span>

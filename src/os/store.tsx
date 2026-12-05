@@ -28,7 +28,14 @@ import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
 import { applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
-import { getSupabase, hongKongTodayIso, isSupabaseConfigured } from "@/os/supabase.ts"
+import {
+  nextRedoEntry,
+  nextUndoEntry,
+  pushActionHistory,
+  type ActionHistoryEntry,
+  type LedgerUndoAction,
+} from "@/os/action-history.ts"
+import { getSupabase, hongKongTodayIso, isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
 import {
   cashAccountsFrom,
   investmentAccountsFrom,
@@ -36,8 +43,11 @@ import {
   withCashBalances,
 } from "@/os/supabase-map.ts"
 import {
+  deleteActionHistoryIds,
+  fetchActionHistory,
   fetchPendingInbox,
   fetchRemoteUserPreferences,
+  insertActionHistory,
   loadLedger,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
@@ -46,6 +56,7 @@ import {
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
   persistTransactions,
+  updateActionHistoryStatus,
   updatePendingInboxStatus,
 } from "@/os/supabase-sync.ts"
 import {
@@ -78,7 +89,6 @@ import type {
   MonthHistory,
   PieShape,
   PieView,
-  Timeframe,
   Toast,
   Transaction,
   TxDraft,
@@ -198,7 +208,6 @@ function useOsState() {
   const [ledgerReady, setLedgerReady] = useState(!supabaseEnabled)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
-  const [timeframe, setTimeframeState] = useState<Timeframe>("1Y")
   const [comboRange, setComboRange] = useState<ComboRange>("YTD")
   const [cashAccounts, setCashAccountsState] = useState(() =>
     supabaseEnabled ? [] : CASH_ACCOUNTS.map((a) => ({ ...a }))
@@ -280,7 +289,7 @@ function useOsState() {
   const [refreshingPending, setRefreshingPending] = useState(false)
   const resolvedRemoteSnapshotRef = useRef(new Map<string, PendingConfirmation>())
   const [viewEpoch, setViewEpoch] = useState(0)
-  const [undoStack, setUndoStack] = useState<{ id: number; label: string; undo: () => void }[]>([])
+  const [actionHistory, setActionHistory] = useState<ActionHistoryEntry[]>([])
   const persistReady = useRef(false)
   const ledgerReadyRef = useRef(!supabaseEnabled)
   const userIdRef = useRef<string | null>(null)
@@ -295,7 +304,9 @@ function useOsState() {
   const writeGen = useRef(0)
   const mountedRef = useRef(true)
   const previewLoadGen = useRef(0)
-  const undoStackRef = useRef<{ id: number; label: string; undo: () => void }[]>([])
+  const actionHistoryRef = useRef<ActionHistoryEntry[]>([])
+  const actionHistoryQueueRef = useRef(Promise.resolve())
+  const toastEntryIdRef = useRef(new Map<string, number>())
 
   useEffect(() => {
     todayISORef.current = todayISO
@@ -366,33 +377,17 @@ function useOsState() {
   }, [applyHideAmounts])
 
   const initials = computeInitials(displayName)
-  const removeUndoById = useCallback((id: number) => {
-    const next = undoStackRef.current.filter((item) => item.id !== id)
-    if (next.length === undoStackRef.current.length) return
-    undoStackRef.current = next
-    setUndoStack(next)
-  }, [])
-
   const clearUndoHistory = useCallback(() => {
-    undoStackRef.current = []
-    setUndoStack([])
+    actionHistoryRef.current = []
+    setActionHistory([])
+    toastEntryIdRef.current.clear()
   }, [])
 
   const toast = useCallback((title: string, message: string, badge = "badge-cyan", onUndo?: () => void) => {
     const id = Date.now() + Math.random()
-    if (onUndo) {
-      const next = [...undoStackRef.current, { id, label: title, undo: onUndo }]
-      undoStackRef.current = next
-      setUndoStack(next)
-    }
-    const wrappedUndo = onUndo
-      ? () => {
-          removeUndoById(id)
-          onUndo()
-        }
-      : undefined
-    setToasts((prev) => [...prev, { id, title, message, badge, onUndo: wrappedUndo }])
-  }, [removeUndoById])
+    setToasts((prev) => [...prev, { id, title, message, badge, onUndo }])
+    return id
+  }, [])
 
   const publishAccounts = useCallback((accounts: LedgerAccount[]) => {
     accountsRef.current = accounts
@@ -654,15 +649,18 @@ function useOsState() {
       const dismissGen = dismissWriteGenRef.current
       const hideGen = hideAmountsWriteGenRef.current
       try {
-        const [ledger, inbox, remotePrefs] = await Promise.all([
+        const [ledger, inbox, remotePrefs, history] = await Promise.all([
           loadLedger(nextSession.user.id),
           fetchPendingInbox(nextSession.user.id),
           fetchRemoteUserPreferences(),
+          fetchActionHistory(nextSession.user.id),
         ])
         if (cancelled) return
         loadedFor = userId
         adoptLedger(ledger)
         setRemotePendingItems(inbox)
+        actionHistoryRef.current = history
+        setActionHistory(history)
         if (dismissWriteGenRef.current === dismissGen && dismissSyncInFlightRef.current === 0) {
           if (remotePrefs.dismissedPendingKeys !== null) {
             applyDismissedPendingKeys(remotePrefs.dismissedPendingKeys, { userId })
@@ -940,19 +938,175 @@ function useOsState() {
     setToasts((prev) => prev.filter((item) => item.id !== id))
   }, [])
 
+  const executeHistoryAction = useCallback(
+    (action: LedgerUndoAction, direction: "undo" | "redo") => {
+      switch (action.type) {
+        case "tx-add":
+          if (direction === "undo") {
+            setTransactions((prev) => prev.filter((tx) => tx.id !== action.tx.id))
+            if (action.pendingKey) unresolvePendingKeys([action.pendingKey])
+          } else {
+            setTransactions((prev) =>
+              prev.some((tx) => tx.id === action.tx.id) ? prev : [action.tx, ...prev]
+            )
+            if (action.pendingKey) resolvePendingKeys([action.pendingKey], "confirmed")
+          }
+          return
+        case "tx-update": {
+          const target = direction === "undo" ? action.before : action.after
+          setTransactions((prev) => prev.map((tx) => (tx.id === target.id ? target : tx)))
+          return
+        }
+        case "tx-delete":
+          if (direction === "undo") {
+            setTransactions((prev) => {
+              if (prev.some((tx) => tx.id === action.tx.id)) return prev
+              const next = [...prev]
+              next.splice(Math.min(action.index, next.length), 0, action.tx)
+              return next
+            })
+          } else {
+            setTransactions((prev) => prev.filter((tx) => tx.id !== action.tx.id))
+          }
+          return
+        case "pending-confirm":
+          if (direction === "undo") {
+            const ids = new Set(action.txs.map((tx) => tx.id))
+            setTransactions((prev) => prev.filter((tx) => !ids.has(tx.id)))
+            unresolvePendingKeys(action.pendingKeys)
+          } else {
+            setTransactions((prev) => {
+              const existing = new Set(prev.map((tx) => tx.id))
+              return [...action.txs.filter((tx) => !existing.has(tx.id)), ...prev]
+            })
+            resolvePendingKeys(action.pendingKeys, "confirmed")
+          }
+          return
+        case "pending-dismiss":
+          if (direction === "undo") unresolvePendingKeys(action.pendingKeys)
+          else resolvePendingKeys(action.pendingKeys, "dismissed")
+          return
+        case "card-pay": {
+          const settled = new Set(action.settledTxIds)
+          const cardTarget = direction === "undo" ? action.prevCard : action.nextCard
+          const cashDelta = direction === "undo" ? action.due : -action.due
+          const txStatus = direction === "undo" ? "Pending" : "Paid"
+          setCreditCards((prev) => prev.map((c) => (c.id === cardTarget.id ? cardTarget : c)))
+          setCashAccounts((prev) =>
+            prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + cashDelta } : account))
+          )
+          if (settled.size > 0) {
+            setTransactions(
+              (prev) => prev.map((tx) => (settled.has(tx.id) ? { ...tx, status: txStatus } : tx)),
+              { adjustBalances: false }
+            )
+          }
+          return
+        }
+        case "card-borrow": {
+          const cardTarget = direction === "undo" ? action.prevCard : action.nextCard
+          const cashDelta = direction === "undo" ? -action.maxBorrow : action.maxBorrow
+          setCreditCards((prev) => prev.map((c) => (c.id === cardTarget.id ? cardTarget : c)))
+          setCashAccounts((prev) =>
+            prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + cashDelta } : account))
+          )
+          setBorrowLoanBalance((v) =>
+            direction === "undo" ? Math.max(0, v - action.maxBorrow) : v + action.maxBorrow
+          )
+          if (direction === "undo") {
+            setTransactions((prev) => prev.filter((tx) => tx.id !== action.tx.id), { adjustBalances: false })
+          } else {
+            setTransactions(
+              (prev) => (prev.some((tx) => tx.id === action.tx.id) ? prev : [action.tx, ...prev]),
+              { adjustBalances: false }
+            )
+          }
+          return
+        }
+      }
+    },
+    [resolvePendingKeys, setBorrowLoanBalance, setCashAccounts, setCreditCards, setTransactions, unresolvePendingKeys]
+  )
+
+  const enqueueHistoryDb = useCallback((work: (userId: string) => Promise<void>) => {
+    const userId = userIdRef.current
+    if (!supabaseEnabled || !userId) return
+    actionHistoryQueueRef.current = actionHistoryQueueRef.current
+      .then(() => work(userId))
+      .catch(() => {
+        // Ignore if user_action_history migration has not been applied yet.
+      })
+  }, [supabaseEnabled])
+
+  const undoEntry = useCallback(
+    (entry: ActionHistoryEntry, notify: boolean) => {
+      if (!ensureEditable()) return
+      if (entry.status !== "applied") return
+      const next = actionHistoryRef.current.map((item) =>
+        item.id === entry.id ? { ...item, status: "undone" as const } : item
+      )
+      actionHistoryRef.current = next
+      setActionHistory(next)
+      const toastId = toastEntryIdRef.current.get(entry.id)
+      if (toastId != null) {
+        toastEntryIdRef.current.delete(entry.id)
+        setToasts((prev) => prev.filter((item) => item.id !== toastId))
+      }
+      executeHistoryAction(entry.action, "undo")
+      enqueueHistoryDb((uid) => updateActionHistoryStatus(uid, entry.id, "undone"))
+      if (notify) {
+        const id = Date.now() + Math.random()
+        setToasts((prev) => [...prev, { id, title: "Undone", message: entry.label, badge: "badge-amber" }])
+      }
+    },
+    [enqueueHistoryDb, ensureEditable, executeHistoryAction]
+  )
+
+  const recordAction = useCallback(
+    (label: string, message: string, badge: string, action: LedgerUndoAction) => {
+      const entry: ActionHistoryEntry = {
+        id: newRecordId(),
+        label,
+        action,
+        status: "applied",
+        createdAt: new Date().toISOString(),
+      }
+      const { next, removedIds } = pushActionHistory(actionHistoryRef.current, entry)
+      actionHistoryRef.current = next
+      setActionHistory(next)
+      const toastId = toast(label, message, badge, () => {
+        const latest = actionHistoryRef.current.find((item) => item.id === entry.id)
+        if (latest) undoEntry(latest, false)
+      })
+      toastEntryIdRef.current.set(entry.id, toastId)
+      enqueueHistoryDb(async (uid) => {
+        if (removedIds.length) await deleteActionHistoryIds(uid, removedIds)
+        await insertActionHistory(uid, entry)
+      })
+    },
+    [enqueueHistoryDb, toast, undoEntry]
+  )
+
   const undoLast = useCallback(() => {
+    const entry = nextUndoEntry(actionHistoryRef.current)
+    if (!entry) return
+    undoEntry(entry, true)
+  }, [undoEntry])
+
+  const redoLast = useCallback(() => {
     if (!ensureEditable()) return
-    const current = undoStackRef.current
-    const last = current[current.length - 1]
-    if (!last) return
-    const next = current.slice(0, -1)
-    undoStackRef.current = next
-    setUndoStack(next)
-    setToasts((prev) => prev.filter((item) => item.id !== last.id))
-    last.undo()
+    const entry = nextRedoEntry(actionHistoryRef.current)
+    if (!entry) return
+    const next = actionHistoryRef.current.map((item) =>
+      item.id === entry.id ? { ...item, status: "applied" as const } : item
+    )
+    actionHistoryRef.current = next
+    setActionHistory(next)
+    executeHistoryAction(entry.action, "redo")
+    enqueueHistoryDb((uid) => updateActionHistoryStatus(uid, entry.id, "applied"))
     const id = Date.now() + Math.random()
-    setToasts((prev) => [...prev, { id, title: "Undone", message: last.label, badge: "badge-amber" }])
-  }, [ensureEditable])
+    setToasts((prev) => [...prev, { id, title: "Redone", message: entry.label, badge: "badge-green" }])
+  }, [enqueueHistoryDb, ensureEditable, executeHistoryAction])
 
   const signIn = useCallback(async (email: string, password: string) => {
     const supabase = getSupabase()
@@ -1082,12 +1236,6 @@ function useOsState() {
     persistPieHidden(ids)
   }, [])
 
-  const setTimeframe = useCallback((tf: Timeframe) => {
-    setTimeframeState(tf)
-    if (tf === "ALL") setComboRange("ALL")
-    else setComboRange("YTD")
-  }, [])
-
   const reorderCats = useCallback((fromId: string, toId: string) => {
     setExpenseCategories((prev) => {
       const next = [...prev]
@@ -1144,7 +1292,6 @@ function useOsState() {
   }, [])
 
   const resetPageFilters = useCallback(() => {
-    setTimeframeState("1Y")
     setComboRange("YTD")
     setShowComboBars(true)
     setShowComboLine(true)
@@ -1172,6 +1319,9 @@ function useOsState() {
     setViewEpoch((epoch) => epoch + 1)
   }, [catMonthlyHistoryView.length, resetTxFilters, todayISO])
 
+  const latestUndo = nextUndoEntry(actionHistory)
+  const latestRedo = nextRedoEntry(actionHistory)
+
   return {
     supabaseEnabled,
     authReady,
@@ -1192,8 +1342,6 @@ function useOsState() {
     afterPersist,
     initials,
     todayISO,
-    timeframe,
-    setTimeframe,
     comboRange,
     setComboRange,
     showComboBars,
@@ -1271,9 +1419,13 @@ function useOsState() {
     drillToCategory,
     resetTxFilters,
     resetPageFilters,
-    canUndo: undoStack.length > 0,
-    lastUndoLabel: undoStack[undoStack.length - 1]?.label ?? null,
+    canUndo: Boolean(latestUndo),
+    lastUndoLabel: latestUndo?.label ?? null,
     undoLast,
+    canRedo: Boolean(latestRedo),
+    lastRedoLabel: latestRedo?.label ?? null,
+    redoLast,
+    recordAction,
     viewEpoch,
     txModal,
     setTxModal,

@@ -38,24 +38,20 @@ export function BillingPage() {
       if (cutDate && tx.date > cutDate) continue
       settledIds.add(tx.id)
     }
+    const nextStmtBalance = getCardPostSpent(card)
+    const nextCard: CreditCard = {
+      ...card,
+      statementBalance: nextStmtBalance,
+      postStatementSpent: 0,
+      unpaidBalance: nextStmtBalance,
+      paidThisCycle: true,
+      statementDate: addMonthsIso(card.statementDate, 1),
+      dueDate: addMonthsIso(card.dueDate, 1),
+      lastPaidDate: os.todayISO,
+      lastPaidAmount: due,
+    }
     const writes = [
-      os.setCreditCards((prev) =>
-        prev.map((c) => {
-          if (c.id !== card.id) return c
-          const nextStmtBalance = getCardPostSpent(c)
-          return {
-            ...c,
-            statementBalance: nextStmtBalance,
-            postStatementSpent: 0,
-            unpaidBalance: nextStmtBalance,
-            paidThisCycle: true,
-            statementDate: addMonthsIso(c.statementDate, 1),
-            dueDate: addMonthsIso(c.dueDate, 1),
-            lastPaidDate: os.todayISO,
-            lastPaidAmount: due,
-          }
-        })
-      ),
+      os.setCreditCards((prev) => prev.map((c) => (c.id === card.id ? nextCard : c))),
       os.setCashAccounts((prev) =>
         prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
       ),
@@ -69,17 +65,12 @@ export function BillingPage() {
         : []),
     ]
     os.afterPersist(writes, () => {
-      os.toast("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", () => {
-        os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
-        os.setCashAccounts((prev) =>
-          prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + due } : account))
-        )
-        if (settledIds.size > 0) {
-          os.setTransactions(
-            (prev) => prev.map((tx) => (settledIds.has(tx.id) ? { ...tx, status: "Pending" } : tx)),
-            { adjustBalances: false }
-          )
-        }
+      os.recordAction("Statement Paid", `${card.name} (${formatHkdInt(due)}) settled`, "badge-green", {
+        type: "card-pay",
+        prevCard,
+        nextCard,
+        due,
+        settledTxIds: [...settledIds],
       })
     })
   }
@@ -91,53 +82,47 @@ export function BillingPage() {
     const maxBorrow = check.maxBorrow
     const prevCard = card
     const txId = nextTxId(os.transactions)
+    const cut = card.statementDate.trim()
+    const beforeCut = Boolean(cut && os.todayISO <= cut)
+    const stmt = getCardStatementDue(card) + (beforeCut ? maxBorrow : 0)
+    const post = getCardPostSpent(card) + (beforeCut ? 0 : maxBorrow)
+    const nextCard: CreditCard = {
+      ...card,
+      borrowedThisCycle: true,
+      statementBalance: stmt,
+      postStatementSpent: post,
+      unpaidBalance: stmt + post,
+    }
+    const borrowTx = {
+      id: txId,
+      date: os.todayISO,
+      description: borrowDescriptionForCard(card.name),
+      category: "Loan",
+      status: "Pending",
+      amount: -maxBorrow,
+      source: canonicalPaymentMethod(card.name),
+      createdAt: new Date().toISOString(),
+      excludeFromChart: true,
+    }
     const writes = [
-      os.setCreditCards((prev) =>
-        prev.map((c) => {
-          if (c.id !== card.id) return c
-          const cut = c.statementDate.trim()
-          const beforeCut = Boolean(cut && os.todayISO <= cut)
-          const stmt = getCardStatementDue(c) + (beforeCut ? maxBorrow : 0)
-          const post = getCardPostSpent(c) + (beforeCut ? 0 : maxBorrow)
-          return {
-            ...c,
-            borrowedThisCycle: true,
-            statementBalance: stmt,
-            postStatementSpent: post,
-            unpaidBalance: stmt + post,
-          }
-        })
-      ),
+      os.setCreditCards((prev) => prev.map((c) => (c.id === card.id ? nextCard : c))),
       os.setCashAccounts((prev) =>
         prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
       ),
       os.setBorrowLoanBalance((v) => v + maxBorrow),
-      os.setTransactions((prev) => [
-        {
-          id: txId,
-          date: os.todayISO,
-          description: borrowDescriptionForCard(card.name),
-          category: "Loan",
-          status: "Pending",
-          amount: -maxBorrow,
-          source: canonicalPaymentMethod(card.name),
-          excludeFromChart: true,
-        },
-        ...prev,
-      ], { adjustBalances: false }),
+      os.setTransactions((prev) => [borrowTx, ...prev], { adjustBalances: false }),
     ]
     os.afterPersist(writes, () => {
-      os.toast(
+      os.recordAction(
         "Borrow Completed",
         `Borrowed ${formatHkdInt(maxBorrow)} from ${card.name} (1/1 used this month)`,
         "badge-purple",
-        () => {
-          os.setCreditCards((prev) => prev.map((c) => (c.id === prevCard.id ? prevCard : c)))
-          os.setCashAccounts((prev) =>
-            prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - maxBorrow } : account))
-          )
-          os.setBorrowLoanBalance((v) => Math.max(0, v - maxBorrow))
-          os.setTransactions((prev) => prev.filter((tx) => tx.id !== txId), { adjustBalances: false })
+        {
+          type: "card-borrow",
+          prevCard,
+          nextCard,
+          maxBorrow,
+          tx: borrowTx,
         }
       )
     })

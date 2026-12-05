@@ -37,4 +37,19 @@ describe("transaction list paging", () => {
       "fixture-3",
     ])
   })
+
+  it("sorts same-day transactions by newest createdAt timestamp first", () => {
+    const rows: Transaction[] = [
+      { ...fixtureTx(1, "2026-12-05"), createdAt: "2026-12-05T09:15:00.000Z" },
+      { ...fixtureTx(2, "2026-12-05"), createdAt: "2026-12-05T14:45:00.000Z" },
+      { ...fixtureTx(3, "2026-12-05") },
+      { ...fixtureTx(4, "2026-12-05"), createdAt: "2026-12-05T11:30:00.000Z" },
+    ]
+    expect(orderTransactionsForList(rows).map((tx) => tx.id)).toEqual([
+      "fixture-2",
+      "fixture-4",
+      "fixture-1",
+      "fixture-3",
+    ])
+  })
 })

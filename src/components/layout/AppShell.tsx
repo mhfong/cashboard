@@ -16,23 +16,37 @@ export function AppShell() {
     txModal,
     txDrawerId,
     resetPageFilters,
+    undoLast,
+    redoLast,
     viewEpoch,
     signOut,
   } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
+    function isEditableTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false
+      const tag = target.tagName
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable
+    }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setTxDrawerId(null)
         setCardModal(null)
         setTxModal(null)
         setMenuOpen(false)
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+        if (isEditableTarget(event.target)) return
+        event.preventDefault()
+        if (event.shiftKey) redoLast()
+        else undoLast()
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [setTxDrawerId, setCardModal, setTxModal])
+  }, [redoLast, setCardModal, setTxDrawerId, setTxModal, undoLast])
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
