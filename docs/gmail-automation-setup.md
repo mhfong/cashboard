@@ -83,23 +83,34 @@ Expected responses:
 
 ---
 
-## Step 4 — Set Up Google Apps Script
+## Step 4 — Real-Time Trigger via Pipedream (1–3 Seconds)
 
-1. Open [script.google.com](https://script.google.com) signed into your Gmail account and click **New project** (name it e.g. `CashBoard Gmail Sync`).
-2. Delete the default `myFunction` code and paste the full contents of [`scripts/gmail-sync.gs`](../scripts/gmail-sync.gs).
-3. Click **Project Settings** (gear icon on the left) → **Script Properties** → **Add script property** and add these 3 keys:
+1. Sign in to [pipedream.com](https://pipedream.com) (Free tier) and click **New Workflow**.
+2. **Trigger:** Search for **Email** → select **New Email** (`Email` trigger). Pipedream gives you a private `@upload.pipedream.net` forwarding address.
+3. **Gmail Auto-Forward Filter:**
+   - Open Gmail **Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding address** and paste your Pipedream email address.
+   - Pipedream will receive Gmail's confirmation email — open that trigger event in Pipedream and click the verification link inside the email body.
+   - Create a Gmail **Filter** (`From: no-reply-payme@notification.hsbc.com.hk`) → **Forward it to** your Pipedream address.
+4. **Action (Node.js Code Step):**
+   - Click **`+`** below the trigger → **Run Node code** (`Node.js 20+`).
+   - Paste the full contents of [`scripts/pipedream-payme-sync.mjs`](../scripts/pipedream-payme-sync.mjs).
+5. **Environment Variables** (Pipedream **Settings → Environment Variables**, never hardcode in code):
    - `SUPABASE_URL`: `https://<YOUR_PROJECT_REF>.supabase.co`
-   - `SUPABASE_PUBLISHABLE_KEY`: `<YOUR_SUPABASE_ANON_KEY>` (your public client key only)
+   - `SUPABASE_PUBLISHABLE_KEY`: `<YOUR_SUPABASE_ANON_KEY>` (public client key only)
    - `INGEST_TOKEN`: `<YOUR_GMAIL_TOKEN>` (from Step 2)
-   - Optional overrides:
-     - `LOOKBACK_DAYS`: `14` (default; increase to `30` temporarily if you want a wider initial scan)
-     - `GMAIL_LABEL`: `CashBoard/Synced` (default)
-4. Go back to the **Editor**, select **`testDryRun`** in the top function dropdown, click **Run**, and grant Gmail permission when prompted.
-5. Check the **Execution log** to confirm your recent PayMe emails parse cleanly (dry-run does **not** write to Supabase or apply labels).
-6. Once satisfied, run **`syncGmailToCashBoard`** once to perform the first live sync, then run **`installTrigger`** once to schedule automatic syncing every **10 minutes**.
+6. **Deploy** the workflow. Every new PayMe email is now forwarded to Pipedream and pushed to CashBoard within 1–3 seconds.
+
+---
+
+## Optional — One-Time Historical Backfill (Google Apps Script)
+
+If you also want to scan the last 14–30 days of existing PayMe emails once:
+1. Open [script.google.com](https://script.google.com) → paste [`scripts/gmail-sync.gs`](../scripts/gmail-sync.gs).
+2. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `INGEST_TOKEN` in **Project Settings → Script Properties**.
+3. Run **`testDryRun`** to preview, then run **`syncGmailToCashBoard`** once (no need to install the 10-minute trigger if Pipedream is handling real-time forwarding).
 
 ---
 
 ## Extending Later (Mox / Standard Chartered / Receipts)
 
-[`scripts/gmail-sync.gs`](../scripts/gmail-sync.gs) uses a modular `EMAIL_PARSERS` registry (`[{ name, query, parse }]`). Adding Mox Bank, Standard Chartered, or receipt checking later only requires appending another parser entry to `EMAIL_PARSERS` — the Supabase `ingest_email_transaction` RPC and CashBoard UI already support additional providers and cross-checking out of the box.
+Both [`scripts/pipedream-payme-sync.mjs`](../scripts/pipedream-payme-sync.mjs) and [`scripts/gmail-sync.gs`](../scripts/gmail-sync.gs) send normalized payloads to the same `public.ingest_email_transaction` RPC, so adding Mox Bank, Standard Chartered, or receipt checking later only requires adding a parser + updating your Gmail forwarding filter.
