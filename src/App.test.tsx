@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HashRouter, MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
@@ -1062,5 +1062,32 @@ describe("CashBoard shell", () => {
     const topBtn = await screen.findByRole("button", { name: "Back to top" })
     await user.click(topBtn)
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: "smooth" })
+  })
+
+  it("supports Ctrl/Cmd+Z to undo and Shift+Ctrl/Cmd+Z to redo across Windows and Mac", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.type(screen.getByLabelText("Amount (HK$)"), "55")
+    await user.type(screen.getByLabelText("Description"), "Shortcut Undo Coffee")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    expect(within(screen.getByRole("table")).getByText("Shortcut Undo Coffee")).toBeInTheDocument()
+
+    // Windows Ctrl+Z undoes
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true })
+    expect(within(screen.getByRole("table")).queryByText("Shortcut Undo Coffee")).not.toBeInTheDocument()
+
+    // Mac Shift+Cmd+Z redoes
+    fireEvent.keyDown(window, { key: "Z", metaKey: true, shiftKey: true })
+    expect(within(screen.getByRole("table")).getByText("Shortcut Undo Coffee")).toBeInTheDocument()
+
+    // Mac Cmd+Z undoes again
+    fireEvent.keyDown(window, { key: "z", metaKey: true })
+    expect(within(screen.getByRole("table")).queryByText("Shortcut Undo Coffee")).not.toBeInTheDocument()
+
+    // Windows Shift+Ctrl+Z redoes again
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true })
+    expect(within(screen.getByRole("table")).getByText("Shortcut Undo Coffee")).toBeInTheDocument()
   })
 })

@@ -1,3 +1,11 @@
+import {
+  MAX_ACTION_HISTORY,
+  actionHistoryFromRow,
+  rowFromActionHistory,
+  type ActionHistoryEntry,
+  type ActionHistoryRow,
+  type ActionHistoryStatus,
+} from "@/os/action-history.ts"
 import { getSupabase } from "@/os/supabase.ts"
 import {
   accountFromRow,
@@ -19,6 +27,7 @@ import {
   type TransactionRow,
 } from "@/os/supabase-map.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
+import { compareTransactionsNewestFirst } from "@/os/tx-list.ts"
 import type { CreditCard, LedgerAccount, Transaction } from "@/os/types.ts"
 
 export type LedgerSnapshot = {
@@ -105,7 +114,7 @@ export async function loadLedger(userId: string): Promise<LedgerSnapshot> {
   const transactions = (txRows as TransactionRow[])
     .map((row) => transactionFromRow(row))
     .filter((tx): tx is Transaction => Boolean(tx))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+    .sort(compareTransactionsNewestFirst)
   return { accounts, transactions, creditCards }
 }
 
@@ -251,4 +260,55 @@ export async function persistRemoteDismissedPendingKeys(keys: readonly string[])
     data: { dismissed_pending_keys: cleaned },
   })
   return !error
+}
+
+export async function fetchActionHistory(userId: string): Promise<ActionHistoryEntry[]> {
+  const supabase = getSupabase()
+  if (!supabase || !userId) return []
+  const { data, error } = await supabase
+    .from("user_action_history")
+    .select("*")
+    .eq("owner_id", userId)
+    .order("seq", { ascending: false })
+    .limit(MAX_ACTION_HISTORY)
+  if (error || !Array.isArray(data)) return []
+  return (data as ActionHistoryRow[])
+    .map((row) => actionHistoryFromRow(row))
+    .filter((entry): entry is ActionHistoryEntry => Boolean(entry))
+    .reverse()
+}
+
+export async function insertActionHistory(userId: string, entry: ActionHistoryEntry): Promise<void> {
+  const supabase = getSupabase()
+  if (!supabase || !userId) return
+  const { error } = await supabase
+    .from("user_action_history")
+    .insert([rowFromActionHistory(entry, userId)])
+  if (error) throw saveError()
+}
+
+export async function updateActionHistoryStatus(
+  userId: string,
+  id: string,
+  status: ActionHistoryStatus
+): Promise<void> {
+  const supabase = getSupabase()
+  if (!supabase || !userId || !id) return
+  const { error } = await supabase
+    .from("user_action_history")
+    .update({ status })
+    .eq("owner_id", userId)
+    .eq("id", id)
+  if (error) throw saveError()
+}
+
+export async function deleteActionHistoryIds(userId: string, ids: readonly string[]): Promise<void> {
+  const supabase = getSupabase()
+  if (!supabase || !userId || !ids.length) return
+  const { error } = await supabase
+    .from("user_action_history")
+    .delete()
+    .eq("owner_id", userId)
+    .in("id", [...ids])
+  if (error) throw saveError()
 }

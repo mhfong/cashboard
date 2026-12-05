@@ -16,6 +16,7 @@ import {
   withCashBalances,
   type AccountRow,
 } from "@/os/supabase-map.ts"
+import { formatTimeHm } from "@/os/format.ts"
 import { hongKongTodayIso, isSupabaseConfigured, routerBasename } from "@/os/supabase.ts"
 import type { CreditCard, LedgerAccount, Transaction } from "@/os/types.ts"
 
@@ -368,5 +369,28 @@ describe("supabase mapping", () => {
     expect(isSupabaseConfigured()).toBe(false)
     expect(routerBasename()).toBeUndefined()
     expect(hongKongTodayIso(new Date("2026-11-30T04:00:00Z"))).toBe("2026-11-30")
+  })
+
+  it("preserves full created_at timestamps across pending and ledger rows and formats hh:mm in HKT", () => {
+    const ts = "2026-12-05T14:23:45.000Z" // 22:23 HKT
+    expect(formatTimeHm(ts)).toBe("22:23")
+    expect(formatTimeHm("2026-12-05")).toBeNull()
+
+    const pending = pendingConfirmationFromRow({
+      id: "00000000-0000-4000-8000-0000000000f5",
+      owner_id: ownerId,
+      source_kind: "shortcut",
+      trans_date: "2026-12-05",
+      amount: 48.5,
+      description: "Mak s brewery",
+      category: "Food",
+      payment_method: "MOX",
+      created_at: ts,
+    })
+    expect(pending?.createdAt).toBe(ts)
+
+    const row = rowFromTransaction({ ...fixtureTx, createdAt: ts }, ownerId)
+    expect(row.created_at).toBe(ts)
+    expect(transactionFromRow({ ...row, created_at: ts })?.createdAt).toBe(ts)
   })
 })

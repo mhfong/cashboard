@@ -1,6 +1,5 @@
 export type LoginMode = "dev" | "prod"
 export type ComboRange = "YTD" | "ALL"
-export type Timeframe = "1M" | "6M" | "1Y" | "ALL"
 export type PieView = "expense" | "income"
 export type PieShape = "donut" | "treemap"
 export type TxRange = "MTD" | "YTD" | "ALL"
@@ -202,6 +201,7 @@ export type TxDraft = {
   status: string
   source: string
   pendingKey?: string
+  pendingCreatedAt?: string
 }
 
 export type CardDraft = {

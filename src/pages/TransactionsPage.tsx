@@ -8,7 +8,7 @@ import { PendingConfirmationsCard } from "@/components/os/PendingConfirmationsCa
 import { TransactionModal } from "@/components/os/TransactionModal.tsx"
 import { evaluateAmountFormula } from "@/os/amount-formula.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
-import { formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
+import { formatMonthYear, formatSignedHkdDec, formatTimeHm, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, isExcludedKpiCategory, nextTxId, resolveTransactionStatus } from "@/os/logic.ts"
 import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
@@ -43,8 +43,15 @@ function expenseStatusBadge(status: string) {
 
 function TxSourceStatus({ tx, sourceClass }: { tx: Transaction; sourceClass: string }) {
   const badge = tx.amount > 0 ? null : expenseStatusBadge(tx.status)
+  const timeLabel = formatTimeHm(tx.createdAt)
   return (
     <div className="flex min-w-0 items-center gap-1.5">
+      {timeLabel ? (
+        <>
+          <span className={cn("shrink-0 tabular-nums", sourceClass)}>{timeLabel}</span>
+          <span className={sourceClass}>·</span>
+        </>
+      ) : null}
       <span className={cn("truncate", sourceClass)}>{tx.source}</span>
       {badge ? (
         <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", badge.cls)}>{badge.label}</span>
@@ -195,26 +202,25 @@ export function TransactionsPage() {
         creditCards: os.creditCards,
         previous,
       })
+      const updatedTx: Transaction = {
+        ...snapshot,
+        date: draft.date,
+        amount: signed,
+        description: draft.description,
+        category: nextCategory,
+        status,
+        source,
+        excludeFromChart: Boolean(snapshot.excludeFromChart) || isExcludedKpiCategory(nextCategory),
+        accountId: sourceChanged ? null : snapshot.accountId,
+      }
       const pending = os.setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.id === draft.id
-            ? {
-                ...tx,
-                date: draft.date,
-                amount: signed,
-                description: draft.description,
-                category: nextCategory,
-                status,
-                source,
-                excludeFromChart: Boolean(tx.excludeFromChart) || isExcludedKpiCategory(nextCategory),
-                accountId: sourceChanged ? null : tx.accountId,
-              }
-            : tx
-        )
+        prev.map((tx) => (tx.id === draft.id ? updatedTx : tx))
       )
       os.afterPersist(pending, () => {
-        os.toast("Transaction Updated", draft.description, "badge-blue", () => {
-          os.setTransactions((prev) => prev.map((tx) => (tx.id === snapshot.id ? snapshot : tx)))
+        os.recordAction("Transaction Updated", draft.description, "badge-blue", {
+          type: "tx-update",
+          before: snapshot,
+          after: updatedTx,
         })
         os.setTxModal(null)
       })
@@ -228,28 +234,28 @@ export function TransactionsPage() {
       creditCards: os.creditCards,
     })
     const resolvedPendingKey = draft.pendingKey
-    const pending = os.setTransactions((prev) => [
-      {
-        id: createdId,
-        date: draft.date,
-        amount: signed,
-        description: draft.description,
-        category: nextCategory,
-        status,
-        source,
-        excludeFromChart: isExcludedKpiCategory(nextCategory),
-      },
-      ...prev,
-    ])
+    const createdTx: Transaction = {
+      id: createdId,
+      date: draft.date,
+      amount: signed,
+      description: draft.description,
+      category: nextCategory,
+      status,
+      source,
+      createdAt: draft.pendingCreatedAt ?? new Date().toISOString(),
+      excludeFromChart: isExcludedKpiCategory(nextCategory),
+    }
+    const pending = os.setTransactions((prev) => [createdTx, ...prev])
     if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey], "confirmed")
     os.afterPersist(pending, () => {
-      os.toast(
+      os.recordAction(
         "Transaction Added",
         `${draft.description} (${formatSignedHkdDec(signed)})`,
         signed > 0 ? "badge-green" : "badge-orange",
-        () => {
-          os.setTransactions((prev) => prev.filter((tx) => tx.id !== createdId))
-          if (resolvedPendingKey) os.unresolvePendingKeys([resolvedPendingKey])
+        {
+          type: "tx-add",
+          tx: createdTx,
+          ...(resolvedPendingKey ? { pendingKey: resolvedPendingKey } : {}),
         }
       )
       os.setTxModal(null)
@@ -297,13 +303,10 @@ export function TransactionsPage() {
     const pending = os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
     if (os.txDrawerId === id) os.setTxDrawerId(null)
     os.afterPersist(pending, () => {
-      os.toast("Transaction Deleted", removed.description, "badge-red", () => {
-        os.setTransactions((prev) => {
-          if (prev.some((tx) => tx.id === removed.id)) return prev
-          const next = [...prev]
-          next.splice(Math.min(index, next.length), 0, removed)
-          return next
-        })
+      os.recordAction("Transaction Deleted", removed.description, "badge-red", {
+        type: "tx-delete",
+        tx: removed,
+        index,
       })
     })
   }
@@ -326,6 +329,7 @@ export function TransactionsPage() {
       }),
       source,
       pendingKey: item.key,
+      pendingCreatedAt: item.createdAt,
     })
   }
 
@@ -351,24 +355,25 @@ export function TransactionsPage() {
         category: nextCategory,
         status,
         source,
+        createdAt: item.createdAt ?? new Date().toISOString(),
         excludeFromChart: isExcludedKpiCategory(nextCategory),
       }
       createdTxs.push(tx)
       running = [tx, ...running]
     }
-    const createdIds = new Set(createdTxs.map((tx) => tx.id))
     const keys = itemsToConfirm.map((item) => item.key)
     const pending = os.setTransactions((prev) => [...createdTxs, ...prev])
     os.resolvePendingKeys(keys, "confirmed")
     os.afterPersist(pending, () => {
       const single = itemsToConfirm.length === 1 ? itemsToConfirm[0] : null
-      os.toast(
+      os.recordAction(
         single ? "Transaction Confirmed" : `${itemsToConfirm.length} Transactions Confirmed`,
         single ? `${single.description} (${formatSignedHkdDec(single.amount)})` : "Added to ledger",
         "badge-green",
-        () => {
-          os.setTransactions((prev) => prev.filter((tx) => !createdIds.has(tx.id)))
-          os.unresolvePendingKeys(keys)
+        {
+          type: "pending-confirm",
+          txs: createdTxs,
+          pendingKeys: keys,
         }
       )
     })
@@ -377,8 +382,9 @@ export function TransactionsPage() {
   function dismissPendingItem(item: PendingConfirmation) {
     if (!os.ensureEditable()) return
     os.resolvePendingKeys([item.key], "dismissed")
-    os.toast("Draft Dismissed", item.description, "badge-amber", () => {
-      os.unresolvePendingKeys([item.key])
+    os.recordAction("Draft Dismissed", item.description, "badge-amber", {
+      type: "pending-dismiss",
+      pendingKeys: [item.key],
     })
   }
 

@@ -126,6 +126,25 @@ export function formatSignedHkdDec(value: number): string {
   return `HK$ ${abs}`
 }
 
+export function formatTimeHm(timestamp?: string | null): string | null {
+  const raw = String(timestamp ?? "").trim()
+  if (!raw || /^\d{4}-\d{2}-\d{2}$/.test(raw)) return null
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
+    ? raw.replace(" ", "T")
+    : raw
+  const dt = new Date(normalized)
+  if (Number.isNaN(dt.getTime())) return null
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Hong_Kong",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(dt)
+  const hh = parts.find((p) => p.type === "hour")?.value
+  const mm = parts.find((p) => p.type === "minute")?.value
+  return hh && mm ? `${hh === "24" ? "00" : hh}:${mm}` : null
+}
+
 export function computeInitials(name: string): string {
   const parts = String(name || "Owen Pang")
     .trim()

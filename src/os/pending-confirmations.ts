@@ -17,6 +17,7 @@ export type PendingConfirmation = {
   ruleBadge: string
   checkStatus?: "unmatched" | "matched"
   date: string
+  createdAt?: string
   description: string
   category: string
   amount: number
