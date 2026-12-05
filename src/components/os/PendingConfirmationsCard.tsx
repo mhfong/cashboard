@@ -65,8 +65,8 @@ export function PendingConfirmationsCard({
           {onRefresh ? (
             <button
               type="button"
-              title="Sync Shortcut inbox"
-              aria-label="Sync Shortcut inbox"
+              title="Sync pending inbox"
+              aria-label="Sync pending inbox"
               disabled={refreshing}
               onClick={onRefresh}
               className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-canvas text-[#94a3b8] transition-colors hover:border-strong hover:text-white disabled:opacity-50"
@@ -80,6 +80,7 @@ export function PendingConfirmationsCard({
         <div className="divide-y divide-subtle/60 overflow-hidden rounded-xl border border-subtle bg-canvas">
           {items.map((item) => {
             const meta = categoryMeta(item.category)
+            const isRemote = item.sourceKind === "shortcut" || item.sourceKind === "gmail"
             const ruleTone =
               item.sourceKind === "income-day-salary"
                 ? "badge-green"
@@ -87,7 +88,9 @@ export function PendingConfirmationsCard({
                   ? "badge-orange"
                   : item.sourceKind === "shortcut"
                     ? "badge-purple"
-                    : "badge-blue"
+                    : item.sourceKind === "gmail"
+                      ? "badge-cyan"
+                      : "badge-blue"
             return (
               <div
                 key={item.key}
@@ -108,6 +111,14 @@ export function PendingConfirmationsCard({
                       <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", ruleTone)}>
                         {item.ruleBadge}
                       </span>
+                      {item.checkStatus === "matched" ? (
+                        <span
+                          title="Cross-checked with Gmail"
+                          className="badge-emerald shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold"
+                        >
+                          ✓ Checked
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#64748b]">
                       <span className="tabular-nums">{item.date}</span>
@@ -147,7 +158,7 @@ export function PendingConfirmationsCard({
                     </button>
                     <button
                       type="button"
-                      title="Skip this month"
+                      title={isRemote ? "Dismiss" : "Skip this month"}
                       aria-label={`Dismiss ${item.description}`}
                       className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#64748b] hover:border-accent-red/50 hover:text-accent-red"
                       onClick={() => onDismiss(item)}

@@ -87,6 +87,7 @@ For all code we build or modify:
 - Prefer small, focused modules.
 - Make it easy to extend later.
 - Do not take screenshots, screen recordings, or walkthrough videos unless the user explicitly asked for them in the current request. Do not start a local or hosted preview in order to capture them. A request to test, preview, or verify the UI is not permission to screenshot.
+- Always reply to the user in Cantonese (廣東話) no matter what language the user writes in or what the task is.
 
 The same convention is in `.cursor/rules/ledger.mdc`.
 

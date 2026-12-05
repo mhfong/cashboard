@@ -8,12 +8,14 @@ export type PendingSourceKind =
   | "monthly-bill"
   | "income-day-home"
   | "shortcut"
+  | "gmail"
 
 export type PendingConfirmation = {
   key: string
   remoteId?: string
   sourceKind: PendingSourceKind
   ruleBadge: string
+  checkStatus?: "unmatched" | "matched"
   date: string
   description: string
   category: string
@@ -22,13 +24,28 @@ export type PendingConfirmation = {
 }
 
 export const SHORTCUT_KEY_PREFIX = "shortcut:"
+export const GMAIL_KEY_PREFIX = "gmail:"
 
 export function shortcutKeyForId(id: string): string {
   return `${SHORTCUT_KEY_PREFIX}${id}`
 }
 
+export function gmailKeyForId(id: string): string {
+  return `${GMAIL_KEY_PREFIX}${id}`
+}
+
 export function shortcutRemoteIdFromKey(key: string): string | null {
   return key.startsWith(SHORTCUT_KEY_PREFIX) ? key.slice(SHORTCUT_KEY_PREFIX.length) || null : null
+}
+
+export function remotePendingIdFromKey(key: string): string | null {
+  if (key.startsWith(SHORTCUT_KEY_PREFIX)) {
+    return key.slice(SHORTCUT_KEY_PREFIX.length) || null
+  }
+  if (key.startsWith(GMAIL_KEY_PREFIX)) {
+    return key.slice(GMAIL_KEY_PREFIX.length) || null
+  }
+  return null
 }
 
 const DISMISSED_STORAGE_PREFIX = "cashboard_dismissed_pending_v1"

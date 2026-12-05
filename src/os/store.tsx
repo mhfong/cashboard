@@ -51,7 +51,7 @@ import {
 import {
   computePendingConfirmations,
   readDismissedPendingKeys,
-  shortcutRemoteIdFromKey,
+  remotePendingIdFromKey,
   writeDismissedPendingKeys,
   type PendingConfirmation,
 } from "@/os/pending-confirmations.ts"
@@ -709,7 +709,7 @@ function useOsState() {
       const localKeys: string[] = []
       const remoteIds: string[] = []
       for (const key of keysToAdd) {
-        const rid = shortcutRemoteIdFromKey(key)
+        const rid = remotePendingIdFromKey(key)
         if (rid) remoteIds.push(rid)
         else localKeys.push(key)
       }
@@ -749,7 +749,7 @@ function useOsState() {
       const localSet = new Set<string>()
       const remoteIds: string[] = []
       for (const key of keysToRemove) {
-        const rid = shortcutRemoteIdFromKey(key)
+        const rid = remotePendingIdFromKey(key)
         if (rid) remoteIds.push(rid)
         else localSet.add(key)
       }
@@ -877,17 +877,31 @@ function useOsState() {
   }, [supabaseEnabled])
 
   const updateAccountPassword = useCallback(
-    async (next: string, confirm: string) => {
+    async (current: string, next: string, confirm: string) => {
       const supabase = getSupabase()
       if (!supabase) return false
+      if (!current) {
+        toast("Current password required", "Enter your current password", "badge-amber")
+        return false
+      }
       const result = validatePasswordChange({
-        current: "",
+        current,
         next,
         confirm,
-        existing: "",
+        existing: current,
       })
       if (!result.ok) {
         toast(result.title, result.message, "badge-amber")
+        return false
+      }
+      const email = session?.user.email
+      if (!email) {
+        toast("Password not updated", "Sign in again and try again.", "badge-amber")
+        return false
+      }
+      const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: current })
+      if (verifyError) {
+        toast("Current password incorrect", "That does not match your account password", "badge-amber")
         return false
       }
       const { error } = await supabase.auth.updateUser({ password: result.password })
@@ -898,7 +912,7 @@ function useOsState() {
       toast("Password updated", "Your account password was changed.", "badge-green")
       return true
     },
-    [toast]
+    [session?.user.email, toast]
   )
 
   const hasSessionPassword = sessionPassword.length > 0

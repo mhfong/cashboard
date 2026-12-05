@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   computePendingConfirmations,
+  gmailKeyForId,
+  remotePendingIdFromKey,
   shortcutKeyForId,
   shortcutRemoteIdFromKey,
 } from "@/os/pending-confirmations.ts"
@@ -132,9 +134,12 @@ describe("computePendingConfirmations", () => {
 
   it("prepends external iPhone Shortcut items ahead of scheduled drafts in newest-first order", () => {
     const k1 = shortcutKeyForId("abc-1")
-    const k2 = shortcutKeyForId("abc-2")
+    const k2 = gmailKeyForId("abc-2")
     expect(shortcutRemoteIdFromKey(k1)).toBe("abc-1")
+    expect(remotePendingIdFromKey(k1)).toBe("abc-1")
+    expect(remotePendingIdFromKey(k2)).toBe("abc-2")
     expect(shortcutRemoteIdFromKey("monthly-bill:2026-12:netflix")).toBeNull()
+    expect(remotePendingIdFromKey("monthly-bill:2026-12:netflix")).toBeNull()
 
     const res = computePendingConfirmations({
       transactions: HISTORY_TXS,
@@ -146,6 +151,7 @@ describe("computePendingConfirmations", () => {
           remoteId: "abc-1",
           sourceKind: "shortcut",
           ruleBadge: "iPhone Shortcut",
+          checkStatus: "matched",
           date: "2026-12-05",
           description: "7-Eleven",
           category: "Food",
@@ -155,16 +161,19 @@ describe("computePendingConfirmations", () => {
         {
           key: k2,
           remoteId: "abc-2",
-          sourceKind: "shortcut",
-          ruleBadge: "iPhone Shortcut",
+          sourceKind: "gmail",
+          ruleBadge: "Gmail",
           date: "2026-12-05",
-          description: "Starbucks",
+          description: "Sample Bakery",
           category: "Food",
           amount: -45,
-          source: "HSBC Red",
+          source: "PayMe",
         },
       ],
     })
-    expect(res.items.slice(0, 2).map((i) => i.description)).toEqual(["7-Eleven", "Starbucks"])
+    expect(res.items.slice(0, 2).map((i) => ({ kind: i.sourceKind, desc: i.description, check: i.checkStatus }))).toEqual([
+      { kind: "shortcut", desc: "7-Eleven", check: "matched" },
+      { kind: "gmail", desc: "Sample Bakery", check: undefined },
+    ])
   })
 })

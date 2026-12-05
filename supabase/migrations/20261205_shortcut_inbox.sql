@@ -90,9 +90,12 @@ declare
   v_type text;
   v_date date;
   v_desc text;
+  v_desc_like text;
+  v_method_input text;
   v_method_raw text;
   v_method text;
   v_category text;
+  v_pending_count integer;
   v_existing_id uuid;
   v_new_id uuid;
 begin
@@ -114,30 +117,43 @@ begin
   end if;
 
   -- Accept numeric strings with currency symbols or commas (e.g. "HK$48.50", "$1,200")
-  v_clean_amount := regexp_replace(coalesce(p_amount, ''), '[^0-9.]', '', 'g');
-  if v_clean_amount = '' or v_clean_amount !~ '^[0-9]+(\.[0-9]+)?$' then
-    raise exception 'Invalid amount: %', coalesce(p_amount, '') using errcode = '22023';
+  -- Silently ignore empty or $0 amounts (e.g. MTR entry gates) so iOS Shortcuts doesn't alert.
+  v_clean_amount := regexp_replace(left(coalesce(p_amount, ''), 32), '[^0-9.]', '', 'g');
+  if v_clean_amount = '' then
+    return jsonb_build_object('status', 'ignored_zero');
+  end if;
+  if v_clean_amount !~ '^[0-9]+(\.[0-9]+)?$' then
+    raise exception 'Invalid amount: %', left(coalesce(p_amount, ''), 32) using errcode = '22023';
   end if;
   v_amount := round(v_clean_amount::numeric, 2);
-  if v_amount <= 0 then
-    raise exception 'Amount must be greater than zero' using errcode = '22023';
+  if v_amount = 0 then
+    return jsonb_build_object('status', 'ignored_zero');
+  end if;
+  if v_amount < 0 or v_amount > 999999999.99 then
+    raise exception 'Amount out of range' using errcode = '22023';
   end if;
 
   v_type := case when lower(trim(coalesce(p_type, ''))) = 'income' then 'income' else 'expense' end;
 
   if coalesce(trim(p_date), '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then
-    v_date := substring(trim(p_date) from 1 for 10)::date;
+    begin
+      v_date := substring(trim(p_date) from 1 for 10)::date;
+    exception when others then
+      raise exception 'Invalid date' using errcode = '22023';
+    end;
   else
     v_date := (now() at time zone 'Asia/Hong_Kong')::date;
   end if;
 
-  v_desc := nullif(trim(regexp_replace(coalesce(p_merchant, ''), '\s+', ' ', 'g')), '');
+  v_desc := nullif(left(trim(regexp_replace(coalesce(p_merchant, ''), '\s+', ' ', 'g')), 200), '');
   if v_desc is null then
     v_desc := 'Shortcut Payment';
   end if;
+  v_desc_like := replace(replace(replace(lower(v_desc), '\', '\\'), '%', '\%'), '_', '\_');
 
   -- Map common Apple Wallet / HK card & wallet labels to CashBoard payment methods
-  v_method_raw := lower(trim(coalesce(p_payment_method, '')));
+  v_method_input := left(trim(coalesce(p_payment_method, '')), 80);
+  v_method_raw := lower(v_method_input);
   v_method := case
     when v_method_raw like '%red%' then 'HSBC Red'
     when v_method_raw like '%sc%' or v_method_raw like '%standard chartered%' or v_method_raw like '%simply%' or v_method_raw like '%cathay%' then 'SC Mastercard'
@@ -148,11 +164,11 @@ begin
     when v_method_raw like '%fps%' or v_method_raw like '%轉數快%' then 'FPS'
     when v_method_raw like '%alipay%' then 'AlipayHK'
     when v_method_raw like '%cash%' or v_method_raw = '' then 'Cash'
-    else trim(p_payment_method)
+    else v_method_input
   end;
 
   -- Category: use explicit input if provided, else infer from user's past transactions
-  v_category := nullif(trim(coalesce(p_category, '')), '');
+  v_category := nullif(left(trim(coalesce(p_category, '')), 80), '');
   if v_category is null then
     select t.category
       into v_category
@@ -171,8 +187,8 @@ begin
     where t.owner_id = v_owner_id
       and coalesce(trim(t.category), '') <> ''
       and (
-        lower(coalesce(t.cleaned_description, '')) like '%' || lower(v_desc) || '%'
-        or lower(v_desc) like '%' || lower(nullif(trim(coalesce(t.cleaned_description, '')), '')) || '%'
+        lower(coalesce(t.cleaned_description, '')) like '%' || v_desc_like || '%' escape '\'
+        or lower(v_desc) like '%' || replace(replace(replace(lower(nullif(trim(coalesce(t.cleaned_description, '')), '')), '\', '\\'), '%', '\%'), '_', '\_') || '%' escape '\'
       )
     order by t.trans_date desc, t.created_at desc
     limit 1;
@@ -203,6 +219,16 @@ begin
     return jsonb_build_object('id', v_existing_id, 'status', 'duplicate');
   end if;
 
+  select count(*)
+    into v_pending_count
+  from public.pending_transactions
+  where owner_id = v_owner_id
+    and status = 'pending';
+
+  if v_pending_count >= 500 then
+    raise exception 'Pending inbox limit reached' using errcode = '54000';
+  end if;
+
   insert into public.pending_transactions (
     owner_id,
     source_kind,
@@ -225,7 +251,7 @@ begin
     v_desc,
     v_category,
     v_method,
-    nullif(trim(coalesce(p_raw_text, '')), '')
+    nullif(left(trim(coalesce(p_raw_text, '')), 2000), '')
   )
   returning id into v_new_id;
 
