@@ -52,4 +52,34 @@ describe("transaction list paging", () => {
       "fixture-3",
     ])
   })
+
+  it("handles Postgres +00 timestamps and numeric id tie-breaking", () => {
+    const rows: Transaction[] = [
+      { ...fixtureTx(9, "2026-12-05"), createdAt: "2026-12-05" },
+      { ...fixtureTx(10, "2026-12-05") },
+      { ...fixtureTx(1, "2026-12-05"), createdAt: "2026-12-05 09:15:00+00" },
+      { ...fixtureTx(2, "2026-12-05"), createdAt: "2026-12-05 14:45:00.123456+00" },
+    ]
+    expect(orderTransactionsForList(rows).map((tx) => tx.id)).toEqual([
+      "fixture-2",
+      "fixture-1",
+      "fixture-10",
+      "fixture-9",
+    ])
+  })
+
+  it("sorts same-day transactions by displayed HKT hh:mm descending even if createdAt crossed midnight", () => {
+    const rows: Transaction[] = [
+      { ...fixtureTx(1, "2026-12-05"), createdAt: "2026-12-05T18:03:00.000Z" }, // 02:03 HKT (Dec 6)
+      { ...fixtureTx(2, "2026-12-05"), createdAt: "2026-12-05T14:13:00.000Z" }, // 22:13 HKT
+      { ...fixtureTx(3, "2026-12-05"), createdAt: "2026-12-05T08:42:00.000Z" }, // 16:42 HKT
+      { ...fixtureTx(4, "2026-12-05"), createdAt: "2026-12-04T17:22:00.000Z" }, // 01:22 HKT
+    ]
+    expect(orderTransactionsForList(rows).map((tx) => tx.id)).toEqual([
+      "fixture-2", // 22:13
+      "fixture-3", // 16:42
+      "fixture-1", // 02:03
+      "fixture-4", // 01:22
+    ])
+  })
 })
