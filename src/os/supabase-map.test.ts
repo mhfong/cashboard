@@ -312,6 +312,49 @@ describe("supabase mapping", () => {
     })
     expect(
       pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f3",
+        owner_id: ownerId,
+        source_kind: "gmail",
+        status: "pending",
+        type: "income",
+        trans_date: "2026-12-05",
+        amount: 120,
+        description: "Alex",
+        category: "Others",
+        payment_method: "PayMe",
+      })
+    ).toEqual({
+      key: "gmail:00000000-0000-4000-8000-0000000000f3",
+      remoteId: "00000000-0000-4000-8000-0000000000f3",
+      sourceKind: "gmail",
+      ruleBadge: "Gmail",
+      date: "2026-12-05",
+      description: "Alex",
+      category: "Others",
+      amount: 120,
+      source: "PayMe",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f4",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-05",
+        amount: 32,
+        description: "Sample Cafe",
+        category: "Food",
+        payment_method: "PayMe",
+        check_status: "matched",
+      })
+    ).toMatchObject({
+      key: "shortcut:00000000-0000-4000-8000-0000000000f4",
+      sourceKind: "shortcut",
+      checkStatus: "matched",
+    })
+    expect(
+      pendingConfirmationFromRow({
         id: "00000000-0000-4000-8000-0000000000f2",
         owner_id: ownerId,
         trans_date: "2026-12-05",

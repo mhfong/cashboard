@@ -7,7 +7,7 @@ import {
   resolveCardCycleDates,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
-import { shortcutKeyForId, type PendingConfirmation } from "@/os/pending-confirmations.ts"
+import { gmailKeyForId, shortcutKeyForId, type PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { hongKongTodayIso, newRecordId } from "@/os/supabase.ts"
 import type {
   CashAccount,
@@ -97,6 +97,8 @@ export type PendingTransactionRow = {
   category?: string | null
   payment_method?: string | null
   raw_text?: string | null
+  external_ref?: string | null
+  check_status?: string | null
   created_at?: string | null
   resolved_at?: string | null
 }
@@ -493,14 +495,19 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
     ""
   const abs = Math.abs(asNumber(row.amount))
   if (!id || !date || abs <= 0) return null
+  const isGmail = String(row.source_kind ?? "").trim().toLowerCase() === "gmail"
   const type = String(row.type ?? "").trim().toLowerCase() === "income" ? "income" : "expense"
-  const description = String(row.description ?? "").trim() || "Shortcut Payment"
+  const description =
+    String(row.description ?? "").trim() || (isGmail ? "Gmail Payment" : "Shortcut Payment")
   const category = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
+  const checkStatus =
+    String(row.check_status ?? "").trim().toLowerCase() === "matched" ? "matched" : undefined
   return {
-    key: shortcutKeyForId(id),
+    key: isGmail ? gmailKeyForId(id) : shortcutKeyForId(id),
     remoteId: id,
-    sourceKind: "shortcut",
-    ruleBadge: "iPhone Shortcut",
+    sourceKind: isGmail ? "gmail" : "shortcut",
+    ruleBadge: isGmail ? "Gmail" : "iPhone Shortcut",
+    ...(checkStatus ? { checkStatus } : {}),
     date,
     description,
     category,

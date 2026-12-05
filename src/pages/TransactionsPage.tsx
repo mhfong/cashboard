@@ -17,8 +17,12 @@ import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
 function highlightJson(obj: unknown) {
-  return JSON.stringify(obj, null, 2).replace(
+  return escapeHtml(JSON.stringify(obj, null, 2)).replace(
     /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
     (match) => {
       let cls = "text-accent-orange"

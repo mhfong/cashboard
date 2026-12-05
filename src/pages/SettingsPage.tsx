@@ -18,7 +18,7 @@ export function SettingsPage() {
   function onChangePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (os.supabaseEnabled) {
-      void os.updateAccountPassword(newPassword, confirmPassword).then((ok) => {
+      void os.updateAccountPassword(currentPassword, newPassword, confirmPassword).then((ok) => {
         if (ok) {
           setCurrentPassword("")
           setNewPassword("")
@@ -56,14 +56,13 @@ export function SettingsPage() {
             <h2 className="text-base font-semibold text-white">Password</h2>
             <p className="mt-0.5 text-xs text-[#64748b]">
               {os.supabaseEnabled
-                ? "This updates the signed-in account password."
+                ? "Enter your current password, then choose a new one."
                 : os.hasSessionPassword
                   ? "Enter the current preview password, then choose a new one. Nothing is stored or sent."
                   : "No password is set yet — leave current password blank to create one. Preview session only."}
             </p>
           </div>
           <div className="grid max-w-md gap-3 text-xs">
-            {os.supabaseEnabled ? null : (
             <div>
               <label htmlFor="settings-current-password" className="mb-1.5 block font-medium text-[#94a3b8]">Current password</label>
               <input
@@ -75,7 +74,6 @@ export function SettingsPage() {
                 className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none"
               />
             </div>
-            )}
             <div>
               <label htmlFor="settings-new-password" className="mb-1.5 block font-medium text-[#94a3b8]">New password</label>
               <input
