@@ -162,6 +162,12 @@
     background-image: none;
     background-attachment: fixed;
   }
+  @media (max-width: 1023px) {
+    html,
+    body {
+      overscroll-behavior-y: contain;
+    }
+  }
   body::before {
     content: "";
     pointer-events: none;
@@ -311,9 +317,6 @@
 }
 .init-reveal.threshold-row-crit {
   animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, critRowBreathing 1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-.tl-focus-ring {
-  box-shadow: 0 0 0 1px rgba(118, 185, 240, 0.55), 0 0 28px rgba(118, 185, 240, 0.28);
 }
 @keyframes warnGlowPulse {
   0%, 100% { box-shadow: 0 0 6px rgba(236, 196, 107, 0.24); }

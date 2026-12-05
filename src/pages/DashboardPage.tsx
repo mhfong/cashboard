@@ -4,7 +4,7 @@ import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
 import { ComboChart } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
-import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
+import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { computeKpiDeltas } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { KpiId, KpiValues } from "@/os/types.ts"
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils.ts"
 const KPI_META: Record<KpiId, { label: string; badge: string; icon: string; valueKey: keyof KpiValues }> = {
   "net-balance": { label: "Net Balance", badge: "badge-orange", valueKey: "netBalance", icon: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /><rect x="14" y="11.5" width="7" height="5" rx="1.5" />' },
   "cash-flow": { label: "Cash Flow", badge: "badge-green", valueKey: "totalCash", icon: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />' },
-  "monthly-loan": { label: "Total Loan", badge: "badge-amber", valueKey: "totalLoan", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />' },
+  "monthly-loan": { label: "Total Debt", badge: "badge-amber", valueKey: "totalDebt", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />' },
   "investment-balance": { label: "Investment Balance", badge: "badge-cyan", valueKey: "investmentBalance", icon: '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>' },
   "monthly-saving": { label: "Avg Monthly Saving", badge: "badge-purple", valueKey: "monthlySaving", icon: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" />' },
   "monthly-expense": { label: "Avg Monthly Expense", badge: "badge-red", valueKey: "monthlyExpense", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />' },
@@ -57,12 +57,22 @@ export function DashboardPage() {
                 </span>
               </div>
               <div className="mt-3 sm:mt-4">
-                <CountUp value={value} className="font-mono text-lg font-semibold leading-none tracking-tight text-white tabular-nums sm:text-2xl lg:text-[26px]" />
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <CountUp value={value} className="font-mono text-lg font-semibold leading-none tracking-tight text-white tabular-nums sm:text-2xl lg:text-[26px]" />
+                  {id === "monthly-loan" ? (
+                    <span
+                      className="font-mono text-[11px] font-medium text-[#94a3b8] tabular-nums sm:text-xs"
+                      title={`Unpaid Loan: ${formatHkdInt(os.kpis.totalLoan)}`}
+                    >
+                      ({formatHkdInt(os.kpis.totalLoan)})
+                    </span>
+                  ) : null}
+                </div>
                 <div className="mt-2.5 flex items-center gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                   <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
                     {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
                   </span>
-                  <span className="truncate text-[#64748b]">vs last month</span>
+                  <span className="truncate text-[#64748b]">30d</span>
                 </div>
               </div>
             </div>
