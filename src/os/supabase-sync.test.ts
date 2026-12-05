@@ -13,9 +13,11 @@ import {
   loadLedger,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
+  parseOctopusConfigMeta,
   persistCreditCards,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
+  persistRemoteOctopusConfig,
   requireAffectedRows,
 } from "@/os/supabase-sync.ts"
 import type { LedgerAccount, Transaction } from "@/os/types.ts"
@@ -371,15 +373,26 @@ describe("loadLedger pagination", () => {
 
     expect(parseHideAmountsMeta({})).toBeNull()
     expect(parseHideAmountsMeta({ hide_amounts: false })).toBe(false)
+    expect(parseOctopusConfigMeta({ octopus_pool_config: { linkedCardId: "cc-1", autoAddAmount: 250 } })).toEqual({
+      linkedCardId: "cc-1",
+      autoAddAmount: 250,
+    })
     expect(await fetchRemoteUserPreferences()).toEqual({
       dismissedPendingKeys: [],
       hideAmounts: true,
+      octopusConfig: null,
     })
 
     const ok = await persistRemoteHideAmounts(true)
     expect(ok).toBe(true)
     expect(updateUser).toHaveBeenCalledWith({
       data: { hide_amounts: true },
+    })
+
+    const okOcto = await persistRemoteOctopusConfig({ linkedCardId: "cc-1", autoAddAmount: 250 })
+    expect(okOcto).toBe(true)
+    expect(updateUser).toHaveBeenCalledWith({
+      data: { octopus_pool_config: { linkedCardId: "cc-1", autoAddAmount: 250 } },
     })
   })
 })

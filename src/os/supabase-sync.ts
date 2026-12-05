@@ -6,6 +6,7 @@ import {
   type ActionHistoryRow,
   type ActionHistoryStatus,
 } from "@/os/action-history.ts"
+import { DEFAULT_OCTOPUS_AUTO_ADD_AMOUNT, roundCents } from "@/os/cash-pools.ts"
 import { getSupabase } from "@/os/supabase.ts"
 import {
   accountFromRow,
@@ -28,7 +29,7 @@ import {
 } from "@/os/supabase-map.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { compareTransactionsNewestFirst } from "@/os/tx-list.ts"
-import type { CreditCard, LedgerAccount, Transaction } from "@/os/types.ts"
+import type { CreditCard, LedgerAccount, OctopusPoolConfig, Transaction } from "@/os/types.ts"
 
 export type LedgerSnapshot = {
   accounts: LedgerAccount[]
@@ -217,17 +218,38 @@ export function parseHideAmountsMeta(meta: unknown): boolean | null {
   return typeof raw === "boolean" ? raw : null
 }
 
+export function parseOctopusConfigMeta(meta: unknown): OctopusPoolConfig | null {
+  if (!meta || typeof meta !== "object") return null
+  const raw = (meta as Record<string, unknown>).octopus_pool_config
+  if (!raw || typeof raw !== "object") return null
+  const rec = raw as Record<string, unknown>
+  const linkedCardId =
+    typeof rec.linkedCardId === "string" && rec.linkedCardId.trim()
+      ? rec.linkedCardId.trim()
+      : null
+  const amountNum = Number(rec.autoAddAmount)
+  const autoAddAmount =
+    Number.isFinite(amountNum) && amountNum >= 0
+      ? roundCents(amountNum)
+      : DEFAULT_OCTOPUS_AUTO_ADD_AMOUNT
+  return { linkedCardId, autoAddAmount }
+}
+
 export async function fetchRemoteUserPreferences(): Promise<{
   dismissedPendingKeys: string[] | null
   hideAmounts: boolean | null
+  octopusConfig: OctopusPoolConfig | null
 }> {
   const supabase = getSupabase()
-  if (!supabase) return { dismissedPendingKeys: null, hideAmounts: null }
+  if (!supabase) return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null }
   const { data, error } = await supabase.auth.getUser()
-  if (error || !data.user) return { dismissedPendingKeys: null, hideAmounts: null }
+  if (error || !data.user) {
+    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null }
+  }
   return {
     dismissedPendingKeys: parseDismissedPendingKeysMeta(data.user.user_metadata),
     hideAmounts: parseHideAmountsMeta(data.user.user_metadata),
+    octopusConfig: parseOctopusConfigMeta(data.user.user_metadata),
   }
 }
 
@@ -241,6 +263,20 @@ export async function persistRemoteHideAmounts(hidden: boolean): Promise<boolean
   if (!supabase) return false
   const { error } = await supabase.auth.updateUser({
     data: { hide_amounts: Boolean(hidden) },
+  })
+  return !error
+}
+
+export async function persistRemoteOctopusConfig(config: OctopusPoolConfig): Promise<boolean> {
+  const supabase = getSupabase()
+  if (!supabase) return false
+  const { error } = await supabase.auth.updateUser({
+    data: {
+      octopus_pool_config: {
+        linkedCardId: config.linkedCardId || null,
+        autoAddAmount: roundCents(Math.max(0, Number(config.autoAddAmount) || 0)),
+      },
+    },
   })
   return !error
 }

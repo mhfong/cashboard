@@ -26,7 +26,19 @@ import {
 import { computeInitials, setAmountsHidden } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
-import { applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
+import { applyCardDeltaForTxIds, applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
+import {
+  applyCashPoolDeltas,
+  applyDummyCashPoolTransactionDelta,
+  applyLedgerCashPoolDeltas,
+  DEFAULT_OCTOPUS_AUTO_ADD_AMOUNT,
+  ensureCashPoolLedgerAccounts,
+  ensureCashPools,
+  negateCashDeltas,
+  roundCents,
+  setCashPoolBalance,
+  type CashPoolDeltas,
+} from "@/os/cash-pools.ts"
 import { applyPreviewBalancesOverlay, markPostStatementCardExpenses } from "@/os/preview-balances.ts"
 import {
   nextRedoEntry,
@@ -51,10 +63,12 @@ import {
   loadLedger,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
+  parseOctopusConfigMeta,
   persistAccounts,
   persistCreditCards,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
+  persistRemoteOctopusConfig,
   persistTransactions,
   updateActionHistoryStatus,
   updatePendingInboxStatus,
@@ -87,6 +101,7 @@ import type {
   LoginMode,
   MonthlyPoint,
   MonthHistory,
+  OctopusPoolConfig,
   PieShape,
   PieView,
   Toast,
@@ -100,6 +115,43 @@ import type {
 const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
 const CAT_ORDER_KEY = "cashboard_cat_order_v1"
 const HIDE_AMOUNTS_PREFIX = "cashboard_hide_amounts_v1"
+const OCTOPUS_CONFIG_PREFIX = "cashboard_octopus_config_v1"
+
+function defaultOctopusConfig(supabaseEnabled: boolean): OctopusPoolConfig {
+  return {
+    linkedCardId: supabaseEnabled ? null : CREDIT_CARDS[0]?.id ?? null,
+    autoAddAmount: DEFAULT_OCTOPUS_AUTO_ADD_AMOUNT,
+  }
+}
+
+function readOctopusConfig(scope: string, fallback: OctopusPoolConfig): OctopusPoolConfig {
+  try {
+    const raw = localStorage.getItem(`${OCTOPUS_CONFIG_PREFIX}:${scope || "local"}`)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Partial<OctopusPoolConfig> | null
+    if (!parsed || typeof parsed !== "object") return fallback
+    const linkedCardId =
+      typeof parsed.linkedCardId === "string" && parsed.linkedCardId.trim()
+        ? parsed.linkedCardId.trim()
+        : null
+    const amt = Number(parsed.autoAddAmount)
+    return {
+      linkedCardId,
+      autoAddAmount:
+        Number.isFinite(amt) && amt >= 0 ? roundCents(amt) : fallback.autoAddAmount,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function writeOctopusConfig(scope: string, config: OctopusPoolConfig): void {
+  try {
+    localStorage.setItem(`${OCTOPUS_CONFIG_PREFIX}:${scope || "local"}`, JSON.stringify(config))
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readHideAmounts(scope: string): boolean {
   try {
@@ -275,6 +327,12 @@ function useOsState() {
   const hideAmountsRef = useRef(hideAmounts)
   const hideAmountsWriteGenRef = useRef(0)
   const hideAmountsSyncInFlightRef = useRef(0)
+  const [octopusConfig, setOctopusConfigState] = useState<OctopusPoolConfig>(() =>
+    readOctopusConfig("local", defaultOctopusConfig(supabaseEnabled))
+  )
+  const octopusConfigRef = useRef(octopusConfig)
+  const octopusWriteGenRef = useRef(0)
+  const octopusSyncInFlightRef = useRef(0)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
@@ -376,6 +434,45 @@ function useOsState() {
     applyHideAmounts(!hideAmountsRef.current, { persistRemote: true })
   }, [applyHideAmounts])
 
+  const applyOctopusConfig = useCallback(
+    (
+      nextConfig: OctopusPoolConfig,
+      options?: { persistRemote?: boolean; userId?: string | null }
+    ) => {
+      const normalized: OctopusPoolConfig = {
+        linkedCardId: nextConfig.linkedCardId ? String(nextConfig.linkedCardId).trim() : null,
+        autoAddAmount: roundCents(Math.max(0, Number(nextConfig.autoAddAmount) || 0)),
+      }
+      octopusConfigRef.current = normalized
+      setOctopusConfigState(normalized)
+      const uid = options?.userId !== undefined ? options.userId : userIdRef.current
+      const scope = supabaseEnabled && uid ? uid : "local"
+      writeOctopusConfig(scope, normalized)
+      if (supabaseEnabled && uid && options?.persistRemote) {
+        octopusWriteGenRef.current += 1
+        octopusSyncInFlightRef.current += 1
+        dismissSyncQueueRef.current = dismissSyncQueueRef.current
+          .then(async () => {
+            await persistRemoteOctopusConfig(octopusConfigRef.current)
+          })
+          .catch(() => {
+            // Keep optimistic local state; next refresh reconciles with server.
+          })
+          .finally(() => {
+            octopusSyncInFlightRef.current = Math.max(0, octopusSyncInFlightRef.current - 1)
+          })
+      }
+    },
+    [supabaseEnabled]
+  )
+
+  const setOctopusConfig = useCallback(
+    (nextConfig: OctopusPoolConfig) => {
+      applyOctopusConfig(nextConfig, { persistRemote: true })
+    },
+    [applyOctopusConfig]
+  )
+
   const initials = computeInitials(displayName)
   const clearUndoHistory = useCallback(() => {
     actionHistoryRef.current = []
@@ -397,8 +494,9 @@ function useOsState() {
     setInvestmentAccountsState(investmentAccountsFrom(accounts))
   }, [])
 
-  const applySnapshot = useCallback((ledger: LedgerSnapshot) => {
-    publishAccounts(ledger.accounts)
+  const applySnapshot = useCallback((ledger: LedgerSnapshot): boolean => {
+    const ensured = ensureCashPoolLedgerAccounts(ledger.accounts, newRecordId)
+    publishAccounts(ensured.accounts)
     persistedAccounts.current = ledger.accounts.map((account) => ({ ...account }))
     borrowRef.current = 0
     setBorrowLoanBalanceState(0)
@@ -412,10 +510,11 @@ function useOsState() {
     setCatMonthlyHistory(charts.catHistory)
     setExpenseCategories(charts.categories)
     setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
+    return ensured.added
   }, [publishAccounts])
 
-  const adoptLedger = useCallback((ledger: LedgerSnapshot) => {
-    applySnapshot(ledger)
+  const adoptLedger = useCallback((ledger: LedgerSnapshot): boolean => {
+    const addedCashPools = applySnapshot(ledger)
     const today = hongKongTodayIso()
     setTodayISO(today)
     const parts = isoDateParts(today)
@@ -424,6 +523,7 @@ function useOsState() {
       setCalMonth(parts.month - 1)
       setSelectedCalDay(parts.day)
     }
+    return addedCashPools
   }, [applySnapshot])
 
   const enqueue = useCallback((work: () => Promise<void>): Promise<boolean> => {
@@ -477,36 +577,63 @@ function useOsState() {
 
   const setTransactions = useCallback((
     updater: SetStateAction<Transaction[]>,
-    options?: { adjustBalances?: boolean }
+    options?: {
+      adjustBalances?: boolean
+      extraCashDeltas?: CashPoolDeltas
+      adjustCardTxIds?: readonly string[]
+    }
   ): Promise<boolean> => {
     if (supabaseEnabled && (!ledgerReadyRef.current || !persistReady.current || !userIdRef.current)) {
       return Promise.resolve(false)
     }
     const prev = transactionsRef.current
     const next = typeof updater === "function" ? updater(prev) : updater
-    if (next === prev) return Promise.resolve(true)
-    const adjust = supabaseEnabled && options?.adjustBalances !== false
+    if (next === prev && !options?.extraCashDeltas) return Promise.resolve(true)
+    const adjust = options?.adjustBalances !== false
     const cardsBefore = creditCardsRef.current
     const accountsBefore = accountsRef.current
-    const delta = adjust
-      ? applyTransactionBalanceDelta(prev, next, accountsBefore, cardsBefore)
-      : { accounts: accountsBefore, cards: cardsBefore }
+    const cashBefore = cashRef.current
+    let accountsAfter = accountsBefore
+    let cardsAfter = cardsBefore
+
+    if (supabaseEnabled) {
+      const delta = adjust
+        ? applyTransactionBalanceDelta(prev, next, accountsBefore, cardsBefore)
+        : { accounts: accountsBefore, cards: cardsBefore }
+      accountsAfter = applyLedgerCashPoolDeltas(delta.accounts, options?.extraCashDeltas)
+      cardsAfter = delta.cards
+    } else {
+      const cashAfterTx = adjust
+        ? applyDummyCashPoolTransactionDelta(prev, next, cashBefore)
+        : cashBefore
+      const cashAfter = applyCashPoolDeltas(cashAfterTx, options?.extraCashDeltas)
+      if (cashAfter !== cashBefore) {
+        cashRef.current = cashAfter
+        setCashAccountsState(cashAfter)
+      }
+      if (adjust && options?.adjustCardTxIds?.length) {
+        cardsAfter = applyCardDeltaForTxIds(prev, next, cardsBefore, options.adjustCardTxIds)
+      }
+    }
+
     transactionsRef.current = next
     setTransactionsState(next)
-    if (delta.accounts !== accountsBefore) publishAccounts(delta.accounts)
-    if (delta.cards !== cardsBefore) {
-      creditCardsRef.current = delta.cards
-      setCreditCardsState(delta.cards)
+    if (accountsAfter !== accountsBefore) publishAccounts(accountsAfter)
+    if (cardsAfter !== cardsBefore) {
+      creditCardsRef.current = cardsAfter
+      setCreditCardsState(cardsAfter)
     }
     if (!supabaseEnabled) return Promise.resolve(true)
     const userId = userIdRef.current
     if (!userId) return Promise.resolve(false)
     return enqueue(async () => {
-      await persistTransactions(userId, prev, next, accountsRef.current)
-      if (delta.cards !== cardsBefore) {
-        await persistCreditCards(userId, cardsBefore, delta.cards, accountsRef.current)
+      if (next !== prev) {
+        await persistTransactions(userId, prev, next, accountsRef.current)
       }
-      if (delta.accounts !== accountsBefore) await flushAccounts(userId)
+      if (cardsAfter !== cardsBefore) {
+        await persistCreditCards(userId, cardsBefore, cardsAfter, accountsRef.current)
+      }
+      if (accountsAfter !== accountsBefore) await flushAccounts(userId)
     })
   }, [enqueue, flushAccounts, publishAccounts, supabaseEnabled])
 
@@ -618,6 +745,8 @@ function useOsState() {
         setDismissedPendingKeysState([])
         hideAmountsWriteGenRef.current += 1
         applyHideAmounts(false, { userId: null })
+        octopusWriteGenRef.current += 1
+        applyOctopusConfig(defaultOctopusConfig(supabaseEnabled), { userId: null })
         setRemotePendingItems([])
         resolvedRemoteSnapshotRef.current.clear()
         clearUndoHistory()
@@ -629,12 +758,16 @@ function useOsState() {
       setDisplayName(named)
       const sessionDismissed = parseDismissedPendingKeysMeta(nextSession.user.user_metadata)
       const sessionHideAmounts = parseHideAmountsMeta(nextSession.user.user_metadata)
+      const sessionOctopusConfig = parseOctopusConfigMeta(nextSession.user.user_metadata)
       if (loadedFor === userId) {
         if (sessionDismissed !== null && dismissSyncInFlightRef.current === 0) {
           applyDismissedPendingKeys(sessionDismissed, { userId })
         }
         if (sessionHideAmounts !== null && hideAmountsSyncInFlightRef.current === 0) {
           applyHideAmounts(sessionHideAmounts, { userId })
+        }
+        if (sessionOctopusConfig !== null && octopusSyncInFlightRef.current === 0) {
+          applyOctopusConfig(sessionOctopusConfig, { userId })
         }
         persistReady.current = true
         ledgerReadyRef.current = true
@@ -644,10 +777,14 @@ function useOsState() {
       }
       const localDismissed = readDismissedPendingKeys(userId!)
       const localHideAmounts = readHideAmounts(userId!)
+      const defaultOcto = defaultOctopusConfig(supabaseEnabled)
+      const localOctopusConfig = readOctopusConfig(userId!, defaultOcto)
       applyDismissedPendingKeys(sessionDismissed ?? localDismissed, { userId })
       applyHideAmounts(sessionHideAmounts ?? localHideAmounts, { userId })
+      applyOctopusConfig(sessionOctopusConfig ?? localOctopusConfig, { userId })
       const dismissGen = dismissWriteGenRef.current
       const hideGen = hideAmountsWriteGenRef.current
+      const octoGen = octopusWriteGenRef.current
       try {
         const [ledger, inbox, remotePrefs, history] = await Promise.all([
           loadLedger(nextSession.user.id),
@@ -657,7 +794,7 @@ function useOsState() {
         ])
         if (cancelled) return
         loadedFor = userId
-        adoptLedger(ledger)
+        const addedCashPools = adoptLedger(ledger)
         setRemotePendingItems(inbox)
         actionHistoryRef.current = history
         setActionHistory(history)
@@ -675,9 +812,22 @@ function useOsState() {
             applyHideAmounts(localHideAmounts, { persistRemote: true, userId })
           }
         }
+        if (octopusWriteGenRef.current === octoGen && octopusSyncInFlightRef.current === 0) {
+          if (remotePrefs.octopusConfig !== null) {
+            applyOctopusConfig(remotePrefs.octopusConfig, { userId })
+          } else if (
+            localOctopusConfig.linkedCardId !== defaultOcto.linkedCardId ||
+            localOctopusConfig.autoAddAmount !== defaultOcto.autoAddAmount
+          ) {
+            applyOctopusConfig(localOctopusConfig, { persistRemote: true, userId })
+          }
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
+        if (addedCashPools && userId) {
+          void enqueue(() => flushAccounts(userId))
+        }
       } catch {
         if (!cancelled) {
           ledgerReadyRef.current = false
@@ -699,7 +849,17 @@ function useOsState() {
       cancelled = true
       data.subscription.unsubscribe()
     }
-  }, [adoptLedger, applyDismissedPendingKeys, applyHideAmounts, clearUndoHistory, toast])
+  }, [
+    adoptLedger,
+    applyDismissedPendingKeys,
+    applyHideAmounts,
+    applyOctopusConfig,
+    clearUndoHistory,
+    enqueue,
+    flushAccounts,
+    supabaseEnabled,
+    toast,
+  ])
 
   const loadLocalPreview = useCallback(async (gen: number) => {
     if (supabaseEnabled) return
@@ -721,7 +881,7 @@ function useOsState() {
           )
           if (!stale()) {
             overlaidCards = overlay.creditCards
-            setCashAccounts(overlay.cashAccounts)
+            setCashAccounts(ensureCashPools(overlay.cashAccounts))
             setCreditCards(overlay.creditCards)
             if (overlay.previewTodayISO) {
               setTodayISO(overlay.previewTodayISO)
@@ -751,7 +911,7 @@ function useOsState() {
       const nextTransactions = overlaidCards
         ? markPostStatementCardExpenses(parsed.transactions, overlaidCards)
         : parsed.transactions
-      setTransactions(nextTransactions)
+      setTransactions(nextTransactions, { adjustBalances: false })
       setMonthlySeries(parsed.monthlySeries)
       setCatMonthlyHistory(parsed.catHistory)
       setExpenseCategories(parsed.categories)
@@ -941,20 +1101,60 @@ function useOsState() {
   const executeHistoryAction = useCallback(
     (action: LedgerUndoAction, direction: "undo" | "redo") => {
       switch (action.type) {
-        case "tx-add":
+        case "tx-add": {
+          const allTxs = [action.tx, ...(action.extraTxs ?? [])]
+          const allIds = new Set(allTxs.map((tx) => tx.id))
+          const aavsIds = action.extraTxs?.map((tx) => tx.id)
           if (direction === "undo") {
-            setTransactions((prev) => prev.filter((tx) => tx.id !== action.tx.id))
+            setTransactions((prev) => prev.filter((tx) => !allIds.has(tx.id)), {
+              extraCashDeltas: negateCashDeltas(action.extraCashDeltas),
+              adjustCardTxIds: aavsIds,
+            })
             if (action.pendingKey) unresolvePendingKeys([action.pendingKey])
           } else {
-            setTransactions((prev) =>
-              prev.some((tx) => tx.id === action.tx.id) ? prev : [action.tx, ...prev]
+            setTransactions(
+              (prev) => {
+                const existing = new Set(prev.map((tx) => tx.id))
+                return [...allTxs.filter((tx) => !existing.has(tx.id)), ...prev]
+              },
+              {
+                extraCashDeltas: action.extraCashDeltas,
+                adjustCardTxIds: aavsIds,
+              }
             )
             if (action.pendingKey) resolvePendingKeys([action.pendingKey], "confirmed")
           }
           return
+        }
         case "tx-update": {
           const target = direction === "undo" ? action.before : action.after
-          setTransactions((prev) => prev.map((tx) => (tx.id === target.id ? target : tx)))
+          const extra = action.extraTxs ?? []
+          const extraIds = new Set(extra.map((tx) => tx.id))
+          const aavsIds = extra.map((tx) => tx.id)
+          if (direction === "undo") {
+            setTransactions(
+              (prev) =>
+                prev
+                  .filter((tx) => !extraIds.has(tx.id))
+                  .map((tx) => (tx.id === target.id ? target : tx)),
+              {
+                extraCashDeltas: negateCashDeltas(action.extraCashDeltas),
+                adjustCardTxIds: aavsIds,
+              }
+            )
+          } else {
+            setTransactions(
+              (prev) => {
+                const updated = prev.map((tx) => (tx.id === target.id ? target : tx))
+                const existing = new Set(updated.map((tx) => tx.id))
+                return [...extra.filter((tx) => !existing.has(tx.id)), ...updated]
+              },
+              {
+                extraCashDeltas: action.extraCashDeltas,
+                adjustCardTxIds: aavsIds,
+              }
+            )
+          }
           return
         }
         case "tx-delete":
@@ -969,19 +1169,31 @@ function useOsState() {
             setTransactions((prev) => prev.filter((tx) => tx.id !== action.tx.id))
           }
           return
-        case "pending-confirm":
+        case "pending-confirm": {
+          const allTxs = [...action.txs, ...(action.extraTxs ?? [])]
+          const allIds = new Set(allTxs.map((tx) => tx.id))
+          const aavsIds = action.extraTxs?.map((tx) => tx.id)
           if (direction === "undo") {
-            const ids = new Set(action.txs.map((tx) => tx.id))
-            setTransactions((prev) => prev.filter((tx) => !ids.has(tx.id)))
+            setTransactions((prev) => prev.filter((tx) => !allIds.has(tx.id)), {
+              extraCashDeltas: negateCashDeltas(action.extraCashDeltas),
+              adjustCardTxIds: aavsIds,
+            })
             unresolvePendingKeys(action.pendingKeys)
           } else {
-            setTransactions((prev) => {
-              const existing = new Set(prev.map((tx) => tx.id))
-              return [...action.txs.filter((tx) => !existing.has(tx.id)), ...prev]
-            })
+            setTransactions(
+              (prev) => {
+                const existing = new Set(prev.map((tx) => tx.id))
+                return [...allTxs.filter((tx) => !existing.has(tx.id)), ...prev]
+              },
+              {
+                extraCashDeltas: action.extraCashDeltas,
+                adjustCardTxIds: aavsIds,
+              }
+            )
             resolvePendingKeys(action.pendingKeys, "confirmed")
           }
           return
+        }
         case "pending-dismiss":
           if (direction === "undo") unresolvePendingKeys(action.pendingKeys)
           else resolvePendingKeys(action.pendingKeys, "dismissed")
@@ -992,9 +1204,7 @@ function useOsState() {
           const cashDelta = direction === "undo" ? action.due : -action.due
           const txStatus = direction === "undo" ? "Pending" : "Paid"
           setCreditCards((prev) => prev.map((c) => (c.id === cardTarget.id ? cardTarget : c)))
-          setCashAccounts((prev) =>
-            prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + cashDelta } : account))
-          )
+          setCashAccounts((prev) => applyCashPoolDeltas(prev, { saving: cashDelta }))
           if (settled.size > 0) {
             setTransactions(
               (prev) => prev.map((tx) => (settled.has(tx.id) ? { ...tx, status: txStatus } : tx)),
@@ -1007,9 +1217,7 @@ function useOsState() {
           const cardTarget = direction === "undo" ? action.prevCard : action.nextCard
           const cashDelta = direction === "undo" ? -action.maxBorrow : action.maxBorrow
           setCreditCards((prev) => prev.map((c) => (c.id === cardTarget.id ? cardTarget : c)))
-          setCashAccounts((prev) =>
-            prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + cashDelta } : account))
-          )
+          setCashAccounts((prev) => applyCashPoolDeltas(prev, { saving: cashDelta }))
           setBorrowLoanBalance((v) =>
             direction === "undo" ? Math.max(0, v - action.maxBorrow) : v + action.maxBorrow
           )
@@ -1021,6 +1229,21 @@ function useOsState() {
               { adjustBalances: false }
             )
           }
+          return
+        }
+        case "pool-transfer": {
+          const delta = direction === "undo" ? action.amount : -action.amount
+          setCashAccounts((prev) =>
+            applyCashPoolDeltas(prev, {
+              [action.from]: delta,
+              [action.to]: -delta,
+            })
+          )
+          return
+        }
+        case "pool-balance": {
+          const target = direction === "undo" ? action.prevBalance : action.nextBalance
+          setCashAccounts((prev) => setCashPoolBalance(prev, action.pool, target))
           return
         }
       }
@@ -1436,6 +1659,8 @@ function useOsState() {
     expenseCategories: expenseCategoriesView,
     cashAccounts,
     setCashAccounts,
+    octopusConfig,
+    setOctopusConfig,
     investmentAccounts,
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,

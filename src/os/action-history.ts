@@ -1,12 +1,31 @@
-import type { CreditCard, Transaction } from "@/os/types.ts"
+import type { CashPoolDeltas } from "@/os/cash-pools.ts"
+import type { CashPoolKey, CreditCard, Transaction } from "@/os/types.ts"
 
 export const MAX_ACTION_HISTORY = 30
 
 export type LedgerUndoAction =
-  | { type: "tx-add"; tx: Transaction; pendingKey?: string }
-  | { type: "tx-update"; before: Transaction; after: Transaction }
+  | {
+      type: "tx-add"
+      tx: Transaction
+      pendingKey?: string
+      extraTxs?: Transaction[]
+      extraCashDeltas?: CashPoolDeltas
+    }
+  | {
+      type: "tx-update"
+      before: Transaction
+      after: Transaction
+      extraTxs?: Transaction[]
+      extraCashDeltas?: CashPoolDeltas
+    }
   | { type: "tx-delete"; tx: Transaction; index: number }
-  | { type: "pending-confirm"; txs: Transaction[]; pendingKeys: string[] }
+  | {
+      type: "pending-confirm"
+      txs: Transaction[]
+      pendingKeys: string[]
+      extraTxs?: Transaction[]
+      extraCashDeltas?: CashPoolDeltas
+    }
   | { type: "pending-dismiss"; pendingKeys: string[] }
   | {
       type: "card-pay"
@@ -21,6 +40,18 @@ export type LedgerUndoAction =
       nextCard: CreditCard
       maxBorrow: number
       tx: Transaction
+    }
+  | {
+      type: "pool-transfer"
+      from: CashPoolKey
+      to: CashPoolKey
+      amount: number
+    }
+  | {
+      type: "pool-balance"
+      pool: CashPoolKey
+      prevBalance: number
+      nextBalance: number
     }
 
 export type ActionHistoryStatus = "applied" | "undone"
@@ -52,6 +83,8 @@ const VALID_TYPES = new Set<LedgerUndoAction["type"]>([
   "pending-dismiss",
   "card-pay",
   "card-borrow",
+  "pool-transfer",
+  "pool-balance",
 ])
 
 export function actionHistoryFromRow(row: ActionHistoryRow): ActionHistoryEntry | null {

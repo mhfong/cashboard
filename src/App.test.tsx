@@ -551,11 +551,11 @@ describe("CashBoard shell", () => {
     expect(disabledPayDue).toBeDisabled()
     expect(screen.queryByRole("button", { name: /Pay Now/ })).not.toBeInTheDocument()
 
-    // Hovering disabled Pay Due shows main reason and bullet point explaining shortfall
+    // Hovering disabled Pay Due shows main reason and bullet point explaining shortfall against Saving Account (HK$ 65,000)
     await user.hover(disabledPayDue.parentElement as HTMLElement)
     const payTip = screen.getByRole("tooltip")
     expect(within(payTip).getByText("Insufficient Cash")).toBeInTheDocument()
-    expect(within(payTip).getByText("Short HK$ 231,600")).toBeInTheDocument()
+    expect(within(payTip).getByText("Short HK$ 235,000")).toBeInTheDocument()
     await user.unhover(disabledPayDue.parentElement as HTMLElement)
 
     // Remaining credit is now negative (< maxBorrow 18,000), so Borrow is also disabled with preview
@@ -1089,5 +1089,70 @@ describe("CashBoard shell", () => {
     // Windows Shift+Ctrl+Z redoes again
     fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true })
     expect(within(screen.getByRole("table")).getByText("Shortcut Undo Coffee")).toBeInTheDocument()
+  })
+
+  it("manages 4 Cash Pools on Billing and enforces Real Cash, PayMe auto top-up, and Octopus AAVS", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+
+    const poolsSection = screen.getByRole("region", { name: "Cash Pools" })
+    expect(within(poolsSection).getByText("Saving Account")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("Octopus Card")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("PayMe Wallet")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("Real Cash")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("HK$ 68,400.00")).toBeInTheDocument()
+
+    // Transfer HK$ 500 from Saving Account to Real Cash (total Cash Flow stays HK$ 68,400.00)
+    await user.click(within(poolsSection).getByRole("button", { name: "Withdraw Cash" }))
+    await user.type(screen.getByLabelText(/Transfer Amount/), "500")
+    await user.click(screen.getByRole("button", { name: "Confirm Transfer" }))
+    expect(within(poolsSection).getByText("HK$ 64,500.00")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("HK$ 2,000.00")).toBeInTheDocument()
+    expect(within(poolsSection).getByText("HK$ 68,400.00")).toBeInTheDocument()
+
+    // Switch to Transactions: Real Cash expense above HK$ 2,000 must be blocked
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "Cash" }))
+    await user.type(screen.getByLabelText("Amount (HK$)"), "2500")
+    await user.type(screen.getByLabelText("Description"), "Too Much Cash")
+    expect(screen.getByRole("alert")).toHaveTextContent(/Insufficient Real Cash/)
+    expect(screen.getByRole("button", { name: "Add Transaction" })).toBeDisabled()
+
+    // Switch to PayMe: HK$ 2,000 exceeds HK$ 1,500 PayMe -> auto top-up HK$ 500 from Saving with no extra tx
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "PayMe" }))
+    await user.clear(screen.getByLabelText("Amount (HK$)"))
+    await user.type(screen.getByLabelText("Amount (HK$)"), "2000")
+    await user.clear(screen.getByLabelText("Description"))
+    await user.type(screen.getByLabelText("Description"), "PayMe Dinner")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    // Add Octopus expense HK$ 600 (> HK$ 400 Octopus) -> triggers HK$ 500 AAVS on HSBC Red (excluded from chart)
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "Octopus" }))
+    await user.type(screen.getByLabelText("Amount (HK$)"), "600")
+    await user.type(screen.getByLabelText("Description"), "Octopus Big Spend")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    const table = screen.getByRole("table")
+    expect(within(table).getByText("Octopus Big Spend")).toBeInTheDocument()
+    expect(within(table).getByText("Octopus Auto Add Value")).toBeInTheDocument()
+
+    // Return to Billing and verify exact updated pool balances:
+    // Saving = 64,500 - 500 (PayMe shortfall) = 64,000
+    // PayMe = 0
+    // Octopus = 400 + 500 - 600 = 300
+    // Real Cash = 2,000
+    // Total = 66,300
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
+    const updatedPools = screen.getByRole("region", { name: "Cash Pools" })
+    expect(within(updatedPools).getByText("HK$ 64,000.00")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("HK$ 300.00")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("HK$ 0.00")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("HK$ 2,000.00")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("HK$ 66,300.00")).toBeInTheDocument()
   })
 })

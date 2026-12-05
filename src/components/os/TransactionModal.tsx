@@ -4,9 +4,11 @@ import { DatePickerField } from "@/components/os/DatePickerField.tsx"
 import { DescriptionSuggestInput } from "@/components/os/DescriptionSuggestInput.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import { evaluateAmountFormula, isAmountFormula } from "@/os/amount-formula.ts"
+import { getCashPoolBalance, poolKeyForPaymentMethod, roundCents } from "@/os/cash-pools.ts"
+import { formatHkdDec } from "@/os/format.ts"
 import { resolveTransactionStatus } from "@/os/logic.ts"
 import { paymentMethodOptions } from "@/os/payment-methods.ts"
-import type { CreditCard, Transaction, TxDraft } from "@/os/types.ts"
+import type { CashAccount, CreditCard, OctopusPoolConfig, Transaction, TxDraft } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
 const TX_MODAL_CATEGORIES = [
@@ -31,6 +33,8 @@ export function TransactionModal({
   todayISO,
   transactions,
   creditCards,
+  cashAccounts,
+  octopusConfig,
   onChange,
   onClose,
   onSave,
@@ -40,6 +44,8 @@ export function TransactionModal({
   todayISO: string
   transactions: Transaction[]
   creditCards: CreditCard[]
+  cashAccounts: CashAccount[]
+  octopusConfig: OctopusPoolConfig
   onChange: (next: TxDraft) => void
   onClose: () => void
   onSave: () => void
@@ -59,6 +65,56 @@ export function TransactionModal({
     () => paymentMethodOptions(draft.source, creditCards),
     [draft.source, creditCards]
   )
+  const selectedPool = poolKeyForPaymentMethod(draft.source)
+  const prevPool = previousTx ? poolKeyForPaymentMethod(previousTx.source) : null
+  const effectivePoolBalance = selectedPool
+    ? roundCents(
+        getCashPoolBalance(cashAccounts, selectedPool) -
+          (previousTx && prevPool === selectedPool ? Number(previousTx.amount) || 0 : 0)
+      )
+    : null
+
+  const spendAmount =
+    draft.flow === "expense" && amountEvaluated !== null && amountEvaluated > 0
+      ? roundCents(amountEvaluated)
+      : 0
+  const isUnchangedEdit = Boolean(
+    previousTx &&
+      prevPool === selectedPool &&
+      roundCents(Number(previousTx.amount) || 0) === -spendAmount
+  )
+  const cashInsufficient = Boolean(
+    selectedPool === "cash" &&
+      spendAmount > 0 &&
+      !isUnchangedEdit &&
+      effectivePoolBalance !== null &&
+      roundCents(spendAmount - effectivePoolBalance) > 0
+  )
+  const paymeTopUpAmount =
+    selectedPool === "payme" &&
+    spendAmount > 0 &&
+    !isUnchangedEdit &&
+    effectivePoolBalance !== null &&
+    roundCents(spendAmount - Math.max(0, effectivePoolBalance)) > 0
+      ? roundCents(spendAmount - Math.max(0, effectivePoolBalance))
+      : 0
+  const linkedOctopusCard = octopusConfig.linkedCardId
+    ? creditCards.find((card) => card.id === octopusConfig.linkedCardId) ?? null
+    : null
+  const octopusShortfall =
+    selectedPool === "octopus" &&
+    spendAmount > 0 &&
+    !isUnchangedEdit &&
+    effectivePoolBalance !== null &&
+    roundCents(spendAmount - effectivePoolBalance) > 0
+      ? roundCents(spendAmount - effectivePoolBalance)
+      : 0
+  const octopusTopUpAmount =
+    octopusShortfall > 0 && linkedOctopusCard && octopusConfig.autoAddAmount > 0
+      ? roundCents(
+          Math.ceil(octopusShortfall / octopusConfig.autoAddAmount) * octopusConfig.autoAddAmount
+        )
+      : 0
 
   return (
     <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
@@ -197,6 +253,33 @@ export function TransactionModal({
                 })
               }
             />
+            {selectedPool === "cash" && draft.flow === "expense" && effectivePoolBalance !== null ? (
+              cashInsufficient ? (
+                <div role="alert" className="mt-2 rounded-lg border border-accent-red/50 bg-accent-red/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-red">
+                  Insufficient Real Cash ({formatHkdDec(effectivePoolBalance)} available, need {formatHkdDec(spendAmount)}). Withdraw from Saving Account on Billing first.
+                </div>
+              ) : (
+                <div className="mt-1.5 font-mono text-[10px] font-normal text-[#64748b] tabular-nums">
+                  Real Cash available: {formatHkdDec(effectivePoolBalance)}
+                </div>
+              )
+            ) : null}
+            {paymeTopUpAmount > 0 && effectivePoolBalance !== null ? (
+              <div className="mt-2 rounded-lg border border-accent-purple/40 bg-accent-purple/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-purple tabular-nums">
+                PayMe ({formatHkdDec(effectivePoolBalance)}) will auto top-up {formatHkdDec(paymeTopUpAmount)} from Saving Account.
+              </div>
+            ) : null}
+            {octopusShortfall > 0 && effectivePoolBalance !== null ? (
+              octopusTopUpAmount > 0 && linkedOctopusCard ? (
+                <div className="mt-2 rounded-lg border border-accent-orange/40 bg-accent-orange/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-orange tabular-nums">
+                  Octopus ({formatHkdDec(effectivePoolBalance)}) will auto add {formatHkdDec(octopusTopUpAmount)} via {linkedOctopusCard.name}.
+                </div>
+              ) : (
+                <div className="mt-2 rounded-lg border border-subtle bg-elevated/60 px-3 py-2 font-mono text-[11px] font-normal text-[#94a3b8] tabular-nums">
+                  Octopus ({formatHkdDec(effectivePoolBalance)}) is below this amount. Link a card in Billing → Cash Pools for auto add value.
+                </div>
+              )
+            ) : null}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-subtle pt-2">
             {draft.id ? (
@@ -216,7 +299,18 @@ export function TransactionModal({
             ) : <span />}
             <div className="ml-auto flex items-center gap-2">
               <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={onClose}>Cancel</button>
-              <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]">{draft.id ? "Save Changes" : "Add Transaction"}</button>
+              <button
+                type="submit"
+                disabled={cashInsufficient}
+                className={cn(
+                  "rounded-lg px-3.5 py-1.5 font-semibold",
+                  cashInsufficient
+                    ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                    : "cursor-pointer bg-accent-orange text-[#13151a] hover:bg-[#eda772]"
+                )}
+              >
+                {draft.id ? "Save Changes" : "Add Transaction"}
+              </button>
             </div>
           </div>
         </form>

@@ -9,7 +9,17 @@ export type IbPerfRange = "1M" | "3M" | "YTD" | "1Y"
 export type IbMarket = "All" | "US" | "HK" | "ETF"
 export type BillStatus = "Due Soon" | "Scheduled" | "Paid"
 
-export type CashAccount = { id: string; name: string; balance: number }
+export type CashPoolKey = "saving" | "octopus" | "payme" | "cash"
+export type CashAccount = {
+  id: string
+  name: string
+  balance: number
+  poolKey?: CashPoolKey
+}
+export type OctopusPoolConfig = {
+  linkedCardId: string | null
+  autoAddAmount: number
+}
 export type InvestmentAccount = { id: string; name: string; balance: number }
 
 export type LedgerAccount = {

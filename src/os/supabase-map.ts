@@ -1,3 +1,4 @@
+import { CASH_POOL_META, CASH_POOL_ORDER, poolKeyForAccount, poolKeyForPaymentMethod } from "@/os/cash-pools.ts"
 import { parseLedgerDate } from "@/os/ledger-import.ts"
 import {
   canonicalCategory,
@@ -203,13 +204,18 @@ export function rowFromCreditAccount(account: LedgerAccount, ownerId: string): C
 }
 
 export function cashAccountsFrom(accounts: LedgerAccount[]): CashAccount[] {
-  return accounts
+  const rows = accounts
     .filter((account) => accountGroup(account.kind) === "cash")
     .map((account) => ({
       id: account.id,
+      poolKey: poolKeyForAccount(account),
       name: account.displayName || account.productName || "Cash",
       balance: account.bookBalance ?? 0,
     }))
+  rows.sort(
+    (a, b) => CASH_POOL_ORDER.indexOf(a.poolKey) - CASH_POOL_ORDER.indexOf(b.poolKey)
+  )
+  return rows
 }
 
 export function investmentAccountsFrom(accounts: LedgerAccount[]): InvestmentAccount[] {
@@ -235,11 +241,13 @@ export function withCashBalances(accounts: LedgerAccount[], cash: CashAccount[])
   })
   for (const row of cash) {
     if (next.some((account) => account.id === row.id)) continue
-    const name = row.name || "Cash"
+    const poolKey = poolKeyForAccount(row)
+    const meta = CASH_POOL_META[poolKey]
+    const name = row.name || meta.label
     next.push({
       id: row.id,
       kind: "cash",
-      slug: ledgerSlug(name, row.id),
+      slug: row.poolKey ? meta.slug : ledgerSlug(name, row.id),
       institution: name,
       productName: name,
       displayName: name,
@@ -359,8 +367,6 @@ export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardR
   }
 }
 
-const BANK_CASH_METHODS = new Set(["fps", "payme", "octopus", "cash"])
-
 export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): LedgerAccount | undefined {
   if (tx.accountId) {
     const byId = accounts.find((account) => account.id === tx.accountId)
@@ -368,14 +374,19 @@ export function linkedAccount(tx: Transaction, accounts: LedgerAccount[]): Ledge
   }
   const label = canonicalPaymentMethod(tx.source).trim().toLowerCase()
   if (!label) return undefined
+  const poolKey = poolKeyForPaymentMethod(label)
+  if (poolKey) {
+    const cashAccounts = accounts.filter((account) => accountGroup(account.kind) === "cash")
+    const byPool =
+      cashAccounts.find((account) => poolKeyForAccount(account) === poolKey && account.isActive) ??
+      cashAccounts.find((account) => poolKeyForAccount(account) === poolKey)
+    if (byPool) return byPool
+    const fallbackSaving =
+      cashAccounts.find((account) => account.isActive) ?? cashAccounts[0]
+    if (fallbackSaving) return fallbackSaving
+  }
   const exact = accounts.find((account) => account.displayName.trim().toLowerCase() === label)
   if (exact) return exact
-  if (BANK_CASH_METHODS.has(label)) {
-    return (
-      accounts.find((account) => accountGroup(account.kind) === "cash" && account.isActive) ??
-      accounts.find((account) => accountGroup(account.kind) === "cash")
-    )
-  }
   return undefined
 }
 
