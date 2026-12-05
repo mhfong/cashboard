@@ -110,6 +110,16 @@ export function formatQuote(ccy: string, value: number): string {
   return `${code} ${abs}`
 }
 
+export function formatHkdDec(value: number): string {
+  const num = Math.round((Number(value) || 0) * 100) / 100
+  if (amountsHidden) return num < 0 ? `-HK$ ${MASKED_AMOUNT}` : `HK$ ${MASKED_AMOUNT}`
+  const abs = Math.abs(num).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return `${num < 0 ? "-HK$ " : "HK$ "}${abs}`
+}
+
 export function formatSignedHkdDec(value: number): string {
   const num = Number(value) || 0
   if (amountsHidden) {

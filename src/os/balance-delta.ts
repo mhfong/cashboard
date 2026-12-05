@@ -131,3 +131,16 @@ export function applyTransactionBalanceDelta(
   }
   return { accounts: accountsOut, cards: cardsOut }
 }
+
+export function applyCardDeltaForTxIds(
+  prev: Transaction[],
+  next: Transaction[],
+  cards: CreditCard[],
+  txIds?: readonly string[]
+): CreditCard[] {
+  if (!txIds?.length) return cards
+  const filter = new Set(txIds)
+  const prevFiltered = prev.filter((tx) => filter.has(tx.id))
+  const nextFiltered = next.filter((tx) => filter.has(tx.id))
+  return applyTransactionBalanceDelta(prevFiltered, nextFiltered, [], cards).cards
+}

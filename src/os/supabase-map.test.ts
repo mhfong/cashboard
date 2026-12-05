@@ -265,7 +265,9 @@ describe("supabase mapping", () => {
       },
     ]
     const accounts = rows.map((row) => accountFromRow(row)).filter((account): account is LedgerAccount => Boolean(account))
-    expect(cashAccountsFrom(accounts)).toEqual([{ id: rows[0]!.id, name: "HSBC Checking", balance: 420.5 }])
+    expect(cashAccountsFrom(accounts)).toEqual([
+      { id: rows[0]!.id, poolKey: "saving", name: "HSBC Checking", balance: 420.5 },
+    ])
     expect(investmentAccountsFrom(accounts)).toEqual([{ id: rows[1]!.id, name: "IBKR", balance: 80 }])
     const paid = withCashBalances(accounts, [{ id: rows[0]!.id, name: "HSBC Checking", balance: 400 }])
     expect(paid.find((account) => account.id === rows[0]!.id)?.bookBalance).toBe(400)

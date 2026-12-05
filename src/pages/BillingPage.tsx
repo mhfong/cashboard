@@ -1,7 +1,9 @@
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { BillingCardItem } from "@/components/os/BillingCardItem.tsx"
+import { CashPoolsSection } from "@/components/os/CashPoolsSection.tsx"
 import { CreditTimeline } from "@/components/os/CreditTimeline.tsx"
+import { applyCashPoolDeltas, getCashPoolBalance } from "@/os/cash-pools.ts"
 import { addMonthsIso, formatHkdInt } from "@/os/format.ts"
 import {
   borrowDescriptionForCard,
@@ -20,11 +22,12 @@ import type { CreditCard } from "@/os/types.ts"
 
 export function BillingPage() {
   const os = useOs()
+  const savingBalance = getCashPoolBalance(os.cashAccounts, "saving")
 
   function payCard(card: CreditCard) {
     if (!os.ensureEditable()) return
     const due = getCardStatementDue(card)
-    if (due <= 0 || os.kpis.totalCash < due) return
+    if (due <= 0 || savingBalance < due) return
     const prevCard = card
     const cutDate = card.statementDate.trim()
     const cardKey = canonicalPaymentMethod(card.name).toLowerCase()
@@ -52,9 +55,7 @@ export function BillingPage() {
     }
     const writes = [
       os.setCreditCards((prev) => prev.map((c) => (c.id === card.id ? nextCard : c))),
-      os.setCashAccounts((prev) =>
-        prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance - due } : account))
-      ),
+      os.setCashAccounts((prev) => applyCashPoolDeltas(prev, { saving: -due })),
       ...(settledIds.size > 0
         ? [
             os.setTransactions(
@@ -106,9 +107,7 @@ export function BillingPage() {
     }
     const writes = [
       os.setCreditCards((prev) => prev.map((c) => (c.id === card.id ? nextCard : c))),
-      os.setCashAccounts((prev) =>
-        prev.map((account, i) => (i === 0 ? { ...account, balance: account.balance + maxBorrow } : account))
-      ),
+      os.setCashAccounts((prev) => applyCashPoolDeltas(prev, { saving: maxBorrow })),
       os.setBorrowLoanBalance((v) => v + maxBorrow),
       os.setTransactions((prev) => [borrowTx, ...prev], { adjustBalances: false }),
     ]
@@ -236,7 +235,7 @@ export function BillingPage() {
             <BillingCardItem
               key={card.id}
               card={card}
-              availableCash={os.kpis.totalCash}
+              availableCash={savingBalance}
               borrowCheck={evaluateCardBorrow(card, os.transactions, os.todayISO)}
               transactions={os.transactions}
               onEdit={() => openEdit(card)}
@@ -247,6 +246,8 @@ export function BillingPage() {
           ))}
         </div>
       </section>
+
+      <CashPoolsSection />
 
       <CreditTimeline />
 

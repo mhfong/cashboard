@@ -14,8 +14,10 @@ export const TODAY_ISO = "2026-11-23"
 export const DEFAULT_DISPLAY_NAME = "Owen Pang"
 
 export const CASH_ACCOUNTS: CashAccount[] = [
-  { id: "chk-hsbc", name: "HSBC Checking", balance: 42400 },
-  { id: "sav-mox", name: "Mox Savings Vault", balance: 26000 },
+  { id: "pool-saving", poolKey: "saving", name: "Saving Account", balance: 65000 },
+  { id: "pool-octopus", poolKey: "octopus", name: "Octopus", balance: 400 },
+  { id: "pool-payme", poolKey: "payme", name: "PayMe", balance: 1500 },
+  { id: "pool-cash", poolKey: "cash", name: "Real Cash", balance: 1500 },
 ]
 
 export const INVESTMENT_ACCOUNTS: InvestmentAccount[] = [

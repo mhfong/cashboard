@@ -7,6 +7,10 @@ import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import { PendingConfirmationsCard } from "@/components/os/PendingConfirmationsCard.tsx"
 import { TransactionModal } from "@/components/os/TransactionModal.tsx"
 import { evaluateAmountFormula } from "@/os/amount-formula.ts"
+import {
+  planEditTransactionCashEffects,
+  planNewTransactionsCashEffects,
+} from "@/os/cash-pools.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, formatTimeHm, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, isExcludedKpiCategory, nextTxId, resolveTransactionStatus } from "@/os/logic.ts"
@@ -213,14 +217,33 @@ export function TransactionsPage() {
         excludeFromChart: Boolean(snapshot.excludeFromChart) || isExcludedKpiCategory(nextCategory),
         accountId: sourceChanged ? null : snapshot.accountId,
       }
-      const pending = os.setTransactions((prev) =>
-        prev.map((tx) => (tx.id === draft.id ? updatedTx : tx))
+      const plan = planEditTransactionCashEffects({
+        before: snapshot,
+        after: updatedTx,
+        existingTransactions: os.transactions,
+        cashAccounts: os.cashAccounts,
+        creditCards: os.creditCards,
+        octopusConfig: os.octopusConfig,
+      })
+      if (!plan.ok) {
+        os.toast("Insufficient Real Cash", plan.error, "badge-red")
+        return
+      }
+      const pending = os.setTransactions(
+        (prev) => [...plan.extraTxs, ...prev.map((tx) => (tx.id === draft.id ? updatedTx : tx))],
+        {
+          extraCashDeltas: plan.extraCashDeltas,
+          adjustCardTxIds: plan.extraTxs.map((tx) => tx.id),
+        }
       )
       os.afterPersist(pending, () => {
-        os.recordAction("Transaction Updated", draft.description, "badge-blue", {
+        const suffix = plan.notes.length ? ` · ${plan.notes.join(" · ")}` : ""
+        os.recordAction("Transaction Updated", `${draft.description}${suffix}`, "badge-blue", {
           type: "tx-update",
           before: snapshot,
           after: updatedTx,
+          ...(plan.extraTxs.length ? { extraTxs: plan.extraTxs } : {}),
+          ...(plan.extraCashDeltas ? { extraCashDeltas: plan.extraCashDeltas } : {}),
         })
         os.setTxModal(null)
       })
@@ -245,17 +268,34 @@ export function TransactionsPage() {
       createdAt: draft.pendingCreatedAt ?? new Date().toISOString(),
       excludeFromChart: isExcludedKpiCategory(nextCategory),
     }
-    const pending = os.setTransactions((prev) => [createdTx, ...prev])
+    const plan = planNewTransactionsCashEffects({
+      incomingTxs: [createdTx],
+      existingTransactions: os.transactions,
+      cashAccounts: os.cashAccounts,
+      creditCards: os.creditCards,
+      octopusConfig: os.octopusConfig,
+    })
+    if (!plan.ok) {
+      os.toast("Insufficient Real Cash", plan.error, "badge-red")
+      return
+    }
+    const pending = os.setTransactions((prev) => [createdTx, ...plan.extraTxs, ...prev], {
+      extraCashDeltas: plan.extraCashDeltas,
+      adjustCardTxIds: plan.extraTxs.map((tx) => tx.id),
+    })
     if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey], "confirmed")
     os.afterPersist(pending, () => {
+      const suffix = plan.notes.length ? ` · ${plan.notes.join(" · ")}` : ""
       os.recordAction(
         "Transaction Added",
-        `${draft.description} (${formatSignedHkdDec(signed)})`,
+        `${draft.description} (${formatSignedHkdDec(signed)})${suffix}`,
         signed > 0 ? "badge-green" : "badge-orange",
         {
           type: "tx-add",
           tx: createdTx,
           ...(resolvedPendingKey ? { pendingKey: resolvedPendingKey } : {}),
+          ...(plan.extraTxs.length ? { extraTxs: plan.extraTxs } : {}),
+          ...(plan.extraCashDeltas ? { extraCashDeltas: plan.extraCashDeltas } : {}),
         }
       )
       os.setTxModal(null)
@@ -361,19 +401,36 @@ export function TransactionsPage() {
       createdTxs.push(tx)
       running = [tx, ...running]
     }
+    const plan = planNewTransactionsCashEffects({
+      incomingTxs: createdTxs,
+      existingTransactions: os.transactions,
+      cashAccounts: os.cashAccounts,
+      creditCards: os.creditCards,
+      octopusConfig: os.octopusConfig,
+    })
+    if (!plan.ok) {
+      os.toast("Insufficient Real Cash", plan.error, "badge-red")
+      return
+    }
     const keys = itemsToConfirm.map((item) => item.key)
-    const pending = os.setTransactions((prev) => [...createdTxs, ...prev])
+    const pending = os.setTransactions((prev) => [...createdTxs, ...plan.extraTxs, ...prev], {
+      extraCashDeltas: plan.extraCashDeltas,
+      adjustCardTxIds: plan.extraTxs.map((tx) => tx.id),
+    })
     os.resolvePendingKeys(keys, "confirmed")
     os.afterPersist(pending, () => {
       const single = itemsToConfirm.length === 1 ? itemsToConfirm[0] : null
+      const suffix = plan.notes.length ? ` · ${plan.notes.join(" · ")}` : ""
       os.recordAction(
         single ? "Transaction Confirmed" : `${itemsToConfirm.length} Transactions Confirmed`,
-        single ? `${single.description} (${formatSignedHkdDec(single.amount)})` : "Added to ledger",
+        `${single ? `${single.description} (${formatSignedHkdDec(single.amount)})` : "Added to ledger"}${suffix}`,
         "badge-green",
         {
           type: "pending-confirm",
           txs: createdTxs,
           pendingKeys: keys,
+          ...(plan.extraTxs.length ? { extraTxs: plan.extraTxs } : {}),
+          ...(plan.extraCashDeltas ? { extraCashDeltas: plan.extraCashDeltas } : {}),
         }
       )
     })
@@ -746,6 +803,8 @@ export function TransactionsPage() {
           todayISO={os.todayISO}
           transactions={os.transactions}
           creditCards={os.creditCards}
+          cashAccounts={os.cashAccounts}
+          octopusConfig={os.octopusConfig}
           onChange={os.setTxModal}
           onClose={() => os.setTxModal(null)}
           onSave={saveTx}
