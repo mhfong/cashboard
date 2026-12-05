@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { computePendingConfirmations } from "@/os/pending-confirmations.ts"
+import {
+  computePendingConfirmations,
+  shortcutKeyForId,
+  shortcutRemoteIdFromKey,
+} from "@/os/pending-confirmations.ts"
 import type { Transaction } from "@/os/types.ts"
 
 const HISTORY_TXS: Transaction[] = [
@@ -84,5 +88,43 @@ describe("computePendingConfirmations", () => {
       dismissedKeys: ["monthly-bill:2026-12:netflix", "monthly-bill:2026-12:youtube"],
     })
     expect(res.items.map((i) => i.description)).toEqual(["clubsim", "icloud"])
+  })
+
+  it("prepends external iPhone Shortcut items ahead of scheduled drafts in newest-first order", () => {
+    const k1 = shortcutKeyForId("abc-1")
+    const k2 = shortcutKeyForId("abc-2")
+    expect(shortcutRemoteIdFromKey(k1)).toBe("abc-1")
+    expect(shortcutRemoteIdFromKey("monthly-bill:2026-12:netflix")).toBeNull()
+
+    const res = computePendingConfirmations({
+      transactions: HISTORY_TXS,
+      todayISO: "2026-12-05",
+      incomeDay: 28,
+      externalItems: [
+        {
+          key: k1,
+          remoteId: "abc-1",
+          sourceKind: "shortcut",
+          ruleBadge: "iPhone Shortcut",
+          date: "2026-12-05",
+          description: "7-Eleven",
+          category: "Food",
+          amount: -24,
+          source: "Octopus",
+        },
+        {
+          key: k2,
+          remoteId: "abc-2",
+          sourceKind: "shortcut",
+          ruleBadge: "iPhone Shortcut",
+          date: "2026-12-05",
+          description: "Starbucks",
+          category: "Food",
+          amount: -45,
+          source: "HSBC Red",
+        },
+      ],
+    })
+    expect(res.items.slice(0, 2).map((i) => i.description)).toEqual(["7-Eleven", "Starbucks"])
   })
 })

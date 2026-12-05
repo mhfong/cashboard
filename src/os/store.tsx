@@ -35,7 +35,14 @@ import {
   prepareCreditAccounts,
   withCashBalances,
 } from "@/os/supabase-map.ts"
-import { loadLedger, persistAccounts, persistCreditCards, persistTransactions } from "@/os/supabase-sync.ts"
+import {
+  fetchPendingInbox,
+  loadLedger,
+  persistAccounts,
+  persistCreditCards,
+  persistTransactions,
+  updatePendingInboxStatus,
+} from "@/os/supabase-sync.ts"
 import {
   computeKpis,
   evaluateFinancialHealth,
@@ -44,7 +51,9 @@ import {
 import {
   computePendingConfirmations,
   readDismissedPendingKeys,
+  shortcutRemoteIdFromKey,
   writeDismissedPendingKeys,
+  type PendingConfirmation,
 } from "@/os/pending-confirmations.ts"
 import type { LedgerSnapshot } from "@/os/supabase-sync.ts"
 import type {
@@ -236,6 +245,9 @@ function useOsState() {
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
   const [todayISO, setTodayISO] = useState(supabaseEnabled ? hongKongTodayIso() : TODAY_ISO)
   const [dismissedPendingKeys, setDismissedPendingKeysState] = useState<string[]>([])
+  const [remotePendingItems, setRemotePendingItems] = useState<PendingConfirmation[]>([])
+  const [refreshingPending, setRefreshingPending] = useState(false)
+  const resolvedRemoteSnapshotRef = useRef(new Map<string, PendingConfirmation>())
   const [viewEpoch, setViewEpoch] = useState(0)
   const [undoStack, setUndoStack] = useState<{ id: number; label: string; undo: () => void }[]>([])
   const persistReady = useRef(false)
@@ -508,6 +520,8 @@ function useOsState() {
         setBorrowLoanBalanceState(0)
         setBillsState([])
         setDismissedPendingKeysState([])
+        setRemotePendingItems([])
+        resolvedRemoteSnapshotRef.current.clear()
         clearUndoHistory()
         setAuthReady(true)
         return
@@ -524,10 +538,14 @@ function useOsState() {
         return
       }
       try {
-        const ledger = await loadLedger(nextSession.user.id)
+        const [ledger, inbox] = await Promise.all([
+          loadLedger(nextSession.user.id),
+          fetchPendingInbox(nextSession.user.id),
+        ])
         if (cancelled) return
         loadedFor = userId
         adoptLedger(ledger)
+        setRemotePendingItems(inbox)
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -657,28 +675,113 @@ function useOsState() {
     [cashAccounts, creditCards, bills, transactions, incomeDay, todayISO]
   )
 
-  const resolvePendingKeys = useCallback((keysToAdd: readonly string[]) => {
-    if (!keysToAdd.length) return
-    setDismissedPendingKeysState((prev) => {
-      const next = [...new Set([...prev, ...keysToAdd])]
-      if (supabaseEnabled && userIdRef.current) {
-        writeDismissedPendingKeys(userIdRef.current, next)
-      }
-      return next
-    })
+  const refreshPendingInbox = useCallback(async () => {
+    const userId = userIdRef.current
+    if (!supabaseEnabled || !userId || !ledgerReadyRef.current) return
+    setRefreshingPending(true)
+    try {
+      const inbox = await fetchPendingInbox(userId)
+      if (mountedRef.current) setRemotePendingItems(inbox)
+    } finally {
+      if (mountedRef.current) setRefreshingPending(false)
+    }
   }, [supabaseEnabled])
 
-  const unresolvePendingKeys = useCallback((keysToRemove: readonly string[]) => {
-    if (!keysToRemove.length) return
-    const removeSet = new Set(keysToRemove)
-    setDismissedPendingKeysState((prev) => {
-      const next = prev.filter((k) => !removeSet.has(k))
-      if (supabaseEnabled && userIdRef.current) {
-        writeDismissedPendingKeys(userIdRef.current, next)
+  useEffect(() => {
+    if (!supabaseEnabled) return
+    const onResume = () => {
+      if (document.visibilityState === "visible") void refreshPendingInbox()
+    }
+    const onFocus = () => {
+      void refreshPendingInbox()
+    }
+    document.addEventListener("visibilitychange", onResume)
+    window.addEventListener("focus", onFocus)
+    return () => {
+      document.removeEventListener("visibilitychange", onResume)
+      window.removeEventListener("focus", onFocus)
+    }
+  }, [refreshPendingInbox, supabaseEnabled])
+
+  const resolvePendingKeys = useCallback(
+    (keysToAdd: readonly string[], status: "confirmed" | "dismissed" = "dismissed") => {
+      if (!keysToAdd.length) return
+      const localKeys: string[] = []
+      const remoteIds: string[] = []
+      for (const key of keysToAdd) {
+        const rid = shortcutRemoteIdFromKey(key)
+        if (rid) remoteIds.push(rid)
+        else localKeys.push(key)
       }
-      return next
-    })
-  }, [supabaseEnabled])
+      if (localKeys.length) {
+        setDismissedPendingKeysState((prev) => {
+          const next = [...new Set([...prev, ...localKeys])]
+          if (supabaseEnabled && userIdRef.current) {
+            writeDismissedPendingKeys(userIdRef.current, next)
+          }
+          return next
+        })
+      }
+      if (remoteIds.length) {
+        const idSet = new Set(remoteIds)
+        setRemotePendingItems((prev) => {
+          for (const item of prev) {
+            if (item.remoteId && idSet.has(item.remoteId)) {
+              resolvedRemoteSnapshotRef.current.set(item.remoteId, item)
+            }
+          }
+          return prev.filter((item) => !item.remoteId || !idSet.has(item.remoteId))
+        })
+        const userId = userIdRef.current
+        if (supabaseEnabled && userId) {
+          void updatePendingInboxStatus(userId, remoteIds, status).catch(() => {
+            void refreshPendingInbox()
+          })
+        }
+      }
+    },
+    [refreshPendingInbox, supabaseEnabled]
+  )
+
+  const unresolvePendingKeys = useCallback(
+    (keysToRemove: readonly string[]) => {
+      if (!keysToRemove.length) return
+      const localSet = new Set<string>()
+      const remoteIds: string[] = []
+      for (const key of keysToRemove) {
+        const rid = shortcutRemoteIdFromKey(key)
+        if (rid) remoteIds.push(rid)
+        else localSet.add(key)
+      }
+      if (localSet.size) {
+        setDismissedPendingKeysState((prev) => {
+          const next = prev.filter((k) => !localSet.has(k))
+          if (supabaseEnabled && userIdRef.current) {
+            writeDismissedPendingKeys(userIdRef.current, next)
+          }
+          return next
+        })
+      }
+      if (remoteIds.length) {
+        const restored = remoteIds
+          .map((id) => resolvedRemoteSnapshotRef.current.get(id))
+          .filter((item): item is PendingConfirmation => Boolean(item))
+        if (restored.length) {
+          setRemotePendingItems((prev) => {
+            const existing = new Set(prev.map((item) => item.key))
+            return [...restored.filter((item) => !existing.has(item.key)), ...prev]
+          })
+        }
+        const userId = userIdRef.current
+        if (supabaseEnabled && userId) {
+          void updatePendingInboxStatus(userId, remoteIds, "pending").catch(() => {
+            void refreshPendingInbox()
+          })
+        }
+      }
+    },
+    [refreshPendingInbox, supabaseEnabled]
+  )
 
   const pendingConfirmationState = useMemo(
     () =>
@@ -687,8 +790,9 @@ function useOsState() {
         todayISO,
         incomeDay,
         dismissedKeys: dismissedPendingKeys,
+        externalItems: remotePendingItems,
       }),
-    [transactions, todayISO, incomeDay, dismissedPendingKeys]
+    [transactions, todayISO, incomeDay, dismissedPendingKeys, remotePendingItems]
   )
 
   const dismissToast = useCallback((id: number) => {
@@ -1029,6 +1133,8 @@ function useOsState() {
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,
     pendingConfirmations: pendingConfirmationState.items,
+    refreshPendingInbox,
+    refreshingPending,
     resolvePendingKeys,
     unresolvePendingKeys,
   }

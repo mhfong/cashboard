@@ -38,6 +38,7 @@ data/*
 *.pfx
 *.crt
 *.sql
+!supabase/migrations/*.sql
 *.sqlite
 *.sqlite3
 *.db

@@ -7,6 +7,7 @@ import {
   resolveCardCycleDates,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
+import { shortcutKeyForId, type PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { hongKongTodayIso, newRecordId } from "@/os/supabase.ts"
 import type {
   CashAccount,
@@ -82,6 +83,22 @@ export type TransactionRow = {
   exclude_from_chart: boolean
   match_group_id: string | null
   created_at?: string | null
+}
+
+export type PendingTransactionRow = {
+  id: string
+  owner_id: string
+  source_kind?: string | null
+  status?: string | null
+  type?: string | null
+  trans_date: string
+  amount: number
+  description: string
+  category?: string | null
+  payment_method?: string | null
+  raw_text?: string | null
+  created_at?: string | null
+  resolved_at?: string | null
 }
 
 function asNumber(value: unknown): number {
@@ -465,6 +482,31 @@ export function sameTransaction(a: Transaction, b: Transaction): boolean {
     (a.accountId ?? null) === (b.accountId ?? null) &&
     (a.originalDescription ?? null) === (b.originalDescription ?? null)
   )
+}
+
+export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingConfirmation | null {
+  const id = String(row.id ?? "").trim()
+  const date =
+    isoOrNull(row.trans_date) ??
+    parseLedgerDate(String(row.trans_date ?? "")) ??
+    dayFromTimestamp(String(row.trans_date ?? "")) ??
+    ""
+  const abs = Math.abs(asNumber(row.amount))
+  if (!id || !date || abs <= 0) return null
+  const type = String(row.type ?? "").trim().toLowerCase() === "income" ? "income" : "expense"
+  const description = String(row.description ?? "").trim() || "Shortcut Payment"
+  const category = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
+  return {
+    key: shortcutKeyForId(id),
+    remoteId: id,
+    sourceKind: "shortcut",
+    ruleBadge: "iPhone Shortcut",
+    date,
+    description,
+    category,
+    amount: type === "income" ? abs : -abs,
+    source: canonicalPaymentMethod(String(row.payment_method ?? "")),
+  }
 }
 
 export function sameCreditCard(a: CreditCard, b: CreditCard): boolean {
