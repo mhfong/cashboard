@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { Outlet, useNavigate } from "react-router"
-import { CommandPalette } from "@/components/os/CommandPalette.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
 import { PullToRefresh } from "@/components/os/PullToRefresh.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
@@ -10,8 +9,6 @@ import { useOs } from "@/os/store.tsx"
 export function AppShell() {
   const navigate = useNavigate()
   const {
-    paletteOpen,
-    setPaletteOpen,
     setTxDrawerId,
     setCardModal,
     cardModal,
@@ -26,11 +23,7 @@ export function AppShell() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault()
-        setPaletteOpen(!paletteOpen)
-      } else if (event.key === "Escape") {
-        setPaletteOpen(false)
+      if (event.key === "Escape") {
         setTxDrawerId(null)
         setCardModal(null)
         setTxModal(null)
@@ -39,7 +32,7 @@ export function AppShell() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [paletteOpen, setPaletteOpen, setTxDrawerId, setCardModal, setTxModal])
+  }, [setTxDrawerId, setCardModal, setTxModal])
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
@@ -63,11 +56,10 @@ export function AppShell() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <ShellHeader onMenu={() => setMenuOpen(true)} />
-        <PullToRefresh disabled={menuOpen || paletteOpen || Boolean(txDrawerId || cardModal || txModal)} />
+        <PullToRefresh disabled={menuOpen || Boolean(txDrawerId || cardModal || txModal)} />
         <Outlet key={viewEpoch} />
       </div>
       <MobileFab />
-      <CommandPalette />
     </div>
   )
 }

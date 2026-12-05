@@ -1,4 +1,4 @@
-import { addDaysIso } from "@/os/format.ts"
+import { addDaysIso, addMonthsIso } from "@/os/format.ts"
 import { canonicalCategory, monthlyIncomeDateForMonth } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import type { Transaction } from "@/os/types.ts"
@@ -82,6 +82,31 @@ export function writeDismissedPendingKeys(scope: string, keys: readonly string[]
   } catch {
     // ignore storage errors
   }
+}
+
+const KEY_MONTH_RE = /:(\d{4}-\d{2})(?::|$)/
+const MAX_DISMISSED_KEYS = 100
+
+/** Deduplicates dismissed pending keys and drops scheduled keys older than 12 months. */
+export function pruneDismissedPendingKeys(
+  keys: readonly string[],
+  todayISO?: string
+): string[] {
+  const curYM = todayISO && /^\d{4}-\d{2}-\d{2}$/.test(todayISO) ? todayISO.slice(0, 7) : ""
+  const cutoffYM = curYM ? addMonthsIso(`${curYM}-01`, -12).slice(0, 7) : ""
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of keys) {
+    const key = typeof raw === "string" ? raw.trim() : ""
+    if (!key || seen.has(key)) continue
+    if (cutoffYM) {
+      const m = KEY_MONTH_RE.exec(key)?.[1]
+      if (m && m < cutoffYM) continue
+    }
+    seen.add(key)
+    out.push(key)
+  }
+  return out.length > MAX_DISMISSED_KEYS ? out.slice(-MAX_DISMISSED_KEYS) : out
 }
 
 type DescGroup = {

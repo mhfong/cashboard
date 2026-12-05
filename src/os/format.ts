@@ -1,3 +1,15 @@
+const MASKED_AMOUNT = "•••••"
+const MASKED_COMPACT = "•••"
+let amountsHidden = false
+
+export function setAmountsHidden(hidden: boolean): void {
+  amountsHidden = Boolean(hidden)
+}
+
+export function isAmountsHidden(): boolean {
+  return amountsHidden
+}
+
 function formatHkdAbs(value: number): { num: number; absStr: string } {
   const num = Math.round((Number(value) || 0) * 100) / 100
   const whole = Number.isInteger(num)
@@ -9,26 +21,40 @@ function formatHkdAbs(value: number): { num: number; absStr: string } {
 }
 
 export function formatHkdInt(value: number): string {
+  if (amountsHidden) return (Number(value) || 0) < 0 ? `-HK$ ${MASKED_AMOUNT}` : `HK$ ${MASKED_AMOUNT}`
   const { num, absStr } = formatHkdAbs(value)
   return (num < 0 ? "-HK$ " : "HK$ ") + absStr
 }
 
 export function formatHkdIntRaw(value: number): string {
+  if (amountsHidden) return `HK$ ${MASKED_AMOUNT}`
   return `HK$ ${formatHkdAbs(value).absStr}`
 }
 
 export function formatComboNet(net: number): string {
+  if (amountsHidden) return `${net >= 0 ? "+" : "-"}HK$ ${MASKED_AMOUNT}`
   return `${net >= 0 ? "+" : ""}${formatHkdIntRaw(net)}`
 }
 
 export function formatCompactCalendarHkd(amount: number, signedPrefix: string): string {
-  const abs = Math.abs(Number(amount) || 0)
   const prefix = signedPrefix || "-"
+  if (amountsHidden) return `${prefix}$${MASKED_COMPACT}`
+  const abs = Math.abs(Number(amount) || 0)
   if (abs >= 1000) {
     const kVal = (abs / 1000).toFixed(1).replace(/\.0$/, "")
     return `${prefix}$${kVal}k`
   }
   return `${prefix}$${Math.round(abs)}`
+}
+
+export function formatTimelineCompactHkd(amount: number): string {
+  if (amountsHidden) return `$${MASKED_COMPACT}`
+  return `$${Math.round(Number(amount) || 0).toLocaleString("en-US")}`
+}
+
+export function formatChartAxisTick(value: number): string {
+  if (amountsHidden) return "$••"
+  return value === 0 ? "$0k" : `$${Math.round(value / 1000)}k`
 }
 
 export function getShortMonthCode(label: string): string {
@@ -62,6 +88,12 @@ export function yearMonthToComboLabel(key: string): string | null {
 }
 
 export function formatSignedHkdInt(value: number): string {
+  if (amountsHidden) {
+    const num = Number(value) || 0
+    if (num > 0) return `+HK$ ${MASKED_AMOUNT}`
+    if (num < 0) return `-HK$ ${MASKED_AMOUNT}`
+    return `HK$ ${MASKED_AMOUNT}`
+  }
   const { num, absStr } = formatHkdAbs(value)
   if (num > 0) return `+HK$ ${absStr}`
   if (num < 0) return `-HK$ ${absStr}`
@@ -69,16 +101,22 @@ export function formatSignedHkdInt(value: number): string {
 }
 
 export function formatQuote(ccy: string, value: number): string {
+  const code = String(ccy).toUpperCase() === "USD" ? "US$" : "HK$"
+  if (amountsHidden) return `${code} ${MASKED_AMOUNT}`
   const abs = Math.abs(Number(value) || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-  if (String(ccy).toUpperCase() === "USD") return `US$ ${abs}`
-  return `HK$ ${abs}`
+  return `${code} ${abs}`
 }
 
 export function formatSignedHkdDec(value: number): string {
   const num = Number(value) || 0
+  if (amountsHidden) {
+    if (num > 0) return `+HK$ ${MASKED_AMOUNT}`
+    if (num < 0) return `-HK$ ${MASKED_AMOUNT}`
+    return `HK$ ${MASKED_AMOUNT}`
+  }
   const abs = Math.abs(num).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

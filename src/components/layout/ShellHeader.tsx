@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react"
 import { Link, useLocation } from "react-router"
 import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
 import { HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
@@ -12,7 +13,8 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
     health,
     timeframe,
     setTimeframe,
-    setPaletteOpen,
+    hideAmounts,
+    toggleHideAmounts,
     initials,
     canUndo,
     lastUndoLabel,
@@ -70,17 +72,18 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
         ) : null}
         <button
           type="button"
-          className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-subtle bg-surface px-2.5 py-1.5 text-xs text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated sm:w-40"
-          onClick={() => setPaletteOpen(true)}
+          aria-label={hideAmounts ? "Show $ values" : "Hide $ values"}
+          aria-pressed={hideAmounts}
+          title={hideAmounts ? "Show all $ amounts" : "Hide all $ amounts"}
+          className={cn(
+            "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors",
+            hideAmounts
+              ? "border-accent-amber/45 bg-accent-amber/12 text-accent-amber hover:bg-accent-amber/20"
+              : "border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+          )}
+          onClick={toggleHideAmounts}
         >
-          <span className="flex items-center gap-1.5 truncate">
-            <svg className="h-3.5 w-3.5 shrink-0 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <span className="hidden truncate sm:inline">Search...</span>
-          </span>
-          <kbd className="rounded border border-subtle bg-chrome px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">⌘K</kbd>
+          {hideAmounts ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
         <HeaderUndoButton canUndo={canUndo} label={lastUndoLabel} onUndo={undoLast} />
         <Link to="/settings" className="cursor-pointer" title="Account & Settings">

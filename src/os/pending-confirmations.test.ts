@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   computePendingConfirmations,
   gmailKeyForId,
+  pruneDismissedPendingKeys,
   remotePendingIdFromKey,
   shortcutKeyForId,
   shortcutRemoteIdFromKey,
@@ -174,6 +175,24 @@ describe("computePendingConfirmations", () => {
     expect(res.items.slice(0, 2).map((i) => ({ kind: i.sourceKind, desc: i.description, check: i.checkStatus }))).toEqual([
       { kind: "shortcut", desc: "7-Eleven", check: "matched" },
       { kind: "gmail", desc: "Sample Bakery", check: undefined },
+    ])
+  })
+
+  it("prunes dismissed pending keys older than 12 months and deduplicates entries", () => {
+    expect(
+      pruneDismissedPendingKeys(
+        [
+          "monthly-bill:2025-11:netflix",
+          "monthly-bill:2025-12:clubsim",
+          "monthly-bill:2026-12:icloud",
+          "monthly-bill:2026-12:icloud",
+          "  ",
+        ],
+        "2026-12-06"
+      )
+    ).toEqual([
+      "monthly-bill:2025-12:clubsim",
+      "monthly-bill:2026-12:icloud",
     ])
   })
 })

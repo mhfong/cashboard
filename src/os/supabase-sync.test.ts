@@ -7,7 +7,17 @@ import {
   type CreditCardRow,
   type TransactionRow,
 } from "@/os/supabase-map.ts"
-import { loadLedger, persistCreditCards, requireAffectedRows } from "@/os/supabase-sync.ts"
+import {
+  fetchRemoteDismissedPendingKeys,
+  fetchRemoteUserPreferences,
+  loadLedger,
+  parseDismissedPendingKeysMeta,
+  parseHideAmountsMeta,
+  persistCreditCards,
+  persistRemoteDismissedPendingKeys,
+  persistRemoteHideAmounts,
+  requireAffectedRows,
+} from "@/os/supabase-sync.ts"
 import type { LedgerAccount, Transaction } from "@/os/types.ts"
 
 type PageCall = {
@@ -308,5 +318,68 @@ describe("loadLedger pagination", () => {
       0,
       PAGE_SIZE,
     ])
+  })
+
+  it("fetches and persists dismissed pending keys via Supabase user_metadata", async () => {
+    const getUser = vi.fn().mockResolvedValue({
+      data: {
+        user: {
+          user_metadata: {
+            dismissed_pending_keys: ["monthly-bill:2026-12:clubsim", "monthly-bill:2026-12:clubsim", ""],
+          },
+        },
+      },
+      error: null,
+    })
+    const updateUser = vi.fn().mockResolvedValue({ data: { user: {} }, error: null })
+    harness.client = { auth: { getUser, updateUser } }
+
+    expect(parseDismissedPendingKeysMeta({})).toBeNull()
+    expect(parseDismissedPendingKeysMeta({ dismissed_pending_keys: [] })).toEqual([])
+    expect(await fetchRemoteDismissedPendingKeys()).toEqual(["monthly-bill:2026-12:clubsim"])
+
+    const ok = await persistRemoteDismissedPendingKeys([
+      "monthly-bill:2026-12:clubsim",
+      "monthly-bill-cbf:2026-12:icloud",
+      "monthly-bill:2026-12:clubsim",
+    ])
+    expect(ok).toBe(true)
+    expect(updateUser).toHaveBeenCalledWith({
+      data: {
+        dismissed_pending_keys: [
+          "monthly-bill:2026-12:clubsim",
+          "monthly-bill-cbf:2026-12:icloud",
+        ],
+      },
+    })
+  })
+
+  it("fetches and persists hide_amounts preference via Supabase user_metadata", async () => {
+    const getUser = vi.fn().mockResolvedValue({
+      data: {
+        user: {
+          user_metadata: {
+            dismissed_pending_keys: [],
+            hide_amounts: true,
+          },
+        },
+      },
+      error: null,
+    })
+    const updateUser = vi.fn().mockResolvedValue({ data: { user: {} }, error: null })
+    harness.client = { auth: { getUser, updateUser } }
+
+    expect(parseHideAmountsMeta({})).toBeNull()
+    expect(parseHideAmountsMeta({ hide_amounts: false })).toBe(false)
+    expect(await fetchRemoteUserPreferences()).toEqual({
+      dismissedPendingKeys: [],
+      hideAmounts: true,
+    })
+
+    const ok = await persistRemoteHideAmounts(true)
+    expect(ok).toBe(true)
+    expect(updateUser).toHaveBeenCalledWith({
+      data: { hide_amounts: true },
+    })
   })
 })

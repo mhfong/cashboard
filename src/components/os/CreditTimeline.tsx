@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, parseIsoDate } from "@/os/format.ts"
+import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
 import {
   TL_COL_EVENT,
   billExpenseDatesInWindow,
@@ -66,7 +66,7 @@ export function CreditTimeline() {
           key: `due-${cycle.dueDate}`,
           date: cycle.dueDate,
           label: "Due",
-          amtStr: `$${Math.round(dueAmt).toLocaleString("en-US")}`,
+          amtStr: formatTimelineCompactHkd(dueAmt),
           fullTitle: `${c.name} Payment Due · ${formatHkdInt(dueAmt)} (${cycle.dueDate})`,
           badge: "badge-red",
         })
@@ -78,7 +78,7 @@ export function CreditTimeline() {
           key: `next-due-${nextDueDate}`,
           date: nextDueDate,
           label: "Next Due",
-          amtStr: `$${Math.round(nextDueAmt).toLocaleString("en-US")}`,
+          amtStr: formatTimelineCompactHkd(nextDueAmt),
           fullTitle: `${c.name} Next Statement Due · ${formatHkdInt(nextDueAmt)} (${nextDueDate})`,
           badge: "badge-blue",
         })
@@ -112,7 +112,7 @@ export function CreditTimeline() {
           key: `paid-${paidDate}`,
           date: paidDate,
           label: "Paid",
-          amtStr: `$${Math.round(paidAmt).toLocaleString("en-US")}`,
+          amtStr: formatTimelineCompactHkd(paidAmt),
           fullTitle: `${c.name} Statement Paid · ${formatHkdInt(paidAmt)} (${paidDate})`,
           badge: "badge-green",
         })
@@ -130,7 +130,7 @@ export function CreditTimeline() {
           key: `borrow-${tx.id}`,
           date: tx.date,
           label: "Borrow",
-          amtStr: `$${Math.round(amt).toLocaleString("en-US")}`,
+          amtStr: formatTimelineCompactHkd(amt),
           fullTitle: `${tx.description || `${c.name} Borrow`} · ${formatHkdInt(amt)} (${tx.date})`,
           badge: isPending ? "badge-purple" : "badge-green",
         })

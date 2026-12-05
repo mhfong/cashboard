@@ -1,3 +1,4 @@
+import { ArrowUp } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
@@ -18,7 +19,17 @@ export function MobileFab() {
   const { setTxModal, todayISO, resetPageFilters, creditCards } = useOs()
   const [open, setOpen] = useState(false)
   const [ripple, setRipple] = useState(false)
+  const [showTop, setShowTop] = useState(false)
   const onTx = location.pathname === "/transactions"
+
+  useEffect(() => {
+    function onScroll() {
+      setShowTop((window.scrollY || document.documentElement.scrollTop || 0) > 240)
+    }
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -41,6 +52,22 @@ export function MobileFab() {
 
   return (
     <>
+      {showTop && !open ? (
+        <button
+          type="button"
+          aria-label="Back to top"
+          title="Back to top"
+          className={cn(
+            "fixed z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95",
+            onTx
+              ? "right-[23px] bottom-[144px] lg:right-[27px] lg:bottom-[86px]"
+              : "right-[23px] bottom-[82px] lg:right-6 lg:bottom-6"
+          )}
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      ) : null}
       {onTx ? (
         <button
           type="button"
