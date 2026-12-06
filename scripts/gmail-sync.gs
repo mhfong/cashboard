@@ -36,7 +36,7 @@ var EMAIL_PARSERS = [
 ];
 
 /**
- * Main entrypoint for the time-driven trigger (every 10-15 minutes).
+ * Main entrypoint for the time-driven trigger (every 5 minutes).
  */
 function syncGmailToCashBoard() {
   runGmailSync_(false);
@@ -51,7 +51,7 @@ function testDryRun() {
 }
 
 /**
- * Installs a 10-minute time-driven trigger for syncGmailToCashBoard().
+ * Installs a 5-minute time-driven trigger for syncGmailToCashBoard().
  * Safe to re-run: clears older triggers for the same handler first.
  */
 function installTrigger() {
@@ -63,9 +63,9 @@ function installTrigger() {
   }
   ScriptApp.newTrigger("syncGmailToCashBoard")
     .timeBased()
-    .everyMinutes(10)
+    .everyMinutes(5)
     .create();
-  Logger.log("Installed 10-minute trigger for syncGmailToCashBoard.");
+  Logger.log("Installed 5-minute trigger for syncGmailToCashBoard.");
 }
 
 function runGmailSync_(dryRun) {
