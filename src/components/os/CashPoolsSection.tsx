@@ -427,7 +427,7 @@ export function CashPoolsSection() {
               </div>
 
               {transferOverLimit ? (
-                <div role="alert" className="rounded-lg border border-accent-red/50 bg-accent-red/10 px-3 py-2 font-mono text-[11px] text-accent-red">
+                <div role="alert" className="rounded-lg border border-accent-amber/50 bg-accent-amber/10 px-3 py-2 font-mono text-[11px] text-accent-amber">
                   Exceeds available {CASH_POOL_META[transfer.from].label} balance ({formatHkdDec(transferSourceBal)}).
                 </div>
               ) : null}
