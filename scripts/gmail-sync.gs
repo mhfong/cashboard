@@ -250,7 +250,7 @@ function parsePayMeEmail(msg) {
     return { action: "skip", reason: "missing_merchant" };
   }
 
-  var transDate = extractPayMeDate_(lines) || String(msg.dateIso || "").slice(0, 10);
+  var transDate = extractPayMeDate_(lines) || String(msg.dateIso || "");
   var txRef = findLabelValue_(lines, /交易編號/);
   var rawParts = ["PayMe", subject];
   if (txRef) {
@@ -323,21 +323,33 @@ function extractPayMeDate_(lines) {
 }
 
 function parseDmyDate_(text) {
-  var m = String(text || "").match(/(?:\b\d{1,2}:\d{2}\s+)?(\d{2})\/(\d{2})\/(\d{4})\b/);
+  var m = String(text || "").match(/(?:\b(\d{1,2}):(\d{2})\s+)?(\d{2})\/(\d{2})\/(\d{4})\b/);
   if (!m) return "";
-  var day = parseInt(m[1], 10);
-  var month = parseInt(m[2], 10);
-  var year = parseInt(m[3], 10);
+  var hour = m[1] != null ? parseInt(m[1], 10) : -1;
+  var minute = m[2] != null ? parseInt(m[2], 10) : -1;
+  var day = parseInt(m[3], 10);
+  var month = parseInt(m[4], 10);
+  var year = parseInt(m[5], 10);
   if (month < 1 || month > 12 || day < 1 || day > 31 || year < 2000 || year > 2100) {
     return "";
   }
-  return (
+  var datePart =
     String(year) +
     "-" +
     (month < 10 ? "0" + month : String(month)) +
     "-" +
-    (day < 10 ? "0" + day : String(day))
-  );
+    (day < 10 ? "0" + day : String(day));
+  if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+    return (
+      datePart +
+      "T" +
+      (hour < 10 ? "0" + hour : String(hour)) +
+      ":" +
+      (minute < 10 ? "0" + minute : String(minute)) +
+      ":00+08:00"
+    );
+  }
+  return datePart;
 }
 
 function findLabelValue_(lines, labelRegex) {
@@ -410,7 +422,7 @@ function parsePositiveInt_(raw, fallback) {
 
 function formatDateHk_(dateObj) {
   if (!dateObj) return "";
-  return Utilities.formatDate(dateObj, "Asia/Hong_Kong", "yyyy-MM-dd");
+  return Utilities.formatDate(dateObj, "Asia/Hong_Kong", "yyyy-MM-dd'T'HH:mm:ss'+08:00'");
 }
 
 function getOrCreateLabel_(name) {
