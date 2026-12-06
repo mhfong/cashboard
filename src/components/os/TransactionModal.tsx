@@ -11,6 +11,9 @@ import { paymentMethodOptions } from "@/os/payment-methods.ts"
 import type { CashAccount, CreditCard, OctopusPoolConfig, Transaction, TxDraft } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
+const REMINDER_BOX_CLASS =
+  "mt-2 rounded-lg border border-accent-amber/50 bg-accent-amber/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-amber tabular-nums"
+
 const TX_MODAL_CATEGORIES = [
   "Food",
   "Home",
@@ -255,7 +258,7 @@ export function TransactionModal({
             />
             {selectedPool === "cash" && draft.flow === "expense" && effectivePoolBalance !== null ? (
               cashInsufficient ? (
-                <div role="alert" className="mt-2 rounded-lg border border-accent-red/50 bg-accent-red/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-red">
+                <div role="alert" className={REMINDER_BOX_CLASS}>
                   Insufficient Real Cash ({formatHkdDec(effectivePoolBalance)} available, need {formatHkdDec(spendAmount)}). Withdraw from Saving Account on Billing first.
                 </div>
               ) : (
@@ -265,17 +268,17 @@ export function TransactionModal({
               )
             ) : null}
             {paymeTopUpAmount > 0 && effectivePoolBalance !== null ? (
-              <div className="mt-2 rounded-lg border border-accent-purple/40 bg-accent-purple/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-purple tabular-nums">
+              <div className={REMINDER_BOX_CLASS}>
                 PayMe ({formatHkdDec(effectivePoolBalance)}) will auto top-up {formatHkdDec(paymeTopUpAmount)} from Saving Account.
               </div>
             ) : null}
             {octopusShortfall > 0 && effectivePoolBalance !== null ? (
               octopusTopUpAmount > 0 && linkedOctopusCard ? (
-                <div className="mt-2 rounded-lg border border-accent-orange/40 bg-accent-orange/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-orange tabular-nums">
+                <div className={REMINDER_BOX_CLASS}>
                   Octopus ({formatHkdDec(effectivePoolBalance)}) will auto add {formatHkdDec(octopusTopUpAmount)} via {linkedOctopusCard.name}.
                 </div>
               ) : (
-                <div className="mt-2 rounded-lg border border-subtle bg-elevated/60 px-3 py-2 font-mono text-[11px] font-normal text-[#94a3b8] tabular-nums">
+                <div className={REMINDER_BOX_CLASS}>
                   Octopus ({formatHkdDec(effectivePoolBalance)}) is below this amount. Link a card in Billing → Cash Pools for auto add value.
                 </div>
               )
