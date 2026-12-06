@@ -511,9 +511,13 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
   if (!id || !date || abs <= 0) return null
   const isGmail = String(row.source_kind ?? "").trim().toLowerCase() === "gmail"
   const type = String(row.type ?? "").trim().toLowerCase() === "income" ? "income" : "expense"
-  const description =
+  const source = canonicalPaymentMethod(String(row.payment_method ?? ""))
+  const rawDescription =
     String(row.description ?? "").trim() || (isGmail ? "Gmail Payment" : "Shortcut Payment")
-  const category = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
+  const isOctopusMtr = source === "Octopus" && rawDescription === "鐵路"
+  const description = isOctopusMtr ? "MTR" : rawDescription
+  const mappedCategory = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
+  const category = isOctopusMtr && mappedCategory === "Others" ? "Transport" : mappedCategory
   const checkStatus =
     String(row.check_status ?? "").trim().toLowerCase() === "matched" ? "matched" : undefined
   return {
@@ -527,7 +531,7 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
     description,
     category,
     amount: type === "income" ? abs : -abs,
-    source: canonicalPaymentMethod(String(row.payment_method ?? "")),
+    source,
   }
 }
 
