@@ -377,6 +377,25 @@ describe("supabase mapping", () => {
     })
     expect(
       pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f6",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-06",
+        amount: 6.8,
+        description: "巴士",
+        category: "Others",
+        payment_method: "Octopus",
+      })
+    ).toMatchObject({
+      description: "Bus",
+      category: "Transport",
+      source: "Octopus",
+      amount: -6.8,
+    })
+    expect(
+      pendingConfirmationFromRow({
         id: "00000000-0000-4000-8000-0000000000f2",
         owner_id: ownerId,
         trans_date: "2026-12-05",
