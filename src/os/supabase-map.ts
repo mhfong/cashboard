@@ -247,7 +247,7 @@ export function withCashBalances(accounts: LedgerAccount[], cash: CashAccount[])
     next.push({
       id: row.id,
       kind: "cash",
-      slug: row.poolKey ? meta.slug : ledgerSlug(name, row.id),
+      slug: ledgerSlug(row.poolKey ? meta.slug : name, row.id),
       institution: name,
       productName: name,
       displayName: name,

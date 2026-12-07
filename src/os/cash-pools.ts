@@ -121,7 +121,10 @@ export function findCashPoolAccount(
   return cashAccounts.find((account) => poolKeyForAccount(account) === key)
 }
 
-export function ensureCashPools(cashAccounts: readonly CashAccount[]): CashAccount[] {
+export function ensureCashPools(
+  cashAccounts: readonly CashAccount[],
+  createId?: () => string
+): CashAccount[] {
   const byPool = new Map<CashPoolKey, CashAccount[]>()
   for (const account of cashAccounts) {
     const key = poolKeyForAccount(account)
@@ -133,11 +136,17 @@ export function ensureCashPools(cashAccounts: readonly CashAccount[]): CashAccou
   for (const key of CASH_POOL_ORDER) {
     const existing = byPool.get(key)
     if (existing && existing.length > 0) {
-      out.push(...existing)
+      out.push(
+        ...existing.map((item) =>
+          createId && item.id === CASH_POOL_META[key].defaultId
+            ? { ...item, id: createId() }
+            : item
+        )
+      )
     } else {
       const meta = CASH_POOL_META[key]
       out.push({
-        id: meta.defaultId,
+        id: createId ? createId() : meta.defaultId,
         poolKey: key,
         name: meta.label,
         balance: 0,
@@ -145,6 +154,11 @@ export function ensureCashPools(cashAccounts: readonly CashAccount[]): CashAccou
     }
   }
   return out
+}
+
+function poolSlugForId(baseSlug: string, id: string): string {
+  const suffix = id.replace(/-/g, "").slice(0, 8) || "pool"
+  return `${baseSlug}-${suffix}`
 }
 
 export function ensureCashPoolLedgerAccounts(
@@ -162,10 +176,11 @@ export function ensureCashPoolLedgerAccounts(
   for (const key of CASH_POOL_ORDER) {
     if (existingKeys.has(key)) continue
     const meta = CASH_POOL_META[key]
+    const id = createId()
     next.push({
-      id: createId(),
+      id,
       kind: "cash",
-      slug: meta.slug,
+      slug: poolSlugForId(meta.slug, id),
       institution: meta.label,
       productName: meta.label,
       displayName: meta.label,
