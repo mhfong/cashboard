@@ -514,10 +514,16 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
   const source = canonicalPaymentMethod(String(row.payment_method ?? ""))
   const rawDescription =
     String(row.description ?? "").trim() || (isGmail ? "Gmail Payment" : "Shortcut Payment")
-  const isOctopusMtr = source === "Octopus" && rawDescription === "鐵路"
-  const description = isOctopusMtr ? "MTR" : rawDescription
+  const isOctopusTransit =
+    source === "Octopus" && (rawDescription === "鐵路" || rawDescription === "巴士")
+  const description =
+    source === "Octopus" && rawDescription === "鐵路"
+      ? "MTR"
+      : source === "Octopus" && rawDescription === "巴士"
+        ? "Bus"
+        : rawDescription
   const mappedCategory = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
-  const category = isOctopusMtr && mappedCategory === "Others" ? "Transport" : mappedCategory
+  const category = isOctopusTransit && mappedCategory === "Others" ? "Transport" : mappedCategory
   const checkStatus =
     String(row.check_status ?? "").trim().toLowerCase() === "matched" ? "matched" : undefined
   return {

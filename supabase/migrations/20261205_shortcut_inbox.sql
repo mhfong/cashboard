@@ -168,6 +168,8 @@ begin
 
   if v_method = 'Octopus' and v_desc = '鐵路' then
     v_desc := 'MTR';
+  elsif v_method = 'Octopus' and v_desc = '巴士' then
+    v_desc := 'Bus';
   end if;
   v_desc_like := replace(replace(replace(lower(v_desc), '\', '\\'), '%', '\%'), '_', '\_');
 
@@ -201,7 +203,7 @@ begin
   if v_category is null then
     v_category := case
       when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary'
-      when v_method = 'Octopus' and v_desc = 'MTR' then 'Transport'
+      when v_method = 'Octopus' and v_desc in ('MTR', 'Bus') then 'Transport'
       else 'Others'
     end;
   end if;
