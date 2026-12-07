@@ -1652,6 +1652,7 @@ function useOsState() {
     lastRedoLabel: latestRedo?.label ?? null,
     redoLast,
     recordAction,
+    actionHistory,
     viewEpoch,
     txModal,
     setTxModal,

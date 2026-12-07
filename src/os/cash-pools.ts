@@ -1,6 +1,8 @@
-import { formatHkdDec } from "@/os/format.ts"
+import type { ActionHistoryEntry } from "@/os/action-history.ts"
+import { addDaysIso, formatDateHkt, formatHkdDec, formatTimeHm, parseTimestampMs } from "@/os/format.ts"
 import { nextTxId } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
+import { compareTransactionsNewestFirst } from "@/os/tx-list.ts"
 import type {
   CashAccount,
   CashPoolKey,
@@ -525,4 +527,158 @@ export function planEditTransactionCashEffects(params: {
   }
 
   return { ok: true, extraTxs: [], notes: [] }
+}
+
+export type PoolLogEntry = {
+  id: string
+  date: string
+  timeHm: string | null
+  createdAt?: string
+  description: string
+  amount: number
+  tag?: string
+}
+
+function logDeltaFromAction(
+  pool: CashPoolKey,
+  entry: ActionHistoryEntry
+): { amount: number; description: string; tag: string } | null {
+  const action = entry.action
+  switch (action.type) {
+    case "pool-transfer":
+      if (action.from === pool) {
+        return {
+          amount: -roundCents(action.amount),
+          description: `Transfer to ${CASH_POOL_META[action.to].label}`,
+          tag: "Transfer",
+        }
+      }
+      if (action.to === pool) {
+        return {
+          amount: roundCents(action.amount),
+          description: `Transfer from ${CASH_POOL_META[action.from].label}`,
+          tag: "Transfer",
+        }
+      }
+      return null
+    case "pool-balance":
+      if (action.pool !== pool) return null
+      {
+        const diff = roundCents(action.nextBalance - action.prevBalance)
+        if (diff === 0) return null
+        return {
+          amount: diff,
+          description: "Manual Balance Adjustment",
+          tag: "Adjusted",
+        }
+      }
+    case "card-pay":
+      if (pool !== "saving" || action.due <= 0) return null
+      return {
+        amount: -roundCents(action.due),
+        description: `Card Statement Paid (${action.nextCard.name})`,
+        tag: "Billing",
+      }
+    case "card-borrow":
+      if (pool !== "saving" || action.maxBorrow <= 0) return null
+      return {
+        amount: roundCents(action.maxBorrow),
+        description: `Borrow from ${action.nextCard.name}`,
+        tag: "Billing",
+      }
+    case "tx-add":
+    case "tx-update":
+    case "pending-confirm": {
+      const deltas = action.extraCashDeltas
+      if (!deltas) return null
+      // PayMe auto top-up moves funds from Saving Account to PayMe without a ledger tx.
+      if (pool === "saving" && deltas.saving && deltas.payme && deltas.saving < 0) {
+        return {
+          amount: roundCents(deltas.saving),
+          description: "PayMe Auto Top-up",
+          tag: "Internal",
+        }
+      }
+      if (pool === "payme" && deltas.payme && deltas.saving && deltas.payme > 0) {
+        return {
+          amount: roundCents(deltas.payme),
+          description: "Auto Top-up from Saving Account",
+          tag: "Internal",
+        }
+      }
+      return null
+    }
+    default:
+      return null
+  }
+}
+
+export function buildPoolTransactionLog(
+  pool: CashPoolKey,
+  transactions: readonly Transaction[],
+  actionHistory: readonly ActionHistoryEntry[] = [],
+  todayISO?: string
+): PoolLogEntry[] {
+  const cutoffDate = todayISO && /^\d{4}-\d{2}-\d{2}$/.test(todayISO)
+    ? addDaysIso(todayISO, -1)
+    : null
+  const entries: PoolLogEntry[] = []
+  for (const tx of transactions) {
+    if (cutoffDate && tx.date < cutoffDate) continue
+    if (poolKeyForPaymentMethod(tx.source) === pool) {
+      entries.push({
+        id: `tx:${tx.id}`,
+        date: tx.date,
+        timeHm: formatTimeHm(tx.createdAt),
+        createdAt: tx.createdAt,
+        description: tx.description,
+        amount: roundCents(tx.amount),
+      })
+      continue
+    }
+    if (
+      pool === "octopus" &&
+      tx.description.startsWith("Octopus Auto Add Value")
+    ) {
+      const topUp = roundCents(Math.abs(tx.amount))
+      if (topUp > 0) {
+        entries.push({
+          id: `aavs:${tx.id}`,
+          date: tx.date,
+          timeHm: formatTimeHm(tx.createdAt),
+          createdAt: tx.createdAt,
+          description: `${tx.description} (${tx.source})`,
+          amount: topUp,
+          tag: "Auto Add",
+        })
+      }
+    }
+  }
+
+  for (const historyEntry of actionHistory) {
+    if (historyEntry.status !== "applied") continue
+    const item = logDeltaFromAction(pool, historyEntry)
+    if (!item || item.amount === 0) continue
+    const date =
+      formatDateHkt(historyEntry.createdAt) ??
+      historyEntry.createdAt.slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+    if (cutoffDate && date < cutoffDate) continue
+    entries.push({
+      id: `act:${historyEntry.id}`,
+      date,
+      timeHm: formatTimeHm(historyEntry.createdAt),
+      createdAt: historyEntry.createdAt,
+      description: item.description,
+      amount: item.amount,
+      tag: item.tag,
+    })
+  }
+
+  entries.sort((a, b) => {
+    const cmp = compareTransactionsNewestFirst(a, b)
+    if (cmp !== 0) return cmp
+    return (parseTimestampMs(b.createdAt) ?? 0) - (parseTimestampMs(a.createdAt) ?? 0)
+  })
+  return entries
 }

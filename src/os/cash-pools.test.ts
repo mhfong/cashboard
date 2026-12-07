@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
+import type { ActionHistoryEntry } from "@/os/action-history.ts"
 import {
   applyCashPoolDeltas,
+  buildPoolTransactionLog,
   ensureCashPoolLedgerAccounts,
   getCashPoolBalance,
   isAllowedPoolTransfer,
@@ -186,5 +188,82 @@ describe("cash pools logic", () => {
       octopusConfig: { linkedCardId: hsbcCard.id, autoAddAmount: 500 },
     })
     expect(overIncrease.ok).toBe(false)
+  })
+
+  it("builds per-pool transaction logs for the last 1 day including inter-pool transfers, auto top-ups, and AAVS", () => {
+    const txs: Transaction[] = [
+      makeTx({ id: "tx-old", source: "FPS", amount: -50, description: "Old Expense", date: "2026-12-04", createdAt: "2026-12-04T01:00:00.000Z" }),
+      makeTx({ id: "tx-fps", source: "FPS", amount: -100, description: "Gym", date: "2026-12-05", createdAt: "2026-12-05T01:00:00.000Z" }),
+      makeTx({ id: "tx-payme", source: "PayMe", amount: -200, description: "PayMe Dinner", date: "2026-12-06", createdAt: "2026-12-06T02:00:00.000Z" }),
+      makeTx({ id: "tx-oct", source: "Octopus", amount: -600, description: "MTR", date: "2026-12-06", createdAt: "2026-12-06T03:00:00.000Z" }),
+      makeTx({
+        id: "tx-aavs",
+        source: "HSBC Red",
+        amount: -500,
+        status: "Pending",
+        description: "Octopus Auto Add Value",
+        date: "2026-12-06",
+        createdAt: "2026-12-06T02:59:59.000Z",
+        excludeFromChart: true,
+      }),
+    ]
+    const history: ActionHistoryEntry[] = [
+      {
+        id: "act-old",
+        label: "Old Transfer",
+        status: "applied",
+        createdAt: "2026-12-04T01:30:00.000Z",
+        action: { type: "pool-transfer", from: "saving", to: "cash", amount: 888 },
+      },
+      {
+        id: "act-1",
+        label: "Cash Pool Transfer",
+        status: "applied",
+        createdAt: "2026-12-06T01:30:00.000Z",
+        action: { type: "pool-transfer", from: "saving", to: "cash", amount: 500 },
+      },
+      {
+        id: "act-2",
+        label: "Transaction Added",
+        status: "applied",
+        createdAt: "2026-12-06T02:00:00.000Z",
+        action: {
+          type: "tx-add",
+          tx: txs[2]!,
+          extraCashDeltas: { saving: -120, payme: 120 },
+        },
+      },
+      {
+        id: "act-3",
+        label: "Undone Transfer",
+        status: "undone",
+        createdAt: "2026-12-06T04:00:00.000Z",
+        action: { type: "pool-transfer", from: "saving", to: "payme", amount: 999 },
+      },
+    ]
+
+    const savingLog = buildPoolTransactionLog("saving", txs, history, "2026-12-06")
+    expect(savingLog.map((e) => [e.description, e.amount])).toEqual([
+      ["PayMe Auto Top-up", -120],
+      ["Transfer to Real Cash", -500],
+      ["Gym", -100],
+    ])
+
+    const cashLog = buildPoolTransactionLog("cash", txs, history, "2026-12-06")
+    expect(cashLog.map((e) => [e.description, e.amount])).toEqual([
+      ["Transfer from Saving Account", 500],
+    ])
+
+    const paymeLog = buildPoolTransactionLog("payme", txs, history, "2026-12-06")
+    expect(paymeLog.map((e) => [e.description, e.amount])).toEqual([
+      ["PayMe Dinner", -200],
+      ["Auto Top-up from Saving Account", 120],
+    ])
+
+    const octoLog = buildPoolTransactionLog("octopus", txs, history, "2026-12-06")
+    expect(octoLog.map((e) => [e.description, e.amount])).toEqual([
+      ["MTR", -600],
+      ["Octopus Auto Add Value (HSBC Red)", 500],
+    ])
   })
 })

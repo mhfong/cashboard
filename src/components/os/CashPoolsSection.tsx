@@ -1,16 +1,18 @@
-import { useState, type ReactNode } from "react"
-import { ArrowRightLeft, Banknote, Landmark, Pencil, Radio } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { ArrowRightLeft, Banknote, ChevronDown, Landmark, Pencil, Radio } from "lucide-react"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import {
   applyCashPoolDeltas,
+  buildPoolTransactionLog,
   CASH_POOL_META,
   DEFAULT_OCTOPUS_AUTO_ADD_AMOUNT,
   getCashPoolBalance,
   isAllowedPoolTransfer,
   roundCents,
   setCashPoolBalance,
+  type PoolLogEntry,
 } from "@/os/cash-pools.ts"
-import { formatHkdDec, formatHkdInt } from "@/os/format.ts"
+import { formatHkdDec, formatHkdInt, formatSignedHkdDec } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CashPoolKey } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -56,6 +58,16 @@ export function CashPoolsSection() {
   const linkedCard = os.octopusConfig.linkedCardId
     ? os.creditCards.find((card) => card.id === os.octopusConfig.linkedCardId) ?? null
     : null
+
+  const poolLogs = useMemo(
+    () => ({
+      saving: buildPoolTransactionLog("saving", os.transactions, os.actionHistory, os.todayISO),
+      octopus: buildPoolTransactionLog("octopus", os.transactions, os.actionHistory, os.todayISO),
+      payme: buildPoolTransactionLog("payme", os.transactions, os.actionHistory, os.todayISO),
+      cash: buildPoolTransactionLog("cash", os.transactions, os.actionHistory, os.todayISO),
+    }),
+    [os.actionHistory, os.todayISO, os.transactions]
+  )
 
   function sharePct(balance: number): number {
     if (balance <= 0) return 0
@@ -175,7 +187,7 @@ export function CashPoolsSection() {
     <section
       aria-label="Cash Pools"
       className="init-reveal saas-card space-y-4 p-5"
-      style={{ animationDelay: "0.08s" }}
+      style={{ animationDelay: "0.05s" }}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
         <div className="min-w-0">
@@ -206,6 +218,7 @@ export function CashPoolsSection() {
           share={sharePct(savingBal)}
           editAriaLabel="Edit Saving Account"
           onEdit={() => openEdit("saving")}
+          logEntries={poolLogs.saving}
           actions={
             <>
               <button
@@ -236,21 +249,22 @@ export function CashPoolsSection() {
           share={sharePct(octopusBal)}
           editAriaLabel="Edit Octopus"
           onEdit={() => openEdit("octopus")}
+          logEntries={poolLogs.octopus}
           extra={
-            <div className="grid grid-cols-2 divide-x divide-subtle/80 rounded-lg border border-subtle/75 bg-surface/70 font-mono tabular-nums">
-              <div className="px-3 py-2">
-                <div className="text-[10px] text-[#94a3b8]">Linked Card</div>
-                <div className={cn("mt-0.5 truncate text-xs font-semibold", linkedCard ? "text-white" : "text-[#64748b]")}>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle/75 bg-surface/70 px-2.5 py-1 font-mono text-[11px] tabular-nums">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 text-[#64748b]">Card</span>
+                <span className={cn("truncate font-semibold", linkedCard ? "text-white" : "text-[#64748b]")}>
                   {linkedCard ? linkedCard.name : "Not linked"}
-                </div>
+                </span>
               </div>
-              <div className="px-3 py-2">
-                <div className="text-[10px] text-[#94a3b8]">Auto Add Value</div>
-                <div className="mt-0.5 text-xs font-semibold text-accent-orange">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="text-[#64748b]">Auto</span>
+                <span className="font-semibold text-accent-orange">
                   {os.octopusConfig.autoAddAmount > 0
                     ? formatHkdInt(os.octopusConfig.autoAddAmount)
-                    : "Disabled"}
-                </div>
+                    : "Off"}
+                </span>
               </div>
             </div>
           }
@@ -280,6 +294,7 @@ export function CashPoolsSection() {
           share={sharePct(paymeBal)}
           editAriaLabel="Edit PayMe"
           onEdit={() => openEdit("payme")}
+          logEntries={poolLogs.payme}
           actions={
             <>
               <button
@@ -316,6 +331,7 @@ export function CashPoolsSection() {
           share={sharePct(cashBal)}
           editAriaLabel="Edit Real Cash"
           onEdit={() => openEdit("cash")}
+          logEntries={poolLogs.cash}
           actions={
             <>
               <button
@@ -596,6 +612,7 @@ function PoolCard({
   share,
   editAriaLabel,
   onEdit,
+  logEntries,
   actions,
   extra,
 }: {
@@ -608,9 +625,13 @@ function PoolCard({
   share: number
   editAriaLabel: string
   onEdit: () => void
+  logEntries: PoolLogEntry[]
   actions?: ReactNode
   extra?: ReactNode
 }) {
+  const [logOpen, setLogOpen] = useState(false)
+  const visibleLogs = logEntries.slice(0, 50)
+
   return (
     <div className="space-y-3 rounded-xl border border-subtle bg-canvas p-4 transition-colors hover:border-strong sm:p-5">
       <div className="flex items-start justify-between gap-2.5">
@@ -666,6 +687,68 @@ function PoolCard({
       {actions ? (
         <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">{actions}</div>
       ) : null}
+
+      <div className="rounded-lg border border-subtle/75 bg-surface/50">
+        <button
+          type="button"
+          aria-expanded={logOpen}
+          aria-label={`Toggle ${title} transaction log`}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] text-[#94a3b8] transition-colors hover:text-white"
+          onClick={() => setLogOpen((prev) => !prev)}
+        >
+          <span className="flex min-w-0 items-center gap-2 font-medium">
+            <span>Transaction Log</span>
+            <span className="font-mono text-[10px] text-[#64748b] tabular-nums">
+              {logEntries.length > 0
+                ? `${logEntries.length} ${logEntries.length === 1 ? "entry" : "entries"} · 1d`
+                : "No entries (1d)"}
+            </span>
+          </span>
+          <ChevronDown
+            className={cn("h-3.5 w-3.5 shrink-0 transition-transform duration-150", logOpen && "rotate-180")}
+          />
+        </button>
+        {logOpen ? (
+          <div className="max-h-64 overflow-y-auto border-t border-subtle/75 px-3 py-2.5 text-[11px]">
+            {visibleLogs.length > 0 ? (
+              <ul className="divide-y divide-subtle/50 rounded-md border border-subtle/60 bg-canvas/70">
+                {visibleLogs.map((item) => (
+                  <li
+                    key={item.id}
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5"
+                  >
+                    <span className="font-mono text-[10px] whitespace-nowrap text-[#64748b] tabular-nums">
+                      {item.timeHm ? `${item.date} ${item.timeHm}` : item.date}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-[#e2e8f0]" title={item.description}>
+                        {item.description}
+                      </span>
+                      {item.tag ? (
+                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1 py-0.2 font-mono text-[9px] text-[#94a3b8]">
+                          {item.tag}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span
+                      className={cn(
+                        "font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums",
+                        item.amount < 0 ? "text-accent-red" : "text-accent-green"
+                      )}
+                    >
+                      {formatSignedHkdDec(item.amount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="font-mono text-[10px] text-[#64748b]">
+                No transactions for this pool in the last 1 day.
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

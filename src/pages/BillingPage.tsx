@@ -209,7 +209,9 @@ export function BillingPage() {
       <PageTitle />
       <AlignedReminderBanner variant="billing" animationDelay="0.02s" />
 
-      <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.05s" }}>
+      <CashPoolsSection />
+
+      <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.08s" }}>
         <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -246,8 +248,6 @@ export function BillingPage() {
           ))}
         </div>
       </section>
-
-      <CashPoolsSection />
 
       <CreditTimeline />
 
