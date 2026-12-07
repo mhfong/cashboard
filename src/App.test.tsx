@@ -1096,6 +1096,9 @@ describe("CashBoard shell", () => {
     renderAt("/billing")
 
     const poolsSection = screen.getByRole("region", { name: "Cash Pools" })
+    const creditHeading = screen.getByRole("heading", { name: "Credit Cards" })
+    expect(Boolean(poolsSection.compareDocumentPosition(creditHeading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+
     expect(within(poolsSection).getByText("Saving Account")).toBeInTheDocument()
     expect(within(poolsSection).getByText("Octopus Card")).toBeInTheDocument()
     expect(within(poolsSection).getByText("PayMe Wallet")).toBeInTheDocument()
@@ -1110,8 +1113,10 @@ describe("CashBoard shell", () => {
     expect(within(poolsSection).getByText("HK$ 2,000.00")).toBeInTheDocument()
     expect(within(poolsSection).getByText("HK$ 68,400.00")).toBeInTheDocument()
 
-    // Switch to Transactions: Real Cash expense above HK$ 2,000 must be blocked
+    // Switch to Transactions via menu resets scroll to top; Real Cash expense above HK$ 2,000 must be blocked
+    const scrollSpy = vi.spyOn(window, "scrollTo")
     await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 0, left: 0 })
     await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
     await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
     await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "Cash" }))
@@ -1154,5 +1159,17 @@ describe("CashBoard shell", () => {
     expect(within(updatedPools).getByText("HK$ 0.00")).toBeInTheDocument()
     expect(within(updatedPools).getByText("HK$ 2,000.00")).toBeInTheDocument()
     expect(within(updatedPools).getByText("HK$ 66,300.00")).toBeInTheDocument()
+
+    // Expand pool logs and verify inter-pool entries + AAVS appear
+    await user.click(within(updatedPools).getByRole("button", { name: "Toggle Saving Account transaction log" }))
+    expect(within(updatedPools).getByText("Transfer to Real Cash")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("PayMe Auto Top-up")).toBeInTheDocument()
+
+    await user.click(within(updatedPools).getByRole("button", { name: "Toggle Octopus Card transaction log" }))
+    expect(within(updatedPools).getByText("Octopus Big Spend")).toBeInTheDocument()
+    expect(within(updatedPools).getByText("Octopus Auto Add Value (HSBC Red)")).toBeInTheDocument()
+
+    await user.click(within(updatedPools).getByRole("button", { name: "Toggle Real Cash transaction log" }))
+    expect(within(updatedPools).getByText("Transfer from Saving Account")).toBeInTheDocument()
   })
 })

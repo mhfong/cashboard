@@ -164,6 +164,21 @@ export function formatTimeHm(timestamp?: string | null): string | null {
   return hh && mm ? `${hh === "24" ? "00" : hh}:${mm}` : null
 }
 
+export function formatDateHkt(timestamp?: string | null): string | null {
+  const ms = parseTimestampMs(timestamp)
+  if (ms === null) return null
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(ms))
+  const y = parts.find((p) => p.type === "year")?.value
+  const m = parts.find((p) => p.type === "month")?.value
+  const d = parts.find((p) => p.type === "day")?.value
+  return y && m && d ? `${y}-${m}-${d}` : null
+}
+
 export function computeInitials(name: string): string {
   const parts = String(name || "Owen Pang")
     .trim()

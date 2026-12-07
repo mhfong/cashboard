@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Outlet, useNavigate } from "react-router"
+import { Outlet, useLocation, useNavigate } from "react-router"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
 import { PullToRefresh } from "@/components/os/PullToRefresh.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
@@ -8,6 +8,7 @@ import { useOs } from "@/os/store.tsx"
 
 export function AppShell() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const {
     setTxDrawerId,
     setCardModal,
@@ -48,6 +49,10 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey)
   }, [redoLast, setCardModal, setTxDrawerId, setTxModal, undoLast])
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 })
+  }, [pathname])
+
   return (
     <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
       {menuOpen ? (
@@ -63,6 +68,7 @@ export function AppShell() {
         onNavigate={() => {
           resetPageFilters()
           setMenuOpen(false)
+          window.scrollTo({ top: 0, left: 0 })
         }}
         onLogout={() => {
           void signOut().then(() => navigate("/login"))
