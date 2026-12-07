@@ -666,8 +666,11 @@ function useOsState() {
       return Promise.resolve(false)
     }
     const prev = cashRef.current
-    const next = typeof updater === "function" ? updater(prev) : updater
-    if (next === prev) return Promise.resolve(true)
+    const rawNext = typeof updater === "function" ? updater(prev) : updater
+    if (rawNext === prev) return Promise.resolve(true)
+    const next = supabaseEnabled
+      ? ensureCashPools(rawNext, newRecordId)
+      : rawNext
     cashRef.current = next
     setCashAccountsState(next)
     if (!supabaseEnabled) return Promise.resolve(true)

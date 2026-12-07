@@ -88,9 +88,9 @@ describe("cash pools logic", () => {
 
     // Linked account routes each payment method to its dedicated pool
     expect(linkedAccount(makeTx({ source: "FPS" }), ensured.accounts)?.id).toBe("acc-existing")
-    expect(linkedAccount(makeTx({ source: "Octopus" }), ensured.accounts)?.slug).toBe("pool-octopus")
-    expect(linkedAccount(makeTx({ source: "PayMe" }), ensured.accounts)?.slug).toBe("pool-payme")
-    expect(linkedAccount(makeTx({ source: "Cash" }), ensured.accounts)?.slug).toBe("pool-cash")
+    expect(linkedAccount(makeTx({ source: "Octopus" }), ensured.accounts)?.slug).toMatch(/^pool-octopus-/)
+    expect(linkedAccount(makeTx({ source: "PayMe" }), ensured.accounts)?.slug).toMatch(/^pool-payme-/)
+    expect(linkedAccount(makeTx({ source: "Cash" }), ensured.accounts)?.slug).toMatch(/^pool-cash-/)
   })
 
   it("blocks Cash expense when Real Cash pool is insufficient and allows when sufficient", () => {
