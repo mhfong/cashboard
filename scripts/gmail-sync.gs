@@ -13,10 +13,10 @@
  *   - Maps billed card last-4 digits via `CARD_LAST4_MAP`.
  * - McDonald's App Mobile Orders (DoNotReply@mcdonalds.com)
  *   - Ignores PayMe-funded orders (already handled by PayMe parser) and maps card last-4 via `CARD_LAST4_MAP`.
- * - Manual Label Import (`CashBoard/Import`, zero AI / zero false positives)
- *   - Apply the `CashBoard/Import` label to any rare/unseen HKD receipt email (e.g. Cinema.com.hk, 01 Space, MCL, Google Play, online bookings).
+ * - Manual Label Import + Auto-Learn Senders (`CashBoard/Import`, zero AI)
+ *   - Apply the `CashBoard/Import` label once to any rare/unseen HKD receipt email (e.g. Cinema.com.hk, 01 Space, MCL, Google Play, online bookings).
  *   - Uses dedicated parsers first for known senders, otherwise extracts HKD total, merchant, card/method, and payment date via generic rules.
- *   - After syncing, removes `CashBoard/Import` and applies `CashBoard/Synced`.
+ *   - After syncing, removes `CashBoard/Import`, applies `CashBoard/Synced`, and automatically remembers that sender in `CASHBOARD_LEARNED_SENDERS` so future receipts from the same sender auto-sync without manual labeling.
  * - Sends valid transactions to Supabase RPC `public.ingest_email_transaction` for cross-checking and Pending insert.
  * - Stores ZERO secrets in code; configure Script Properties in Apps Script Project Settings:
  *     SUPABASE_URL                  e.g. https://<your-project-ref>.supabase.co
@@ -35,8 +35,12 @@ var DEFAULT_GMAIL_LABEL = "CashBoard/Synced";
 var DEFAULT_IMPORT_LABEL = "CashBoard/Import";
 var MAX_THREADS_PER_PARSER = 50;
 var MAX_IMPORT_THREADS = 25;
+var MAX_LEARNED_THREADS = 30;
+var MAX_LEARNED_SENDERS = 100;
+var LEARNED_QUERY_BATCH_SIZE = 15;
 var MAX_SYNCED_ID_CACHE = 400;
 var SYNCED_IDS_PROP = "CASHBOARD_SYNCED_MSG_IDS";
+var LEARNED_SENDERS_PROP = "CASHBOARD_LEARNED_SENDERS";
 
 var PAYME_SENDER = "no-reply-payme@notification.hsbc.com.hk";
 var PAYME_IGNORE_PATTERNS = [
@@ -163,6 +167,9 @@ function runGmailSync_(dryRun) {
     syncedSet[syncedIds[s]] = true;
   }
 
+  var learnedSenders = loadIdCache_(props, LEARNED_SENDERS_PROP);
+  var learnedSet = buildIdSet_(learnedSenders);
+
   var stats = {
     scanned: 0,
     created: 0,
@@ -172,6 +179,9 @@ function runGmailSync_(dryRun) {
     skipped: 0,
     errors: 0,
     manualImported: 0,
+    learnedCount: learnedSenders.length,
+    learnedAdded: 0,
+    learnedAutoSynced: 0,
   };
 
   for (var p = 0; p < EMAIL_PARSERS.length; p++) {
@@ -260,13 +270,35 @@ function runGmailSync_(dryRun) {
       importOptions: importOptions,
       syncedIds: syncedIds,
       syncedSet: syncedSet,
+      learnedSenders: learnedSenders,
+      learnedSet: learnedSet,
+      stats: stats,
+    });
+  }
+
+  if (learnedSenders.length > 0) {
+    runLearnedSendersSync_({
+      dryRun: dryRun,
+      lookbackDays: lookbackDays,
+      supabaseUrl: supabaseUrl,
+      apiKey: apiKey,
+      ingestToken: ingestToken,
+      label: label,
+      importOptions: importOptions,
+      syncedIds: syncedIds,
+      syncedSet: syncedSet,
+      learnedSenders: learnedSenders,
       stats: stats,
     });
   }
 
   if (!dryRun) {
     saveSyncedIds_(props, syncedIds);
+    if (stats.learnedAdded > 0) {
+      saveLearnedSenders_(props, learnedSenders);
+    }
   }
+  stats.learnedCount = learnedSenders.length;
   Logger.log("CashBoard Gmail sync summary: " + JSON.stringify(stats));
 }
 
@@ -287,10 +319,11 @@ function runManualImportSync_(ctx) {
       }
 
       ctx.stats.scanned++;
+      var fromRaw = msg.getFrom() || "";
       var result = parseManualImportEmail(
         {
           id: msgId,
-          from: msg.getFrom() || "",
+          from: fromRaw,
           subject: msg.getSubject() || "",
           htmlBody: msg.getBody() || "",
           plainBody: msg.getPlainBody() || "",
@@ -336,6 +369,10 @@ function runManualImportSync_(ctx) {
           ctx.stats.alreadySynced++;
         }
         rememberSyncedId_(ctx.syncedIds, ctx.syncedSet, msgId);
+        if (rememberLearnedSender_(ctx.learnedSenders, ctx.learnedSet, fromRaw)) {
+          ctx.stats.learnedAdded++;
+          Logger.log("[learned-sender] " + extractSenderEmail_(fromRaw));
+        }
         Logger.log(
           "[import:" + response.status + "] " + result.payload.p_merchant + " HK$" + result.payload.p_amount
         );
@@ -355,6 +392,116 @@ function runManualImportSync_(ctx) {
       }
     }
   }
+}
+
+function runLearnedSendersSync_(ctx) {
+  var batches = buildLearnedSenderQueries_(ctx.learnedSenders, ctx.lookbackDays, LEARNED_QUERY_BATCH_SIZE);
+  for (var b = 0; b < batches.length; b++) {
+    var threads = GmailApp.search(batches[b], 0, MAX_LEARNED_THREADS);
+
+    for (var t = 0; t < threads.length; t++) {
+      var thread = threads[t];
+      var messages = thread.getMessages();
+      var allHandledInThread = true;
+
+      for (var m = 0; m < messages.length; m++) {
+        var msg = messages[m];
+        var msgId = msg.getId();
+        if (!ctx.dryRun && ctx.syncedSet[msgId]) {
+          continue;
+        }
+
+        ctx.stats.scanned++;
+        var result = parseLearnedSenderEmail(
+          {
+            id: msgId,
+            from: msg.getFrom() || "",
+            subject: msg.getSubject() || "",
+            htmlBody: msg.getBody() || "",
+            plainBody: msg.getPlainBody() || "",
+            dateIso: formatDateHk_(msg.getDate()),
+          },
+          ctx.importOptions
+        );
+
+        if (result.action === "ignore") {
+          ctx.stats.ignored++;
+          if (!ctx.dryRun) {
+            rememberSyncedId_(ctx.syncedIds, ctx.syncedSet, msgId);
+          }
+          continue;
+        }
+
+        if (result.action !== "ingest") {
+          ctx.stats.skipped++;
+          allHandledInThread = false;
+          Logger.log("[learned-skip:" + result.reason + "] " + msg.getSubject());
+          continue;
+        }
+
+        if (ctx.dryRun) {
+          Logger.log("[dry-run:learned] " + JSON.stringify(result.payload));
+          continue;
+        }
+
+        try {
+          var response = postEmailTransaction_(
+            ctx.supabaseUrl,
+            ctx.apiKey,
+            ctx.ingestToken,
+            result.payload
+          );
+          if (response.status === "created") {
+            ctx.stats.created++;
+            ctx.stats.learnedAutoSynced++;
+          } else if (response.status === "matched") {
+            ctx.stats.matched++;
+            ctx.stats.learnedAutoSynced++;
+          } else if (response.status === "already_synced") {
+            ctx.stats.alreadySynced++;
+          }
+          rememberSyncedId_(ctx.syncedIds, ctx.syncedSet, msgId);
+          Logger.log(
+            "[learned:" + response.status + "] " + result.payload.p_merchant + " HK$" + result.payload.p_amount
+          );
+        } catch (err) {
+          ctx.stats.errors++;
+          allHandledInThread = false;
+          Logger.log("[learned-error] msg=" + msgId + " " + String(err));
+        }
+      }
+
+      if (!ctx.dryRun && ctx.label && allHandledInThread) {
+        thread.addLabel(ctx.label);
+      }
+    }
+  }
+}
+
+/**
+ * Logs all auto-learned receipt senders stored in CASHBOARD_LEARNED_SENDERS.
+ */
+function listLearnedSenders() {
+  var props = PropertiesService.getScriptProperties();
+  var list = loadIdCache_(props, LEARNED_SENDERS_PROP);
+  Logger.log("Learned senders (" + list.length + "): " + JSON.stringify(list));
+  return list;
+}
+
+/**
+ * Removes a sender email from CASHBOARD_LEARNED_SENDERS so it stops auto-syncing.
+ */
+function removeLearnedSender(emailToRemove) {
+  var target = extractSenderEmail_(emailToRemove);
+  var props = PropertiesService.getScriptProperties();
+  var list = loadIdCache_(props, LEARNED_SENDERS_PROP);
+  var next = [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] !== target) next.push(list[i]);
+  }
+  saveLearnedSenders_(props, next);
+  Logger.log("Updated learned senders (" + next.length + "): " + JSON.stringify(next));
+  return next;
 }
 
 function postEmailTransaction_(supabaseUrl, apiKey, ingestToken, payload) {
@@ -1578,6 +1725,102 @@ function findGenericLabelValue_(lines, labelRegex) {
   return "";
 }
 
+var LEARNED_IGNORE_SUBJECT_REGEX =
+  /月結單|eStatement|繳款提示|Payment\s+Reminder|驗證碼|認證碼|認證代碼|verification\s*code|重設.*密碼|建立新密碼|密碼變更|Security\s+alert|has\s+been\s+canceled|Refund\s+notification|refund\s+has\s+been\s+approved|已取消交易|已退款|商品已經完成派送|誠邀你評價|條款修訂通知|系統維護|系統檢查|新登入|未識別裝置|訂閱項目即將到期|訂閱已確認|專屬優惠|限時優惠|promo\b|newsletter|save\s+up\s+to|cashback|回贈|禮券|抽獎|只差最後一步|正等候你為你的訂單付款/i;
+
+var LEARNED_RECEIPT_SIGNAL_REGEX =
+  /總金額|總值|總額|總計|已扣除信用卡金額|實際付款|實付|付款總額|支付總額|交易編號|訂單編號|訂票號碼|下單時間|Order\s*(?:number|ID|#)|Amount\s+Paid|Grand\s+Total|Total\s+Paid|Order\s+Total|Payment\s+method|Receipt|Invoice|收據|購票交易成功|付款成功|報名成功|你已成功報名/i;
+
+/**
+ * Auto-scan parser for senders previously learned from manual `CashBoard/Import` labels.
+ * Applies strict guardrails so marketing/OTP/refund/unpaid emails from the same sender are ignored.
+ */
+function parseLearnedSenderEmail(msg, options) {
+  var from = String(msg.from || "").toLowerCase();
+  if (isBuiltInParserSender_(from)) {
+    return parseManualImportEmail(msg, options);
+  }
+
+  var subject = collapseSpaces_(String(msg.subject || ""));
+  if (LEARNED_IGNORE_SUBJECT_REGEX.test(subject)) {
+    return { action: "ignore", reason: "excluded_learned_subject" };
+  }
+
+  var lines = msg.htmlBody
+    ? htmlToLines(msg.htmlBody)
+    : splitPlainLines_(String(msg.plainBody || ""));
+  var joined = subject + "\n" + lines.join("\n");
+
+  if (/(?:付款方式|支付方式|Payment\s*Method)\s*[:：]?\s*PayMe\b/i.test(joined)) {
+    return { action: "ignore", reason: "handled_by_payme" };
+  }
+
+  if (/正等候你為你的訂單付款|awaiting\s+payment|complete\s+your\s+payment/i.test(joined)) {
+    return { action: "ignore", reason: "unpaid_pending_checkout" };
+  }
+
+  if (!LEARNED_RECEIPT_SIGNAL_REGEX.test(joined)) {
+    return { action: "ignore", reason: "missing_receipt_signal" };
+  }
+
+  var res = parseGenericReceiptEmail(msg, options);
+  if (res.action === "skip" && res.reason === "missing_amount") {
+    return { action: "ignore", reason: "missing_amount" };
+  }
+  return res;
+}
+
+function extractSenderEmail_(fromRaw) {
+  var s = String(fromRaw || "").trim();
+  var angle = s.match(/<([^<>\s]+@[^<>\s]+)>/);
+  if (angle) return angle[1].toLowerCase();
+  var plain = s.match(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/);
+  return plain ? plain[1].toLowerCase() : "";
+}
+
+function isBuiltInParserSender_(fromOrEmail) {
+  var s = String(fromOrEmail || "").toLowerCase();
+  return (
+    s.indexOf(PAYME_SENDER) !== -1 ||
+    PAYPAL_SENDER_REGEX.test(s) ||
+    APPLE_SENDER_REGEX.test(s) ||
+    MCDONALDS_SENDER_REGEX.test(s)
+  );
+}
+
+function rememberLearnedSender_(list, set, fromRaw) {
+  var email = extractSenderEmail_(fromRaw);
+  if (!email || isBuiltInParserSender_(email) || set[email]) {
+    return false;
+  }
+  set[email] = true;
+  list.push(email);
+  if (list.length > MAX_LEARNED_SENDERS) {
+    var removed = list.shift();
+    if (removed) delete set[removed];
+  }
+  return true;
+}
+
+function buildLearnedSenderQueries_(senders, lookbackDays, batchSize) {
+  var size = batchSize && batchSize > 0 ? batchSize : LEARNED_QUERY_BATCH_SIZE;
+  var queries = [];
+  for (var i = 0; i < senders.length; i += size) {
+    var slice = senders.slice(i, i + size);
+    var fromTerms = [];
+    for (var j = 0; j < slice.length; j++) {
+      var email = String(slice[j] || "").replace(/"/g, "").trim();
+      if (email) fromTerms.push("from:" + email);
+    }
+    if (fromTerms.length > 0) {
+      queries.push(
+        "(" + fromTerms.join(" OR ") + ") newer_than:" + lookbackDays + "d -in:sent -in:drafts"
+      );
+    }
+  }
+  return queries;
+}
+
 function formatDateHk_(dateObj) {
   if (!dateObj) return "";
   return Utilities.formatDate(dateObj, "Asia/Hong_Kong", "yyyy-MM-dd'T'HH:mm:ss'+08:00'");
@@ -1588,14 +1831,26 @@ function getOrCreateLabel_(name) {
 }
 
 function loadSyncedIds_(props) {
+  return loadIdCache_(props, SYNCED_IDS_PROP);
+}
+
+function loadIdCache_(props, propName) {
   try {
-    var raw = props.getProperty(SYNCED_IDS_PROP);
+    var raw = props.getProperty(propName);
     if (!raw) return [];
     var parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     return [];
   }
+}
+
+function buildIdSet_(list) {
+  var set = {};
+  for (var i = 0; i < list.length; i++) {
+    set[list[i]] = true;
+  }
+  return set;
 }
 
 function rememberSyncedId_(list, set, id) {
@@ -1605,9 +1860,15 @@ function rememberSyncedId_(list, set, id) {
 }
 
 function saveSyncedIds_(props, list) {
-  var trimmed =
-    list.length > MAX_SYNCED_ID_CACHE
-      ? list.slice(list.length - MAX_SYNCED_ID_CACHE)
-      : list;
-  props.setProperty(SYNCED_IDS_PROP, JSON.stringify(trimmed));
+  saveIdCache_(props, SYNCED_IDS_PROP, list, MAX_SYNCED_ID_CACHE);
+}
+
+function saveLearnedSenders_(props, list) {
+  saveIdCache_(props, LEARNED_SENDERS_PROP, list, MAX_LEARNED_SENDERS);
+}
+
+function saveIdCache_(props, propName, list, maxItems) {
+  var limit = maxItems || MAX_SYNCED_ID_CACHE;
+  var trimmed = list.length > limit ? list.slice(list.length - limit) : list;
+  props.setProperty(propName, JSON.stringify(trimmed));
 }
