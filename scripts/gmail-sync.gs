@@ -13,20 +13,28 @@
  *   - Maps billed card last-4 digits via `CARD_LAST4_MAP`.
  * - McDonald's App Mobile Orders (DoNotReply@mcdonalds.com)
  *   - Ignores PayMe-funded orders (already handled by PayMe parser) and maps card last-4 via `CARD_LAST4_MAP`.
+ * - Manual Label Import (`CashBoard/Import`, zero AI / zero false positives)
+ *   - Apply the `CashBoard/Import` label to any rare/unseen HKD receipt email (e.g. Cinema.com.hk, 01 Space, MCL, Google Play, online bookings).
+ *   - Uses dedicated parsers first for known senders, otherwise extracts HKD total, merchant, card/method, and payment date via generic rules.
+ *   - After syncing, removes `CashBoard/Import` and applies `CashBoard/Synced`.
  * - Sends valid transactions to Supabase RPC `public.ingest_email_transaction` for cross-checking and Pending insert.
  * - Stores ZERO secrets in code; configure Script Properties in Apps Script Project Settings:
- *     SUPABASE_URL              e.g. https://<your-project-ref>.supabase.co
- *     SUPABASE_PUBLISHABLE_KEY  your Supabase anon / publishable key (public client key only)
- *     INGEST_TOKEN              your personal Gmail ingest token from public.ingest_tokens
+ *     SUPABASE_URL                  e.g. https://<your-project-ref>.supabase.co
+ *     SUPABASE_PUBLISHABLE_KEY      your Supabase anon / publishable key (public client key only)
+ *     INGEST_TOKEN                  your personal Gmail ingest token from public.ingest_tokens
  *   Optional Script Properties:
- *     LOOKBACK_DAYS             default "14"
- *     GMAIL_LABEL               default "CashBoard/Synced"
- *     CARD_LAST4_MAP            JSON object mapping card last-4 to CashBoard method, e.g. {"1234":"HSBC Red"}
+ *     LOOKBACK_DAYS                 default "14"
+ *     GMAIL_LABEL                   default "CashBoard/Synced"
+ *     IMPORT_LABEL                  default "CashBoard/Import"
+ *     CARD_LAST4_MAP                JSON object mapping card last-4 to CashBoard method, e.g. {"1234":"HSBC Red"}
+ *     IMPORT_DEFAULT_PAYMENT_METHOD optional fallback payment method for CashBoard/Import receipts without card last-4 (leave empty to cross-check any method)
  */
 
 var DEFAULT_LOOKBACK_DAYS = 14;
 var DEFAULT_GMAIL_LABEL = "CashBoard/Synced";
+var DEFAULT_IMPORT_LABEL = "CashBoard/Import";
 var MAX_THREADS_PER_PARSER = 50;
+var MAX_IMPORT_THREADS = 25;
 var MAX_SYNCED_ID_CACHE = 400;
 var SYNCED_IDS_PROP = "CASHBOARD_SYNCED_MSG_IDS";
 
@@ -85,11 +93,24 @@ function syncGmailToCashBoard() {
 }
 
 /**
- * Dry-run helper: inspects matching recent emails and logs parsed payloads
- * without calling Supabase or modifying Gmail labels.
+ * Dry-run helper: inspects matching recent emails and CashBoard/Import threads
+ * and logs parsed payloads without calling Supabase or modifying Gmail labels.
  */
 function testDryRun() {
   runGmailSync_(true);
+}
+
+/**
+ * Creates the CashBoard/Synced and CashBoard/Import Gmail labels immediately
+ * so CashBoard/Import is visible in Gmail before the first live sync.
+ */
+function setupLabels() {
+  var props = PropertiesService.getScriptProperties();
+  var syncedName = (props.getProperty("GMAIL_LABEL") || DEFAULT_GMAIL_LABEL).trim();
+  var importName = (props.getProperty("IMPORT_LABEL") || DEFAULT_IMPORT_LABEL).trim();
+  if (syncedName) getOrCreateLabel_(syncedName);
+  if (importName) getOrCreateLabel_(importName);
+  Logger.log("Ensured Gmail labels: " + syncedName + ", " + importName);
 }
 
 /**
@@ -107,6 +128,7 @@ function installTrigger() {
     .timeBased()
     .everyMinutes(5)
     .create();
+  setupLabels();
   Logger.log("Installed 5-minute trigger for syncGmailToCashBoard.");
 }
 
@@ -124,9 +146,16 @@ function runGmailSync_(dryRun) {
 
   var lookbackDays = parsePositiveInt_(props.getProperty("LOOKBACK_DAYS"), DEFAULT_LOOKBACK_DAYS);
   var labelName = (props.getProperty("GMAIL_LABEL") || DEFAULT_GMAIL_LABEL).trim();
+  var importLabelName = (props.getProperty("IMPORT_LABEL") || DEFAULT_IMPORT_LABEL).trim();
   var cardLast4Map = parseJsonMap_(props.getProperty("CARD_LAST4_MAP"));
+  var importDefaultPaymentMethod = (props.getProperty("IMPORT_DEFAULT_PAYMENT_METHOD") || "").trim();
   var parseOptions = { cardLast4Map: cardLast4Map };
-  var label = dryRun ? null : getOrCreateLabel_(labelName);
+  var importOptions = {
+    cardLast4Map: cardLast4Map,
+    defaultPaymentMethod: importDefaultPaymentMethod,
+  };
+  var label = dryRun || !labelName ? null : getOrCreateLabel_(labelName);
+  var importLabel = dryRun || !importLabelName ? null : getOrCreateLabel_(importLabelName);
 
   var syncedIds = loadSyncedIds_(props);
   var syncedSet = {};
@@ -142,6 +171,7 @@ function runGmailSync_(dryRun) {
     ignored: 0,
     skipped: 0,
     errors: 0,
+    manualImported: 0,
   };
 
   for (var p = 0; p < EMAIL_PARSERS.length; p++) {
@@ -218,10 +248,113 @@ function runGmailSync_(dryRun) {
     }
   }
 
+  if (importLabelName) {
+    runManualImportSync_({
+      dryRun: dryRun,
+      supabaseUrl: supabaseUrl,
+      apiKey: apiKey,
+      ingestToken: ingestToken,
+      label: label,
+      importLabelName: importLabelName,
+      importLabel: importLabel,
+      importOptions: importOptions,
+      syncedIds: syncedIds,
+      syncedSet: syncedSet,
+      stats: stats,
+    });
+  }
+
   if (!dryRun) {
     saveSyncedIds_(props, syncedIds);
   }
   Logger.log("CashBoard Gmail sync summary: " + JSON.stringify(stats));
+}
+
+function runManualImportSync_(ctx) {
+  var query = 'label:"' + String(ctx.importLabelName || "").replace(/"/g, "") + '"';
+  var threads = GmailApp.search(query, 0, MAX_IMPORT_THREADS);
+
+  for (var t = 0; t < threads.length; t++) {
+    var thread = threads[t];
+    var messages = thread.getMessages();
+    var allHandledInThread = true;
+
+    for (var m = 0; m < messages.length; m++) {
+      var msg = messages[m];
+      var msgId = msg.getId();
+      if (!ctx.dryRun && ctx.syncedSet[msgId]) {
+        continue;
+      }
+
+      ctx.stats.scanned++;
+      var result = parseManualImportEmail(
+        {
+          id: msgId,
+          from: msg.getFrom() || "",
+          subject: msg.getSubject() || "",
+          htmlBody: msg.getBody() || "",
+          plainBody: msg.getPlainBody() || "",
+          dateIso: formatDateHk_(msg.getDate()),
+        },
+        ctx.importOptions
+      );
+
+      if (result.action === "ignore") {
+        ctx.stats.ignored++;
+        if (!ctx.dryRun) {
+          rememberSyncedId_(ctx.syncedIds, ctx.syncedSet, msgId);
+        }
+        continue;
+      }
+
+      if (result.action !== "ingest") {
+        ctx.stats.skipped++;
+        allHandledInThread = false;
+        Logger.log("[import-skip:" + result.reason + "] " + msg.getSubject());
+        continue;
+      }
+
+      if (ctx.dryRun) {
+        Logger.log("[dry-run:import] " + JSON.stringify(result.payload));
+        continue;
+      }
+
+      try {
+        var response = postEmailTransaction_(
+          ctx.supabaseUrl,
+          ctx.apiKey,
+          ctx.ingestToken,
+          result.payload
+        );
+        if (response.status === "created") {
+          ctx.stats.created++;
+          ctx.stats.manualImported++;
+        } else if (response.status === "matched") {
+          ctx.stats.matched++;
+          ctx.stats.manualImported++;
+        } else if (response.status === "already_synced") {
+          ctx.stats.alreadySynced++;
+        }
+        rememberSyncedId_(ctx.syncedIds, ctx.syncedSet, msgId);
+        Logger.log(
+          "[import:" + response.status + "] " + result.payload.p_merchant + " HK$" + result.payload.p_amount
+        );
+      } catch (err) {
+        ctx.stats.errors++;
+        allHandledInThread = false;
+        Logger.log("[import-error] msg=" + msgId + " " + String(err));
+      }
+    }
+
+    if (!ctx.dryRun && allHandledInThread) {
+      if (ctx.label) {
+        thread.addLabel(ctx.label);
+      }
+      if (ctx.importLabel) {
+        thread.removeLabel(ctx.importLabel);
+      }
+    }
+  }
 }
 
 function postEmailTransaction_(supabaseUrl, apiKey, ingestToken, payload) {
@@ -961,6 +1094,488 @@ function parseJsonMap_(raw) {
   } catch (e) {
     return {};
   }
+}
+
+var IMPORT_TOTAL_LABEL_REGEX =
+  /^(?:已扣除信用卡金額|已扣款金額|實際付款金額|實際付款|實付金額|實付總額|實付|付款總額|支付總額|付款金額|交易金額|訂單總額|訂單總計|總金額|總額|總計|總值|合計金額|合計|應付總額|應付金額|Grand\s+Total|Order\s+Total|Total\s+Paid|Amount\s+Paid|Total\s+Charged|Charged\s+Amount|Total\s+Amount|Payment\s+Amount|Total\s+Due|Total)(?:\s*\((?:HKD|HK\$)\))?(?:\s*[:：]|\s+|(?=[$0-9]|HK\$|HKD)|$)/i;
+var IMPORT_AMOUNT_LABEL_REGEX =
+  /^(?:金額|費用|票價|收費|Amount|Price|Charged|Paid)(?:\s*\((?:HKD|HK\$)\))?(?:\s*[:：]|\s+|(?=[$0-9]|HK\$|HKD)|$)/i;
+var IMPORT_SUBTOTAL_OR_FEE_REGEX =
+  /^(?:小計|sub\s*-?\s*total|tax|稅|手續費|服務費|行政費|運費|discount|折扣|優惠|回贈|cashback|handling\s*fee|service\s*fee)/i;
+var IMPORT_PAYMENT_LABEL_REGEX =
+  /^(?:付款方式|支付方式|付款方法|付款|信用卡|戶口\/卡號碼|Payment\s+method|Paid\s+(?:with|by|using)|Billed\s+to|Card)(?:\s*[:：]|\s+|$)/i;
+var IMPORT_ORDER_DATE_LABEL_REGEX =
+  /^(?:下單時間|下單日期|交易日期|交易時間|付款日期|付款時間|訂購日期|訂單日期|落單時間|Order\s+date|Payment\s+date|Transaction\s+date|Purchase\s+date|Invoice\s+date)(?:\s*[:：]|\s+|$)/i;
+var IMPORT_REF_LABEL_REGEX =
+  /^(?:交易編號|訂單編號|訂票號碼|參考編號|交易\s*ID|訂單\s*ID|Order\s*(?:number|ID|#)|Transaction\s*ID|Booking\s*(?:ID|Reference)|Reference(?:\s*No\.?)?)(?:\s*[:：]|\s+|$)/i;
+var IMPORT_EXPLICIT_FOREIGN_CURRENCY_REGEX =
+  /(?:US\$|NT\$|S\$|A\$|C\$|NZ\$|JP¥|€|£|₩|฿)\s*[0-9,]+(?:\.[0-9]{1,2})?|\b(?:USD|EUR|GBP|JPY|CNY|RMB|TWD|SGD|AUD|CAD|NZD|KRW|THB|MYR|MOP)\s*\$?\s*[0-9,]+(?:\.[0-9]{1,2})?|[0-9,]+(?:\.[0-9]{1,2})?\s*(?:USD|EUR|GBP|JPY|CNY|RMB|TWD|SGD|AUD|CAD|NZD|KRW|THB|MYR|MOP)\b/i;
+var IMPORT_FOREIGN_CONTEXT_REGEX =
+  /\b(?:USD|US\$|EUR|GBP|JPY|CNY|RMB|TWD|NT\$|SGD|AUD|CAD|NZD|KRW|THB|MYR|MOP)\b|[€£₩฿]/i;
+var IMPORT_GENERIC_SENDER_NAMES =
+  /^(?:info|mail|email|noreply|no[\s-]*reply|donotreply|do[\s-]*not[\s-]*reply|service|services|support|customer\s*(?:service|support)|billing|order|orders|booking|bookings|receipt|receipts|ticket|tickets|notification|notifications|admin|sales|hello|contact|team|system|客戶服務|客服|系統通知|通知|收據)$/i;
+var IMPORT_NOISE_SUFFIX_REGEX =
+  /(?:\s*[-|·]\s*|\s+)(?:電子收據|收據|系統通知|通知|客戶服務部|客戶服務|客服|網上購票|Customer\s+Service|Customer\s+Support|Account\s+Services|Order\s+Confirmation|Receipts?|Billing|Notifications?|Support|No[\s-]*Reply|Team)\s*$/i;
+
+/**
+ * Manual-label import dispatcher for emails tagged with `CashBoard/Import`.
+ * Uses dedicated parsers first for known senders (so even older PayMe/PayPal/Apple/McDonald's
+ * receipts outside LOOKBACK_DAYS get exact parsing), then falls back to generic rule-based parsing.
+ */
+function parseManualImportEmail(msg, options) {
+  var from = String(msg.from || "").toLowerCase();
+  var dedicated = null;
+
+  if (from.indexOf(PAYME_SENDER) !== -1) {
+    dedicated = parsePayMeEmail(msg);
+  } else if (PAYPAL_SENDER_REGEX.test(from)) {
+    dedicated = parsePayPalEmail(msg, options);
+  } else if (APPLE_SENDER_REGEX.test(from)) {
+    dedicated = parseAppleReceiptEmail(msg, options);
+  } else if (MCDONALDS_SENDER_REGEX.test(from)) {
+    dedicated = parseMcDonaldsEmail(msg, options);
+  }
+
+  if (dedicated && (dedicated.action === "ingest" || dedicated.action === "ignore")) {
+    return dedicated;
+  }
+
+  return parseGenericReceiptEmail(msg, options);
+}
+
+/**
+ * Pure rule-based generic HKD receipt parser for manually labeled `CashBoard/Import` emails.
+ * Input: { id, from, subject, htmlBody, plainBody, dateIso }
+ * Options: { cardLast4Map?, defaultPaymentMethod? }
+ */
+function parseGenericReceiptEmail(msg, options) {
+  var opts = options || {};
+  var subject = collapseSpaces_(String(msg.subject || ""));
+  var lines = msg.htmlBody
+    ? htmlToLines(msg.htmlBody)
+    : splitPlainLines_(String(msg.plainBody || ""));
+
+  var amountResult = extractGenericAmount_(lines);
+  if (amountResult.status === "zero") {
+    return { action: "ignore", reason: "zero_amount" };
+  }
+  if (amountResult.status === "foreign") {
+    return { action: "skip", reason: "non_hkd_currency" };
+  }
+  if (amountResult.status !== "ok") {
+    return { action: "skip", reason: "missing_amount" };
+  }
+
+  var merchant = extractGenericMerchant_(msg.from, subject);
+  var paymentInfo = extractGenericPaymentInfo_(lines, opts.cardLast4Map, opts.defaultPaymentMethod);
+  var transDate = extractGenericDate_(lines, String(msg.dateIso || ""));
+  var ref = findGenericLabelValue_(lines, IMPORT_REF_LABEL_REGEX);
+
+  var rawParts = ["Import", subject || merchant];
+  if (paymentInfo.hint) {
+    rawParts.push("Pay: " + paymentInfo.hint);
+  }
+  if (ref && ref.length <= 60) {
+    rawParts.push("Ref: " + ref);
+  }
+
+  return {
+    action: "ingest",
+    payload: {
+      p_external_ref: "gmail:" + String(msg.id || ""),
+      p_amount: amountResult.amount,
+      p_merchant: merchant,
+      p_payment_method: paymentInfo.method,
+      p_date: transDate || null,
+      p_type: "expense",
+      p_source_provider: "gmail_import",
+      p_raw_text: rawParts.join(" | ").slice(0, 500),
+    },
+  };
+}
+
+function extractGenericAmount_(lines) {
+  var joined = lines.join("\n");
+  var hasExplicitHkdAnywhere = hasExplicitHkdInText_(joined);
+  var hasForeignContext = IMPORT_FOREIGN_CONTEXT_REGEX.test(joined);
+  var allowBareDollar = hasExplicitHkdAnywhere || !hasForeignContext;
+  var sawZero = false;
+  var sawForeign = false;
+
+  // Priority 1: Explicit total / paid labels (e.g. 總金額, 已扣除信用卡金額, 總值, 總額, Total, Amount Paid)
+  var p1 = findGenericAmountByLabel_(lines, IMPORT_TOTAL_LABEL_REGEX, allowBareDollar);
+  if (p1.status === "ok") return p1;
+  if (p1.status === "zero") sawZero = true;
+  if (p1.status === "foreign") sawForeign = true;
+
+  // Priority 2: Generic amount labels (e.g. 金額, Amount, Price)
+  var p2 = findGenericAmountByLabel_(lines, IMPORT_AMOUNT_LABEL_REGEX, allowBareDollar);
+  if (p2.status === "ok") return p2;
+  if (p2.status === "zero") sawZero = true;
+  if (p2.status === "foreign") sawForeign = true;
+
+  // Priority 3: Fallback scan for explicit HKD amounts in body
+  var bestVerbHkd = "";
+  var bestFallbackHkd = 0;
+  var bestFallbackHkdStr = "";
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (IMPORT_SUBTOTAL_OR_FEE_REGEX.test(line)) continue;
+    var parsed = extractCurrencyFromLine_(line, false, false);
+    if (parsed && parsed.kind === "hkd") {
+      var n = parseFloat(parsed.amount);
+      if (n <= 0) {
+        sawZero = true;
+        continue;
+      }
+      if (!bestVerbHkd && /paid|charged|payment|已付款|已支付|已扣除|扣款|總|合計/i.test(line)) {
+        bestVerbHkd = parsed.amount;
+      }
+      if (!/高達|滿\s*\$|回贈|cashback|save\s+up\s+to|up\s+to/i.test(line) && n > bestFallbackHkd) {
+        bestFallbackHkd = n;
+        bestFallbackHkdStr = parsed.amount;
+      }
+    } else if (parsed && parsed.kind === "foreign") {
+      sawForeign = true;
+    }
+  }
+  if (bestVerbHkd) return { status: "ok", amount: bestVerbHkd };
+  if (bestFallbackHkdStr) return { status: "ok", amount: bestFallbackHkdStr };
+
+  if (sawForeign || (!hasExplicitHkdAnywhere && hasForeignContext)) {
+    return { status: "foreign" };
+  }
+
+  // Priority 4: Bare "$" fallback on explicit payment-verb line when no foreign currency exists
+  if (allowBareDollar) {
+    for (var j = 0; j < lines.length; j++) {
+      var payLine = lines[j];
+      if (!/paid|charged|已付款|已支付|已扣除|扣款/i.test(payLine)) continue;
+      var bare = extractCurrencyFromLine_(payLine, true, false);
+      if (bare && bare.kind === "hkd") {
+        if (parseFloat(bare.amount) > 0) {
+          return { status: "ok", amount: bare.amount };
+        }
+        sawZero = true;
+      }
+    }
+  }
+
+  if (sawZero) return { status: "zero" };
+  return { status: "missing" };
+}
+
+function findGenericAmountByLabel_(lines, labelRegex, allowBareDollar) {
+  var explicitMatches = [];
+  var bareMatches = [];
+  var sawZero = false;
+  var sawForeign = false;
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (IMPORT_SUBTOTAL_OR_FEE_REGEX.test(line)) continue;
+    var labelMatch = line.match(labelRegex);
+    if (!labelMatch) continue;
+
+    var labelHeader = labelMatch[0];
+    var labelImpliesHkd = /\bHKD\b|HK\$|港幣/i.test(labelHeader);
+    var rest = collapseSpaces_(line.slice(labelHeader.length));
+    var candidate = null;
+
+    if (rest) {
+      candidate = extractCurrencyFromLine_(rest, allowBareDollar || labelImpliesHkd, labelImpliesHkd);
+    }
+
+    if (!candidate && i + 1 < lines.length) {
+      var next1 = lines[i + 1];
+      if (/^(?:HKD|HK\$|港幣)$/i.test(next1) && i + 2 < lines.length) {
+        candidate = extractCurrencyFromLine_(next1 + " " + lines[i + 2], true, true);
+      } else if (/^(?:USD|EUR|GBP|JPY|CNY|RMB|TWD|SGD|AUD|CAD|NZD|KRW|THB|MYR|MOP)$/i.test(next1)) {
+        candidate = { kind: "foreign" };
+      } else if (!rest || /^(?:HKD|HK\$|港幣)$/i.test(rest)) {
+        candidate = extractCurrencyFromLine_(
+          next1,
+          allowBareDollar || labelImpliesHkd,
+          labelImpliesHkd || /^(?:HKD|HK\$|港幣)$/i.test(rest)
+        );
+      }
+    }
+
+    if (!candidate) continue;
+    if (candidate.kind === "foreign") {
+      sawForeign = true;
+      continue;
+    }
+
+    var num = parseFloat(candidate.amount);
+    if (!isFinite(num) || num <= 0) {
+      sawZero = true;
+      continue;
+    }
+
+    if (candidate.explicitHkd) {
+      explicitMatches.push(candidate.amount);
+    } else {
+      bareMatches.push(candidate.amount);
+    }
+  }
+
+  if (explicitMatches.length > 0) {
+    return { status: "ok", amount: explicitMatches[0] };
+  }
+  if (bareMatches.length > 0) {
+    return { status: "ok", amount: bareMatches[0] };
+  }
+  if (sawForeign) {
+    return { status: "foreign" };
+  }
+  if (sawZero) {
+    return { status: "zero" };
+  }
+  return { status: "missing" };
+}
+
+function hasExplicitHkdInText_(text) {
+  var s = String(text || "");
+  return (
+    /(?:HK\$|HKD\s*\$?|港幣\s*\$?)\s*[0-9,]+(?:\.[0-9]{1,2})?/i.test(s) ||
+    /[0-9,]+(?:\.[0-9]{1,2})?\s*(?:HKD|港元|港幣)\b/i.test(s) ||
+    /\$\s*[0-9,]+(?:\.[0-9]{1,2})?\s*HKD\b/i.test(s)
+  );
+}
+
+function extractCurrencyFromLine_(text, allowBareDollar, allowPlainNumber) {
+  var s = collapseSpaces_(String(text || ""));
+  if (!s) return null;
+
+  // 1. Explicit HKD
+  var hkdMatch =
+    s.match(/(?:HK\$|HKD\s*\$?|港幣\s*\$?)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i) ||
+    s.match(/\$\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*HKD\b/i) ||
+    s.match(/([0-9,]+(?:\.[0-9]{1,2})?)\s*(?:HKD|港元|港幣)\b/i);
+  if (hkdMatch) {
+    var hkdNum = parseFloat(hkdMatch[1].replace(/,/g, ""));
+    if (isFinite(hkdNum)) {
+      return { kind: "hkd", explicitHkd: true, amount: hkdNum.toFixed(2) };
+    }
+  }
+
+  // 2. Explicit foreign currency
+  if (IMPORT_EXPLICIT_FOREIGN_CURRENCY_REGEX.test(s)) {
+    return { kind: "foreign" };
+  }
+
+  // 3. Bare "$" or "元" (only when not preceded by another currency code like US$/NT$)
+  if (allowBareDollar) {
+    var bareMatch =
+      s.match(/(?:^|[^A-Za-z])\$\s*([0-9,]+(?:\.[0-9]{1,2})?)(?!\s*(?:USD|EUR|GBP|JPY|CNY|RMB|TWD|SGD|AUD|CAD|NZD|KRW|THB|MYR|MOP)\b)/i) ||
+      s.match(/([0-9,]+(?:\.[0-9]{1,2})?)\s*元\b/);
+    if (bareMatch) {
+      var bareNum = parseFloat(bareMatch[1].replace(/,/g, ""));
+      if (isFinite(bareNum)) {
+        return { kind: "hkd", explicitHkd: false, amount: bareNum.toFixed(2) };
+      }
+    }
+  }
+
+  // 4. Plain number when currency header already specified HKD
+  if (allowPlainNumber) {
+    var plainMatch = s.match(/^([0-9,]+(?:\.[0-9]{1,2})?)$/);
+    if (plainMatch) {
+      var plainNum = parseFloat(plainMatch[1].replace(/,/g, ""));
+      if (isFinite(plainNum)) {
+        return { kind: "hkd", explicitHkd: true, amount: plainNum.toFixed(2) };
+      }
+    }
+  }
+
+  return null;
+}
+
+function extractGenericMerchant_(fromRaw, subjectRaw) {
+  var from = collapseSpaces_(String(fromRaw || ""));
+  var subject = collapseSpaces_(String(subjectRaw || ""))
+    .replace(/^(?:(?:Fwd|Fw|Re)\s*[:：]\s*|轉寄\s*[:：]\s*|回覆\s*[:：]\s*)+/i, "")
+    .trim();
+
+  // 1. Clean From display name (e.g. "01 空間", "Google Play", "Uber 收據" -> "Uber", "MCL Customer Service" -> "MCL")
+  var angleIdx = from.indexOf("<");
+  if (angleIdx > 0) {
+    var displayName = from
+      .slice(0, angleIdx)
+      .trim()
+      .replace(/^["'「『]+|["'」』]+$/g, "")
+      .trim();
+    if (displayName && displayName.indexOf("@") === -1) {
+      var cleanedName = cleanImportDisplayName_(displayName);
+      if (cleanedName && !IMPORT_GENERIC_SENDER_NAMES.test(cleanedName)) {
+        return cleanedName.slice(0, 100);
+      }
+    }
+  }
+
+  // 2. Subject bracket prefix (e.g. 【01空間】..., [HKTVmall] ...)
+  var bracketMatch = subject.match(/^[【\[]([^】\]]{2,40})[】\]]/);
+  if (bracketMatch) {
+    var bracketName = cleanImportDisplayName_(bracketMatch[1]);
+    if (bracketName && !IMPORT_GENERIC_SENDER_NAMES.test(bracketName)) {
+      return bracketName.slice(0, 100);
+    }
+  }
+
+  // 3. Subject separator prefix (e.g. "Cinema.com.hk - 網上購票交易成功")
+  var sepMatch = subject.match(/^([^|—–\-:：]{2,40}?)\s*(?:\s[-—–|]\s|[:：]\s)/);
+  if (sepMatch) {
+    var prefixName = cleanImportDisplayName_(sepMatch[1]);
+    if (
+      prefixName &&
+      !IMPORT_GENERIC_SENDER_NAMES.test(prefixName) &&
+      !/^(?:your|order|receipt|invoice|payment|confirmation|thank\s+you|booking|您的|你的|訂單|收據|付款|確認)$/i.test(
+        prefixName
+      )
+    ) {
+      return prefixName.slice(0, 100);
+    }
+  }
+
+  // 4. Clean domain from sender email address
+  var emailMatch = from.match(/@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/);
+  if (emailMatch) {
+    var domain = emailMatch[1]
+      .toLowerCase()
+      .replace(
+        /^(?:(?:mail|email|em|e|m|mg|info|notify|notification|notifications|noreply|no-reply|receipt|receipts|billing|order|orders|ticket|tickets|cs|msg|bounce|news|www)\.)+/,
+        ""
+      );
+    if (domain) {
+      return (domain.charAt(0).toUpperCase() + domain.slice(1)).slice(0, 100);
+    }
+  }
+
+  return "Gmail Receipt";
+}
+
+function cleanImportDisplayName_(raw) {
+  var name = cleanMerchant_(raw);
+  for (var i = 0; i < 2; i++) {
+    var next = name.replace(IMPORT_NOISE_SUFFIX_REGEX, "").trim();
+    if (next === name) break;
+    name = next;
+  }
+  return cleanMerchant_(name);
+}
+
+function extractGenericPaymentInfo_(lines, cardLast4Map, defaultPaymentMethod) {
+  var paymentValue = findGenericLabelValue_(lines, IMPORT_PAYMENT_LABEL_REGEX);
+  var hint = paymentValue && paymentValue.length <= 60 ? paymentValue : "";
+
+  var fromLabelCard = resolveCardPaymentMethod_(paymentValue, cardLast4Map, "");
+  if (fromLabelCard) {
+    return { method: fromLabelCard, hint: hint };
+  }
+
+  // Scan body lines for card mask + last-4 mapped in cardLast4Map
+  if (cardLast4Map) {
+    var cardPattern =
+      /(?:Visa|Master(?:card)?|UnionPay|AMEX|American\s*Express|JCB|Card|信用卡|萬事達卡?|••••|\*{4}|[xX]{4})\s*[-•*xX\s]*(\d{4})\b/i;
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(cardPattern);
+      if (m && cardLast4Map[m[1]]) {
+        return {
+          method: String(cardLast4Map[m[1]]).trim(),
+          hint: hint || collapseSpaces_(lines[i]).slice(0, 60),
+        };
+      }
+    }
+  }
+
+  if (paymentValue) {
+    if (/payme/i.test(paymentValue)) return { method: "PayMe", hint: hint };
+    if (/octopus|八達通/i.test(paymentValue)) return { method: "Octopus", hint: hint };
+    if (/alipay|支付寶/i.test(paymentValue)) return { method: "AlipayHK", hint: hint };
+    if (/fps|轉數快/i.test(paymentValue)) return { method: "FPS", hint: hint };
+  }
+
+  var fallback = String(defaultPaymentMethod || "").trim();
+  return { method: fallback || "", hint: hint };
+}
+
+function extractGenericDate_(lines, fallbackDateIso) {
+  var fallback = String(fallbackDateIso || "").trim();
+  var fallbackYmd = /^\d{4}-\d{2}-\d{2}/.test(fallback) ? fallback.slice(0, 10) : "";
+
+  var dateField = findGenericLabelValue_(lines, IMPORT_ORDER_DATE_LABEL_REGEX);
+  var parsedYmd = parseGenericDateYmd_(dateField);
+
+  if (parsedYmd) {
+    // Never accept a future showtime/event date after the email receipt date.
+    if (fallbackYmd && parsedYmd > fallbackYmd) {
+      return fallback;
+    }
+    if (fallbackYmd && parsedYmd === fallbackYmd) {
+      return fallback;
+    }
+    return parsedYmd;
+  }
+
+  return fallback;
+}
+
+function parseGenericDateYmd_(text) {
+  var s = collapseSpaces_(text || "");
+  if (!s) return "";
+
+  var iso = s.match(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (iso) {
+    return formatYmd_(parseInt(iso[1], 10), parseInt(iso[2], 10), parseInt(iso[3], 10));
+  }
+
+  var bodyDate = parsePayPalBodyDate_(s);
+  if (bodyDate) return bodyDate;
+
+  var months = {
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12,
+  };
+  var mdyNoComma = s.match(/\b([A-Za-z]+)\s+(\d{1,2})\s+(\d{4})\b/);
+  if (mdyNoComma && months[mdyNoComma[1].toLowerCase()]) {
+    return formatYmd_(
+      parseInt(mdyNoComma[3], 10),
+      months[mdyNoComma[1].toLowerCase()],
+      parseInt(mdyNoComma[2], 10)
+    );
+  }
+
+  var dmy = s.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
+  if (dmy) {
+    var year = dmy[3].length === 2 ? 2000 + parseInt(dmy[3], 10) : parseInt(dmy[3], 10);
+    return formatYmd_(year, parseInt(dmy[2], 10), parseInt(dmy[1], 10));
+  }
+
+  return "";
+}
+
+function findGenericLabelValue_(lines, labelRegex) {
+  for (var i = 0; i < lines.length; i++) {
+    var m = lines[i].match(labelRegex);
+    if (!m) continue;
+    var inline = collapseSpaces_(lines[i].slice(m[0].length));
+    if (inline) return inline;
+    if (i + 1 < lines.length) {
+      return collapseSpaces_(lines[i + 1]);
+    }
+  }
+  return "";
 }
 
 function formatDateHk_(dateObj) {

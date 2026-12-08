@@ -59,18 +59,47 @@ type GmailScriptExports = {
     },
     options?: { cardLast4Map?: Record<string, string> }
   ) => ParsedEmailResult
+  parseManualImportEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string>; defaultPaymentMethod?: string }
+  ) => ParsedEmailResult
+  parseGenericReceiptEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string>; defaultPaymentMethod?: string }
+  ) => ParsedEmailResult
   htmlToLines: (html: string) => string[]
 }
 
 function loadGmailScript(): GmailScriptExports {
   const loader = new Function(
-    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, htmlToLines };`
+    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, parseManualImportEmail, parseGenericReceiptEmail, htmlToLines };`
   ) as () => GmailScriptExports
   return loader()
 }
 
-const { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, htmlToLines } =
-  loadGmailScript()
+const {
+  parsePayMeEmail,
+  parsePayPalEmail,
+  parseAppleReceiptEmail,
+  parseMcDonaldsEmail,
+  parseManualImportEmail,
+  parseGenericReceiptEmail,
+  htmlToLines,
+} = loadGmailScript()
 const PAYME_FROM = "PayMe by HSBC <no-reply-payme@notification.hsbc.com.hk>"
 const PAYPAL_FROM = "PayPal <service@paypal.com.hk>"
 const APPLE_FROM = "Apple <no_reply@email.apple.com>"
@@ -479,4 +508,216 @@ describe("scripts/gmail-sync.gs McDonald's App parser", () => {
     expect(res).toEqual({ action: "ignore", reason: "handled_by_payme" })
   })
 })
+
+describe("scripts/gmail-sync.gs CashBoard/Import manual label parser", () => {
+  it("parses rare cinema ticket receipt with bare $ total and ignores future showtime date", () => {
+    const res = parseManualImportEmail({
+      id: "imp-cinema-1",
+      from: "info@mail.samplecinema.com.hk",
+      subject: "SampleCinema.com.hk - 網上購票交易成功",
+      htmlBody: `
+        <table>
+          <tr><th>交易編號：</th><td>TX20261208-0001</td></tr>
+          <tr><th>戲院：</th><td>Sample Cinema</td></tr>
+          <tr><th>放映時間：</th><td>Dec 19 2026 12:10 AM</td></tr>
+          <tr><th>座位：</th><td>G9 $145 + $10 手續費<br/>G10 $145 + $10 手續費</td></tr>
+          <tr><th>付款方式：</th><td>master</td></tr>
+          <tr><th>總金額：</th><td>$310</td></tr>
+        </table>
+      `,
+      dateIso: "2026-12-08T20:12:07+08:00",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-cinema-1",
+        p_amount: "310.00",
+        p_merchant: "SampleCinema.com.hk",
+        p_payment_method: "",
+        p_date: "2026-12-08T20:12:07+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | SampleCinema.com.hk - 網上購票交易成功 | Pay: master | Ref: TX20261208-0001",
+      },
+    })
+  })
+
+  it("parses event ticket receipt with 總金額 over column header 金額 and applies defaultPaymentMethod", () => {
+    const res = parseGenericReceiptEmail(
+      {
+        id: "imp-event-1",
+        from: '"Sample Space" <ticket@example.hk>',
+        subject: "【Sample Space】你已成功報名 - Demo Expo",
+        htmlBody: `
+          <p>訂單編號：</p><p>EV20261205001</p>
+          <p>下單時間：</p><p>2026年12月5日</p>
+          <p>票類</p><p>金額</p>
+          <p>Regular Pass</p><p>$30.00</p>
+          <p>總金額</p><p>$30.00</p>
+          <p>付款後不可退款。</p>
+        `,
+        dateIso: "2026-12-05T01:22:11+08:00",
+      },
+      { defaultPaymentMethod: "HSBC Red" }
+    )
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-event-1",
+        p_amount: "30.00",
+        p_merchant: "Sample Space",
+        p_payment_method: "HSBC Red",
+        p_date: "2026-12-05T01:22:11+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | 【Sample Space】你已成功報名 - Demo Expo | Ref: EV20261205001",
+      },
+    })
+  })
+
+  it("maps card last-4 via cardLast4Map and cleans sender noise suffixes", () => {
+    const playRes = parseManualImportEmail(
+      {
+        id: "imp-play-1",
+        from: "Sample Play <noreply@example.com>",
+        subject: "Your Order Receipt",
+        htmlBody: `
+          <p>Order number: ORD-1001</p>
+          <p>Order date: 21 Nov 2026 15:38:19 GMT+8</p>
+          <p>Tax: HK$0.00</p>
+          <p>Total :</p><p>HK$788.00</p>
+          <p>Payment method:</p><p>Mastercard-1234</p>
+        `,
+        dateIso: "2026-11-21T15:38:22+08:00",
+      },
+      { cardLast4Map: { "1234": "HSBC Red" } }
+    )
+    expect(playRes).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-play-1",
+        p_amount: "788.00",
+        p_merchant: "Sample Play",
+        p_payment_method: "HSBC Red",
+        p_date: "2026-11-21T15:38:22+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | Your Order Receipt | Pay: Mastercard-1234 | Ref: ORD-1001",
+      },
+    })
+
+    const rideRes = parseManualImportEmail(
+      {
+        id: "imp-ride-1",
+        from: '"Sample Ride 收據" <noreply@ride.example.com>',
+        subject: "行程收據",
+        htmlBody: `
+          <p>總額</p><p>HK$105.30</p>
+          <p>付款</p><p>Apple Pay Mastercard ••••5678</p>
+        `,
+        dateIso: "2026-11-22T05:52:46+08:00",
+      },
+      { cardLast4Map: { "5678": "SC Mastercard" } }
+    )
+    expect(rideRes).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-ride-1",
+        p_amount: "105.30",
+        p_merchant: "Sample Ride",
+        p_payment_method: "SC Mastercard",
+        p_date: "2026-11-22T05:52:46+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | 行程收據 | Pay: Apple Pay Mastercard ••••5678",
+      },
+    })
+  })
+
+  it("picks 總值 over 手續費 and strips Customer Service suffix from sender", () => {
+    const res = parseManualImportEmail({
+      id: "imp-mcl-1",
+      from: "Sample Cinema Customer Service <cs@cinema.example.hk>",
+      subject: "QR Code 電子戲票",
+      htmlBody: `
+        <p>日期:</p><p>2026年04月16日 星期四</p>
+        <p>手續費 :</p><p>HK$ 20.00</p>
+        <p>總值 :</p><p>HK$ 362.00</p>
+        <p>付款方式 :</p><p>萬事達卡</p>
+        <p>訂票號碼:</p><p>BK000123</p>
+      `,
+      dateIso: "2026-04-13T20:26:36+08:00",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-mcl-1",
+        p_amount: "362.00",
+        p_merchant: "Sample Cinema",
+        p_payment_method: "",
+        p_date: "2026-04-13T20:26:36+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | QR Code 電子戲票 | Pay: 萬事達卡 | Ref: BK000123",
+      },
+    })
+  })
+
+  it("skips non-HKD-only receipts and ignores zero-amount receipts", () => {
+    const usdRes = parseManualImportEmail({
+      id: "imp-usd-1",
+      from: "Example Cloud <billing@example.com>",
+      subject: "Your invoice is paid",
+      htmlBody: "<p>Amount paid</p><p>US$20.00</p>",
+      dateIso: "2026-12-08T10:00:00+08:00",
+    })
+    expect(usdRes).toEqual({ action: "skip", reason: "non_hkd_currency" })
+
+    const bareUsdContextRes = parseManualImportEmail({
+      id: "imp-usd-2",
+      from: "Example Cloud <billing@example.com>",
+      subject: "Your invoice is paid",
+      htmlBody: "<p>All amounts in USD.</p><p>Total: $20.00</p>",
+      dateIso: "2026-12-08T10:00:00+08:00",
+    })
+    expect(bareUsdContextRes).toEqual({ action: "skip", reason: "non_hkd_currency" })
+
+    const zeroRes = parseManualImportEmail({
+      id: "imp-zero-1",
+      from: "Example Shop <orders@example.hk>",
+      subject: "Order confirmation",
+      htmlBody: "<p>Total: HK$0.00</p>",
+      dateIso: "2026-12-08T10:00:00+08:00",
+    })
+    expect(zeroRes).toEqual({ action: "ignore", reason: "zero_amount" })
+  })
+
+  it("delegates manually labeled known-provider emails to their dedicated parser", () => {
+    const res = parseManualImportEmail({
+      id: "imp-payme-old-1",
+      from: PAYME_FROM,
+      subject: "你已向Jamie過數",
+      htmlBody: `
+        <div>你已向</div><div>Jamie</div><div>過數</div>
+        <div>- 港幣 95.00</div>
+        <div>18:20 01/11/2026</div>
+      `,
+      dateIso: "2026-11-01T18:20:00+08:00",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:imp-payme-old-1",
+        p_amount: "95.00",
+        p_merchant: "Jamie",
+        p_payment_method: "PayMe",
+        p_date: "2026-11-01T18:20:00+08:00",
+        p_type: "expense",
+        p_source_provider: "payme",
+        p_raw_text: "PayMe | 你已向Jamie過數",
+      },
+    })
+  })
+})
+
 
