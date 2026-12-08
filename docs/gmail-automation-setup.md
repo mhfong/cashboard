@@ -104,7 +104,7 @@ Expected responses:
 
 ---
 
-## Importing Rare / Unseen Receipt Emails (`CashBoard/Import`)
+## Importing Rare / Unseen Receipt Emails (`CashBoard/Import` + Auto-Learn)
 
 Whenever you receive a one-off receipt from a merchant that does not have a dedicated parser (e.g. **Cinema.com.hk**, **MCL**, **01 Space**, **Google Play**, event tickets, online stores):
 
@@ -114,7 +114,8 @@ Whenever you receive a one-off receipt from a merchant that does not have a dedi
    - Extracts the HKD total (`總金額` / `總值` / `總額` / `Total` / `Amount Paid`), merchant name, card last-4 (`CARD_LAST4_MAP`), and payment date (never picking future movie/event dates).
    - Cross-checks against existing transactions/pending items and inserts unmatched expenses into **Pending to Confirm**.
    - Removes `CashBoard/Import` and applies `CashBoard/Synced` once processed (if an email has no HKD total or is foreign-currency-only, `CashBoard/Import` remains on the thread so you can spot it).
-3. **Optional Gmail Filter:** If a rare merchant becomes recurring (e.g. `from:info@mail.cinema.com.hk`), create a Gmail Filter to auto-apply `CashBoard/Import` — zero code changes required.
+   - **Auto-learns the sender:** Saves that sender's email address in `CASHBOARD_LEARNED_SENDERS` (up to 100 senders) so **future receipts from the same sender auto-sync every 5 minutes without labeling**, while promo/OTP/refund/unpaid emails from the same address are still ignored automatically.
+3. **Managing learned senders:** Run `listLearnedSenders` in Apps Script to inspect saved senders, or `removeLearnedSender("sender@example.com")` (or edit `CASHBOARD_LEARNED_SENDERS` in Script Properties) to stop auto-scanning a sender.
 
 ---
 

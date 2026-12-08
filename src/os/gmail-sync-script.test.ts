@@ -81,12 +81,26 @@ type GmailScriptExports = {
     },
     options?: { cardLast4Map?: Record<string, string>; defaultPaymentMethod?: string }
   ) => ParsedEmailResult
+  parseLearnedSenderEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string>; defaultPaymentMethod?: string }
+  ) => ParsedEmailResult
+  extractSenderEmail_: (fromRaw: string) => string
+  rememberLearnedSender_: (list: string[], set: Record<string, boolean>, fromRaw: string) => boolean
+  buildLearnedSenderQueries_: (senders: string[], lookbackDays: number, batchSize?: number) => string[]
   htmlToLines: (html: string) => string[]
 }
 
 function loadGmailScript(): GmailScriptExports {
   const loader = new Function(
-    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, parseManualImportEmail, parseGenericReceiptEmail, htmlToLines };`
+    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, parseManualImportEmail, parseGenericReceiptEmail, parseLearnedSenderEmail, extractSenderEmail_, rememberLearnedSender_, buildLearnedSenderQueries_, htmlToLines };`
   ) as () => GmailScriptExports
   return loader()
 }
@@ -98,6 +112,10 @@ const {
   parseMcDonaldsEmail,
   parseManualImportEmail,
   parseGenericReceiptEmail,
+  parseLearnedSenderEmail,
+  extractSenderEmail_,
+  rememberLearnedSender_,
+  buildLearnedSenderQueries_,
   htmlToLines,
 } = loadGmailScript()
 const PAYME_FROM = "PayMe by HSBC <no-reply-payme@notification.hsbc.com.hk>"
@@ -717,6 +735,89 @@ describe("scripts/gmail-sync.gs CashBoard/Import manual label parser", () => {
         p_raw_text: "PayMe | 你已向Jamie過數",
       },
     })
+  })
+})
+
+describe("scripts/gmail-sync.gs auto-learn senders", () => {
+  it("learns unique non-built-in sender emails and skips built-in providers", () => {
+    const list: string[] = []
+    const set: Record<string, boolean> = {}
+
+    expect(extractSenderEmail_('"Sample Cinema" <info@mail.samplecinema.com.hk>')).toBe(
+      "info@mail.samplecinema.com.hk"
+    )
+    expect(rememberLearnedSender_(list, set, '"Sample Cinema" <info@mail.samplecinema.com.hk>')).toBe(true)
+    expect(rememberLearnedSender_(list, set, "INFO@MAIL.SAMPLECINEMA.COM.HK")).toBe(false)
+    expect(rememberLearnedSender_(list, set, PAYME_FROM)).toBe(false)
+    expect(rememberLearnedSender_(list, set, PAYPAL_FROM)).toBe(false)
+    expect(rememberLearnedSender_(list, set, APPLE_FROM)).toBe(false)
+    expect(rememberLearnedSender_(list, set, MCDONALDS_FROM)).toBe(false)
+    expect(list).toEqual(["info@mail.samplecinema.com.hk"])
+  })
+
+  it("batches learned senders into compact Gmail search queries", () => {
+    const queries = buildLearnedSenderQueries_(
+      ["a@example.com", "b@example.com", "c@example.com"],
+      14,
+      2
+    )
+    expect(queries).toEqual([
+      "(from:a@example.com OR from:b@example.com) newer_than:14d -in:sent -in:drafts",
+      "(from:c@example.com) newer_than:14d -in:sent -in:drafts",
+    ])
+  })
+
+  it("auto-ingests valid receipts from learned senders while ignoring promos, unpaid carts, and OTPs", () => {
+    const receipt = parseLearnedSenderEmail({
+      id: "lrn-1",
+      from: "info@mail.samplecinema.com.hk",
+      subject: "SampleCinema.com.hk - 網上購票交易成功",
+      htmlBody: `
+        <p>交易編號：TX20261209-001</p>
+        <p>總金額：$155</p>
+      `,
+      dateIso: "2026-12-09T19:00:00+08:00",
+    })
+    expect(receipt).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:lrn-1",
+        p_amount: "155.00",
+        p_merchant: "SampleCinema.com.hk",
+        p_payment_method: "",
+        p_date: "2026-12-09T19:00:00+08:00",
+        p_type: "expense",
+        p_source_provider: "gmail_import",
+        p_raw_text: "Import | SampleCinema.com.hk - 網上購票交易成功 | Ref: TX20261209-001",
+      },
+    })
+
+    const promo = parseLearnedSenderEmail({
+      id: "lrn-promo-1",
+      from: "info@mail.samplecinema.com.hk",
+      subject: "限時優惠！買戲票 Save up to $50",
+      htmlBody: "<p>即刻購票享 $50 折扣優惠！</p>",
+      dateIso: "2026-12-09T12:00:00+08:00",
+    })
+    expect(promo.action).toBe("ignore")
+
+    const unpaid = parseLearnedSenderEmail({
+      id: "lrn-unpaid-1",
+      from: "booking@example-travel.com",
+      subject: "預訂完成，只差最後一步！",
+      htmlBody: "<p>正等候你為你的訂單付款</p><p>金額：HK$962.0</p>",
+      dateIso: "2026-12-09T12:00:00+08:00",
+    })
+    expect(unpaid).toEqual({ action: "ignore", reason: "excluded_learned_subject" })
+
+    const newsletterNoReceiptSignal = parseLearnedSenderEmail({
+      id: "lrn-news-1",
+      from: "info@mail.samplecinema.com.hk",
+      subject: "本週新戲推介",
+      htmlBody: "<p>正價戲票 $120 起，快啲嚟睇戲啦！</p>",
+      dateIso: "2026-12-09T12:00:00+08:00",
+    })
+    expect(newsletterNoReceiptSignal).toEqual({ action: "ignore", reason: "missing_receipt_signal" })
   })
 })
 
