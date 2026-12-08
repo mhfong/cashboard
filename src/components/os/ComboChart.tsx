@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
-import { comboMonthTitle, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
+import { comboMonthTitle, comboXAxisLayout, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -33,11 +33,39 @@ export function ComboChart({
 }) {
   const data = comboSeries(series, range)
   const containerRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [plotWidth, setPlotWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const axis = useMemo(() => {
     const peak = Math.max(0, ...data.map((point) => Math.max(point.income, point.expense)))
     return comboAxis(peak)
   }, [data])
+
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el) return
+    const sync = () => {
+      const next = Math.round(el.getBoundingClientRect().width)
+      if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+    }
+    sync()
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", sync)
+      return () => window.removeEventListener("resize", sync)
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const xAxis = useMemo(
+    () =>
+      comboXAxisLayout(
+        data.map((d) => d.label),
+        plotWidth
+      ),
+    [data, plotWidth]
+  )
 
   const layout = useMemo(() => {
     const plotW = PLOT_W
@@ -94,7 +122,7 @@ export function ComboChart({
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
-    <section className="init-reveal saas-card p-5" style={{ animationDelay: "0.38s" }}>
+    <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.38s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">Monthly Income vs. Expense</h2>
@@ -128,8 +156,27 @@ export function ComboChart({
         </div>
       </div>
       <div ref={containerRef} className="relative mt-4 w-full select-none">
+        {xAxis.yearRuns.length > 0 ? (
+          <div className="mb-1 flex items-center gap-1.5 sm:gap-2">
+            <div className="w-8 shrink-0 text-right font-mono text-[9px] text-[#64748b] uppercase sm:w-11 sm:text-[10px]">Year</div>
+            <div className="flex min-w-0 flex-1 items-center">
+              {xAxis.yearRuns.map((run, idx) => (
+                <div
+                  key={`${run.year}-${run.startIndex}`}
+                  style={{ width: `${(run.count / Math.max(1, data.length)) * 100}%` }}
+                  className={cn(
+                    "truncate font-mono text-[10px] font-semibold leading-none text-[#94a3b8] sm:text-[11px]",
+                    idx > 0 && "border-l border-subtle pl-1.5"
+                  )}
+                >
+                  {run.display}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="flex items-start gap-1.5 sm:gap-2">
-          <div className="relative h-[220px] w-9 shrink-0 sm:w-11">
+          <div className="relative h-[220px] w-8 shrink-0 sm:w-11">
             {axis.ticks.map((v) => {
               const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
               const topPct = (y / SVG_H) * 100
@@ -144,7 +191,7 @@ export function ComboChart({
               )
             })}
           </div>
-          <div className="min-w-0 flex-1">
+          <div ref={plotRef} className="min-w-0 flex-1">
             <div className="relative h-[220px] w-full">
               <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${PLOT_W} ${SVG_H}`} preserveAspectRatio="none">
                 <defs>
@@ -230,20 +277,20 @@ export function ComboChart({
               </svg>
             </div>
             <div className="relative mt-1.5 h-5 w-full">
-              {layout.incPts.map((pt) => (
+              {layout.incPts.map((pt, idx) => (
                 <button
                   key={`${pt.d.label}-lbl`}
                   type="button"
                   aria-label={`Show expenses for ${comboMonthTitle(pt.d.label)}`}
                   style={{ left: `${(pt.x / PLOT_W) * 100}%` }}
                   className={cn(
-                    "absolute top-0 -translate-x-1/2 cursor-pointer whitespace-nowrap font-mono leading-none tracking-tight sm:text-[11px] sm:tracking-normal",
-                    data.length > 12 ? "text-[8px]" : "text-[9px]",
+                    "absolute top-0 -translate-x-1/2 cursor-pointer whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
+                    xAxis.mode === "digit" ? "text-[11px]" : "text-[10px]",
                     selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]"
                   )}
                   onClick={() => onSelectMonth?.(pt.d.label)}
                 >
-                  {pt.d.label}
+                  {xAxis.tickLabels[idx] ?? pt.d.label}
                 </button>
               ))}
             </div>
