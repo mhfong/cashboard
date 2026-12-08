@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
 import {
+  TL_COL_EMPTY,
   TL_COL_EVENT,
   billExpenseDatesInWindow,
   canonicalCategory,
@@ -16,11 +17,37 @@ import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
-const TL_LABEL = 140
+const TL_LABEL_DESKTOP = 140
+const TL_LABEL_MOBILE = 92
+const TL_COL_EVENT_MOBILE = 68
+const TL_COL_EMPTY_MOBILE = 20
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+function useCompactTimeline(): boolean {
+  const [compact, setCompact] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 639px)").matches
+      : false
+  )
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return
+    const mq = window.matchMedia("(max-width: 639px)")
+    const sync = () => setCompact(mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
+
+  return compact
+}
 
 export function CreditTimeline() {
   const os = useOs()
+  const compact = useCompactTimeline()
+  const labelW = compact ? TL_LABEL_MOBILE : TL_LABEL_DESKTOP
+  const eventW = compact ? TL_COL_EVENT_MOBILE : TL_COL_EVENT
+  const emptyW = compact ? TL_COL_EMPTY_MOBILE : TL_COL_EMPTY
   const canvasRef = useRef<HTMLDivElement>(null)
   const drag = useRef({ down: false, startX: 0, scroll: 0 })
   const incomeMenuRef = useRef<HTMLDivElement>(null)
@@ -163,13 +190,17 @@ export function CreditTimeline() {
         }
       }
     }
-    return timelineColumnLayout(os.todayISO, eventDates, maxEventsPerDate)
-  }, [billDates, homeDates, incomeDates, lanes, os.todayISO])
+    return timelineColumnLayout(os.todayISO, eventDates, maxEventsPerDate, {
+      eventWidth: eventW,
+      emptyWidth: emptyW,
+    })
+  }, [billDates, emptyW, eventW, homeDates, incomeDates, lanes, os.todayISO])
 
   const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
   const todayIdx = daysBetweenIso(tlStart, os.todayISO)
-  const totalW = TL_LABEL + layout.total
-  const todayLineLeft = TL_LABEL + (colOffsets[todayIdx] ?? 0) + Math.floor((colWidths[todayIdx] ?? 0) / 2)
+  const totalW = labelW + layout.total
+  const todayOffset = (colOffsets[todayIdx] ?? 0) + Math.floor((colWidths[todayIdx] ?? 0) / 2)
+  const todayLineLeft = labelW + todayOffset
 
   function panDays(direction: -1 | 1) {
     const el = canvasRef.current
@@ -192,11 +223,12 @@ export function CreditTimeline() {
   useEffect(() => {
     const vp = canvasRef.current
     if (!vp) return
-    vp.scrollLeft = Math.max(0, todayLineLeft - vp.clientWidth / 2)
-  }, [os.tlRecenter, todayLineLeft])
+    const visiblePlotW = Math.max(0, vp.clientWidth - labelW)
+    vp.scrollLeft = Math.max(0, todayOffset - visiblePlotW / 2)
+  }, [labelW, os.tlRecenter, todayOffset])
 
   return (
-    <section id="timeline-section" className="init-reveal saas-card p-5" style={{ animationDelay: "0.14s" }}>
+    <section id="timeline-section" className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.14s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-base font-semibold text-white">Credit Card Due, Borrow & Income Timeline</h2>
@@ -314,7 +346,7 @@ export function CreditTimeline() {
       >
         <div className="relative" style={{ width: totalW }}>
           <div className="flex items-stretch border-b border-subtle bg-surface/80">
-            <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-3 py-2 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Account</div>
+            <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-2.5 py-2 font-mono text-[10px] tracking-wider text-[#64748b] uppercase sm:px-3">Account</div>
             <div className="flex">
               {Array.from({ length: tlDays }, (_, i) => {
                 const iso = addDaysIso(tlStart, i)
@@ -323,8 +355,8 @@ export function CreditTimeline() {
                 const isIncome = incomeDateSet.has(iso)
                 const isHome = homeDateSet.has(iso)
                 const isBill = billDateSet.has(iso)
-                const colW = colWidths[i] ?? TL_COL_EVENT
-                const isEventCol = colW >= TL_COL_EVENT
+                const colW = colWidths[i] ?? eventW
+                const isEventCol = colW >= eventW
                 const monthLabel = `${MONTH_SHORT[dt.getMonth()]} ${dt.getDate()}`
                 const headerTags: { label: string; cls: string }[] = []
                 if (isToday) headerTags.push({ label: "Today", cls: "text-accent-amber" })
@@ -342,8 +374,8 @@ export function CreditTimeline() {
                     title={headerTitles.join(" · ") || monthLabel}
                     style={{ width: colW }}
                     className={cn(
-                      "shrink-0 overflow-hidden border-l border-subtle/50 py-2 text-center font-mono",
-                      isEventCol ? "text-[10px]" : "px-0 text-[9px]",
+                      "shrink-0 overflow-hidden border-l border-subtle/50 py-1.5 text-center font-mono sm:py-2",
+                      isEventCol ? "text-[9px] sm:text-[10px]" : "px-0 text-[9px]",
                       isToday
                         ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
                         : isIncome
@@ -355,7 +387,7 @@ export function CreditTimeline() {
                   >
                     <div className="truncate">{isEventCol ? monthLabel : dt.getDate()}</div>
                     {headerTags.length > 0 ? (
-                      <div className="truncate text-[9px] uppercase">
+                      <div className="truncate text-[8px] uppercase sm:text-[9px]">
                         {headerTags.map((tag, tagIdx) => (
                           <span key={tag.label}>
                             {tagIdx > 0 ? <span className="text-[#64748b]"> · </span> : null}
@@ -376,10 +408,10 @@ export function CreditTimeline() {
               const hasStmtCut = Boolean(lane.statementDate)
               const hasNextStmtCut = Boolean(lane.nextStatementDate)
               return (
-                <div key={lane.name} className="flex h-14 items-stretch border-t border-subtle/60">
-                  <div style={{ width: TL_LABEL }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-3">
-                    <div className="truncate text-xs font-semibold text-white">{lane.name}</div>
-                    <div className="truncate font-mono text-[10px] text-[#64748b]">{lane.sub}</div>
+                <div key={lane.name} className="flex h-13 items-stretch border-t border-subtle/60 sm:h-14">
+                  <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-2 sm:px-3">
+                    <div className="truncate text-[11px] font-semibold text-white sm:text-xs">{lane.name}</div>
+                    <div className="truncate font-mono text-[9px] text-[#64748b] sm:text-[10px]">{lane.sub}</div>
                   </div>
                   <div className="relative flex flex-1">
                     {Array.from({ length: tlDays }, (_, i) => {
@@ -437,7 +469,7 @@ export function CreditTimeline() {
                       return (
                         <div
                           key={`${lane.name}-${date}`}
-                          style={{ left: (colOffsets[idx] ?? 0) + 3, width: Math.max(16, colW - 6) }}
+                          style={{ left: (colOffsets[idx] ?? 0) + 2, width: Math.max(16, colW - 4) }}
                           className="absolute top-1.5 bottom-1.5 flex items-stretch gap-1"
                         >
                           {dayEvents.map((ev) => (
@@ -445,12 +477,12 @@ export function CreditTimeline() {
                               key={`${lane.name}-${ev.key}`}
                               title={ev.fullTitle}
                               className={cn(
-                                "flex min-w-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-lg px-1.5 text-center font-mono leading-tight",
+                                "flex min-w-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-lg px-1 text-center font-mono leading-tight sm:px-1.5",
                                 ev.badge
                               )}
                             >
-                              <span className="max-w-full truncate text-[9px] font-semibold tracking-wide uppercase">{ev.label}</span>
-                              <span className="max-w-full truncate text-[10px] font-bold tabular-nums">{ev.amtStr}</span>
+                              <span className="max-w-full truncate text-[8px] font-semibold tracking-wide uppercase sm:text-[9px]">{ev.label}</span>
+                              <span className="max-w-full truncate text-[9px] font-bold tabular-nums sm:text-[10px]">{ev.amtStr}</span>
                             </div>
                           ))}
                         </div>
@@ -468,7 +500,7 @@ export function CreditTimeline() {
             {incomeDates.map((iso) => {
               const idx = daysBetweenIso(tlStart, iso)
               if (idx < 0 || idx >= tlDays) return null
-              const lineLeft = TL_LABEL + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
               return (
                 <div
                   key={`income-line-${iso}`}
@@ -481,7 +513,7 @@ export function CreditTimeline() {
             {homeDates.map((iso) => {
               const idx = daysBetweenIso(tlStart, iso)
               if (idx < 0 || idx >= tlDays) return null
-              const lineLeft = TL_LABEL + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
               return (
                 <div
                   key={`home-line-${iso}`}
@@ -495,7 +527,7 @@ export function CreditTimeline() {
             {billDates.map((iso) => {
               const idx = daysBetweenIso(tlStart, iso)
               if (idx < 0 || idx >= tlDays) return null
-              const lineLeft = TL_LABEL + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
               return (
                 <div
                   key={`bill-line-${iso}`}
