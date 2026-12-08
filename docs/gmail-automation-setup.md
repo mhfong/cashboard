@@ -1,13 +1,13 @@
 # Gmail → CashBoard Pending + Checking Automation Setup
 
-This guide connects your Gmail (starting with **PayMe by HSBC**) directly to CashBoard's **Pending to Confirm** inbox using **Google Apps Script + Supabase Free** (zero extra servers, zero cost, zero secrets in GitHub).
+This guide connects your Gmail (**PayMe by HSBC**, **PayPal**, **Apple App Store / IAP**, and **McDonald's App**) directly to CashBoard's **Pending to Confirm** inbox using **Google Apps Script + Supabase Free** (zero extra servers, zero cost, zero secrets in GitHub).
 
 ## What It Does
-- **Pending (auto-add missed PayMe payments):** Parses PayMe incoming P2P (`income`), outgoing P2P (`expense`), and approved merchant payments (`expense`), infers the category from your past transactions, and inserts them into CashBoard's **Pending to Confirm** list with a cyan **`Gmail`** badge.
+- **Pending (auto-add missed Gmail payments):** Parses PayMe incoming P2P (`income`), outgoing P2P (`expense`), approved merchant payments (`expense`), RCHKD P2P/merchant transfers (1:1 HKD), PayPal HKD receipts, Apple App Store / IAP receipts, and McDonald's App card orders, infers the category from your past transactions, and inserts them into CashBoard's **Pending to Confirm** list with a cyan **`Gmail`** badge.
 - **Checking (cross-check & deduplicate):** Before inserting a new Pending item, the Supabase RPC checks your existing `transactions` and non-Gmail `pending_transactions` (such as iPhone Shortcut entries) within `±2 days` and `±HK$0.01`.
   - If already recorded in `transactions`, it logs the verification in `public.ingest_email_checks` without creating a duplicate Pending item.
   - If matched against a pending Shortcut entry, it marks that Pending item with **`✓ Checked`** instead of duplicating it.
-- **Auto-ignored:** PayMe wallet top-ups, bank withdrawals, UnionPay card notices, RedCoin purchases, and non-`APPROVED` merchant payments are ignored automatically.
+- **Auto-ignored:** PayMe wallet top-ups, bank withdrawals, UnionPay card notices, RedCoin conversions/purchases, non-`APPROVED` merchant payments, PayPal OTP/password/payment-preference emails, Apple subscription confirmations/reminders, and PayMe-paid McDonald's orders (already covered by PayMe) are ignored automatically.
 
 ---
 
@@ -94,8 +94,9 @@ Expected responses:
    - Optional overrides:
      - `LOOKBACK_DAYS`: `14` (default; increase to `30` temporarily if you want a wider initial scan)
      - `GMAIL_LABEL`: `CashBoard/Synced` (default)
+     - `CARD_LAST4_MAP`: JSON map from card last-4 digits to CashBoard payment method (e.g. `{"1234":"HSBC Red","5678":"SC Mastercard"}`) so PayPal, Apple, and McDonald's receipts record the underlying card instead of generic provider labels
 4. Go back to the **Editor**, select **`testDryRun`** in the top function dropdown, click **Run**, and grant Gmail permission when prompted.
-5. Check the **Execution log** to confirm your recent PayMe emails parse cleanly (dry-run does **not** write to Supabase or apply labels).
+5. Check the **Execution log** to confirm your recent PayMe, PayPal, Apple, and McDonald's emails parse cleanly (dry-run does **not** write to Supabase or apply labels).
 6. Once satisfied, run **`syncGmailToCashBoard`** once to perform the first live sync, then run **`installTrigger`** once to schedule automatic syncing every **5 minutes**.
 
 ---

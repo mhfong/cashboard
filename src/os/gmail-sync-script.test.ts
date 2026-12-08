@@ -26,18 +26,55 @@ type GmailScriptExports = {
     plainBody?: string
     dateIso?: string
   }) => ParsedEmailResult
+  parsePayPalEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string> }
+  ) => ParsedEmailResult
+  parseAppleReceiptEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string> }
+  ) => ParsedEmailResult
+  parseMcDonaldsEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { cardLast4Map?: Record<string, string> }
+  ) => ParsedEmailResult
   htmlToLines: (html: string) => string[]
 }
 
 function loadGmailScript(): GmailScriptExports {
   const loader = new Function(
-    `${gmailScriptSource}\nreturn { parsePayMeEmail, htmlToLines };`
+    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, htmlToLines };`
   ) as () => GmailScriptExports
   return loader()
 }
 
-const { parsePayMeEmail, htmlToLines } = loadGmailScript()
+const { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, htmlToLines } =
+  loadGmailScript()
 const PAYME_FROM = "PayMe by HSBC <no-reply-payme@notification.hsbc.com.hk>"
+const PAYPAL_FROM = "PayPal <service@paypal.com.hk>"
+const APPLE_FROM = "Apple <no_reply@email.apple.com>"
+const MCDONALDS_FROM = '"McDonald\'s Account Services" <DoNotReply@mcdonalds.com>'
 
 describe("scripts/gmail-sync.gs PayMe parser", () => {
   it("strips style/script tags and decodes HTML entities into clean lines", () => {
@@ -74,6 +111,34 @@ describe("scripts/gmail-sync.gs PayMe parser", () => {
         p_type: "income",
         p_source_provider: "payme",
         p_raw_text: "PayMe | Alex Chan 已過數給你",
+      },
+    })
+  })
+
+  it("parses RCHKD P2P transfers 1:1 as PayMe HKD while still ignoring RedCoin purchases", () => {
+    const res = parsePayMeEmail({
+      id: "msg-rchkd-1",
+      from: PAYME_FROM,
+      subject: "Edward C 已過數給你",
+      htmlBody: `
+        <div>Edward C 已過數給你。</div>
+        <div>+ RCHKD 88.00</div>
+        <div>Lunch</div>
+        <div>14:28 01/12/2026</div>
+      `,
+      dateIso: "2026-12-01",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:msg-rchkd-1",
+        p_amount: "88.00",
+        p_merchant: "Edward C",
+        p_payment_method: "PayMe",
+        p_date: "2026-12-01T14:28:00+08:00",
+        p_type: "income",
+        p_source_provider: "payme",
+        p_raw_text: "PayMe | Edward C 已過數給你",
       },
     })
   })
@@ -173,3 +238,245 @@ describe("scripts/gmail-sync.gs PayMe parser", () => {
     expect(res).toEqual({ action: "skip", reason: "sender" })
   })
 })
+
+describe("scripts/gmail-sync.gs PayPal parser", () => {
+  it("parses Chinese PayPal receipt and maps card last-4 via cardLast4Map", () => {
+    const res = parsePayPalEmail(
+      {
+        id: "pp-zh-1",
+        from: PAYPAL_FROM,
+        subject: "你付款給 Sample Airlines... 的收據",
+        htmlBody: `
+          <p>你已支付 $1,236.00 HKD 給 Sample Airlines...</p>
+          <p>交易 ID</p><p>TX1234567890</p>
+          <p>交易日期</p><p>2026年10月29日</p>
+          <p>商家</p><p>Sample Airlines...</p>
+          <p>總計</p><p>$1,236.00 HKD</p>
+          <p>付款給 Sample Airlines... 的付款方式為</p>
+          <p>Mastercard-1234</p>
+          <p>$1,236.00 HKD</p>
+        `,
+        dateIso: "2026-10-29T10:43:20+08:00",
+      },
+      { cardLast4Map: { "1234": "HSBC Red" } }
+    )
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:pp-zh-1",
+        p_amount: "1236.00",
+        p_merchant: "Sample Airlines...",
+        p_payment_method: "HSBC Red",
+        p_date: "2026-10-29T10:43:20+08:00",
+        p_type: "expense",
+        p_source_provider: "paypal",
+        p_raw_text: "PayPal | 你付款給 Sample Airlines... 的收據 | Mastercard-1234 | Ref: TX1234567890",
+      },
+    })
+  })
+
+  it("parses English PayPal receipt and falls back to PayPal when card is unmapped", () => {
+    const res = parsePayPalEmail({
+      id: "pp-en-1",
+      from: '"service@paypal.com.hk" <service@paypal.com.hk>',
+      subject: "Your PayPal receipt",
+      htmlBody: `
+        <p>You paid $730.00 HKD to Sample Merch Ltd</p>
+        <p>Your Transaction ID:</p><p>7YF46602T21536445</p>
+        <p>Purchase Date:</p><p>26 August 2022</p>
+        <p>Payment to:</p><p>Sample Merch Ltd</p>
+        <p>Total</p><p>$730.00 HKD</p>
+        <p>You paid using: Visa x-0412</p>
+      `,
+      dateIso: "2022-08-26T09:51:15+08:00",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:pp-en-1",
+        p_amount: "730.00",
+        p_merchant: "Sample Merch Ltd",
+        p_payment_method: "PayPal",
+        p_date: "2022-08-26T09:51:15+08:00",
+        p_type: "expense",
+        p_source_provider: "paypal",
+        p_raw_text: "PayPal | Your PayPal receipt | Visa x-0412 | Ref: 7YF46602T21536445",
+      },
+    })
+  })
+
+  it("ignores PayPal OTP, password reset, and payment preference notices", () => {
+    const ignoredCases = [
+      { subject: "重設 PayPal 密碼所需的認證碼", htmlBody: "<p>191668</p>" },
+      { subject: "請建立新密碼", htmlBody: "<p>重設密碼</p>" },
+      {
+        subject: "你已設定透過 PayPal 付款的方式",
+        htmlBody: "<p>你已選擇 MASTERCARD X-1234 作為首選付款方式。</p>",
+      },
+    ]
+
+    for (const [idx, item] of ignoredCases.entries()) {
+      const res = parsePayPalEmail({
+        id: `pp-ign-${idx}`,
+        from: PAYPAL_FROM,
+        subject: item.subject,
+        htmlBody: item.htmlBody,
+        dateIso: "2026-11-16",
+      })
+      expect(res.action).toBe("ignore")
+    }
+  })
+
+  it("skips non-HKD-only PayPal receipts without misrecording foreign currency as HKD", () => {
+    const res = parsePayPalEmail({
+      id: "pp-usd-1",
+      from: PAYPAL_FROM,
+      subject: "Your PayPal receipt",
+      htmlBody: `
+        <p>You paid $15.00 USD to Example SaaS</p>
+        <p>Purchase Date:</p><p>2026-12-01</p>
+        <p>Payment to:</p><p>Example SaaS</p>
+        <p>Total</p><p>$15.00 USD</p>
+      `,
+      dateIso: "2026-12-01",
+    })
+    expect(res).toEqual({ action: "skip", reason: "non_hkd_currency" })
+  })
+})
+
+describe("scripts/gmail-sync.gs Apple receipt parser", () => {
+  it("parses multi-item App Store IAP receipt using billed card total and cardLast4Map", () => {
+    const res = parseAppleReceiptEmail(
+      {
+        id: "ap-iap-1",
+        from: APPLE_FROM,
+        subject: "你的 Apple 收據",
+        htmlBody: `
+          <p>收據</p>
+          <p>2026年12月4日</p>
+          <p>訂單 ID：</p><p>MN41SAMPLE1</p>
+          <p>文件：</p><p>668229076794</p>
+          <p>Apple 帳户：</p><p>user@example.com</p>
+          <p>Sample Game</p><p>Battle Pass</p><p>App 內購買項目</p><p>HK$78.00</p>
+          <p>Sample Game</p><p>Starter Pack</p><p>App 內購買項目</p><p>HK$31.00</p>
+          <p>帳單與付款</p>
+          <p>Mastercard •••• 1234</p>
+          <p>HK$109.00</p>
+        `,
+        dateIso: "2026-12-05T06:28:56+08:00",
+      },
+      { cardLast4Map: { "1234": "HSBC Red" } }
+    )
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:ap-iap-1",
+        p_amount: "109.00",
+        p_merchant: "Sample Game",
+        p_payment_method: "HSBC Red",
+        p_date: "2026-12-04",
+        p_type: "expense",
+        p_source_provider: "apple",
+        p_raw_text: "Apple | Sample Game | Mastercard •••• 1234 | Ref: MN41SAMPLE1",
+      },
+    })
+  })
+
+  it("normalizes generic Premium label and falls back to App Store when unmapped", () => {
+    const res = parseAppleReceiptEmail({
+      id: "ap-sub-1",
+      from: APPLE_FROM,
+      subject: "你的 Apple 收據",
+      htmlBody: `
+        <p>收據</p>
+        <p>2026年11月29日</p>
+        <p>訂單 ID：</p><p>MN41SAMPLE2</p>
+        <p>Apple 帳户：</p><p>user@example.com</p>
+        <p>Premium</p><p>按月</p>
+        <p>帳單與付款</p>
+        <p>Mastercard •••• 9999</p>
+        <p>HK$240.00</p>
+      `,
+      dateIso: "2026-11-29T22:09:35+08:00",
+    })
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:ap-sub-1",
+        p_amount: "240.00",
+        p_merchant: "Apple · Premium",
+        p_payment_method: "App Store",
+        p_date: "2026-11-29T22:09:35+08:00",
+        p_type: "expense",
+        p_source_provider: "apple",
+        p_raw_text: "Apple | Apple · Premium | Mastercard •••• 9999 | Ref: MN41SAMPLE2",
+      },
+    })
+  })
+
+  it("ignores Apple subscription confirmations and expiry reminders", () => {
+    for (const subject of ["訂閱已確認", "訂閱確認", "訂閱項目即將到期", "Subscription Confirmation"]) {
+      const res = parseAppleReceiptEmail({
+        id: `ap-ign-${subject}`,
+        from: APPLE_FROM,
+        subject,
+        htmlBody: "<p>HK$240.00/月</p>",
+        dateIso: "2026-11-29",
+      })
+      expect(res.action).toBe("ignore")
+    }
+  })
+})
+
+describe("scripts/gmail-sync.gs McDonald's App parser", () => {
+  it("parses McDonald's mobile order paid by stored Mastercard and maps card last-4", () => {
+    const res = parseMcDonaldsEmail(
+      {
+        id: "mc-card-1",
+        from: MCDONALDS_FROM,
+        subject: "麥當勞® - 手機訂單確認",
+        htmlBody: `
+          <p>落單時間：</p><p>29/11/26 23:42</p>
+          <p>餐廳名稱：</p><p>Sample Branch</p>
+          <p>總計：</p><p>HKD88.00</p>
+          <p>發卡行：</p><p>MasterCard</p>
+          <p>戶口/卡號碼：</p><p>************1234</p>
+          <p>授權金額：</p><p>HKD88.00</p>
+          <p>參考編號:</p><p>MCDREF001</p>
+        `,
+        dateIso: "2026-11-29T23:42:33+08:00",
+      },
+      { cardLast4Map: { "1234": "HSBC Red" } }
+    )
+    expect(res).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:mc-card-1",
+        p_amount: "88.00",
+        p_merchant: "McDonald's",
+        p_payment_method: "HSBC Red",
+        p_date: "2026-11-29T23:42:00+08:00",
+        p_type: "expense",
+        p_source_provider: "mcdonalds",
+        p_raw_text: "McDonald's App | Sample Branch | ************1234 | Ref: MCDREF001",
+      },
+    })
+  })
+
+  it("ignores PayMe-funded McDonald's orders so PayMe parser remains single source of truth", () => {
+    const res = parseMcDonaldsEmail({
+      id: "mc-payme-1",
+      from: MCDONALDS_FROM,
+      subject: "麥當勞® - 手機訂單確認",
+      htmlBody: `
+        <p>落單時間：</p><p>30/10/26 22:24</p>
+        <p>總計：</p><p>HKD63.00</p>
+        <p>發卡行：</p><p>PayMe</p>
+        <p>授權金額：</p><p>HKD63.00</p>
+      `,
+      dateIso: "2026-10-30T22:24:43+08:00",
+    })
+    expect(res).toEqual({ action: "ignore", reason: "handled_by_payme" })
+  })
+})
+

@@ -361,7 +361,11 @@ begin
   end if;
 
   if v_category is null then
-    v_category := case when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary' else 'Others' end;
+    v_category := case
+      when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary'
+      when v_provider = 'payme' or v_method = 'PayMe' then 'Food'
+      else 'Others'
+    end;
   end if;
 
   select count(*)

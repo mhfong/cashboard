@@ -204,6 +204,7 @@ begin
     v_category := case
       when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary'
       when v_method = 'Octopus' and v_desc in ('MTR', 'Bus') then 'Transport'
+      when v_method = 'PayMe' then 'Food'
       else 'Others'
     end;
   end if;
