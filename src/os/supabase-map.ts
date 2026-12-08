@@ -523,7 +523,12 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
         ? "Bus"
         : rawDescription
   const mappedCategory = categoryFromLedger(canonicalCategory(row.category ?? ""), type, description)
-  const category = isOctopusTransit && mappedCategory === "Others" ? "Transport" : mappedCategory
+  const category =
+    isOctopusTransit && mappedCategory === "Others"
+      ? "Transport"
+      : source === "PayMe" && mappedCategory === "Others"
+        ? "Food"
+        : mappedCategory
   const checkStatus =
     String(row.check_status ?? "").trim().toLowerCase() === "matched" ? "matched" : undefined
   return {
