@@ -7,6 +7,7 @@ This guide connects your Gmail (**PayMe by HSBC**, **PayPal**, **Apple App Store
 - **Checking (cross-check & deduplicate):** Before inserting a new Pending item, the Supabase RPC checks your existing `transactions` and non-Gmail `pending_transactions` (such as iPhone Shortcut entries) within `±2 days` and `±HK$0.01`.
   - If already recorded in `transactions`, it logs the verification in `public.ingest_email_checks` without creating a duplicate Pending item.
   - If matched against a pending Shortcut entry, it marks that Pending item with **`✓ Checked`** instead of duplicating it.
+- **Manual label import (`CashBoard/Import`, zero AI / zero false positives):** For rare or one-off HKD receipt emails (e.g. Cinema.com.hk, 01 Space, MCL, Google Play, online bookings), apply the Gmail label **`CashBoard/Import`** to the email. Within 5 minutes the script extracts the HKD total, merchant, card/method, and payment date, sends it into CashBoard's **Pending to Confirm** inbox (with full cross-checking & dedup), removes `CashBoard/Import`, and tags it `CashBoard/Synced`.
 - **Auto-ignored:** PayMe wallet top-ups, bank withdrawals, UnionPay card notices, RedCoin conversions/purchases, non-`APPROVED` merchant payments, PayPal OTP/password/payment-preference emails, Apple subscription confirmations/reminders, and PayMe-paid McDonald's orders (already covered by PayMe) are ignored automatically.
 
 ---
@@ -94,10 +95,26 @@ Expected responses:
    - Optional overrides:
      - `LOOKBACK_DAYS`: `14` (default; increase to `30` temporarily if you want a wider initial scan)
      - `GMAIL_LABEL`: `CashBoard/Synced` (default)
-     - `CARD_LAST4_MAP`: JSON map from card last-4 digits to CashBoard payment method (e.g. `{"1234":"HSBC Red","5678":"SC Mastercard"}`) so PayPal, Apple, and McDonald's receipts record the underlying card instead of generic provider labels
-4. Go back to the **Editor**, select **`testDryRun`** in the top function dropdown, click **Run**, and grant Gmail permission when prompted.
-5. Check the **Execution log** to confirm your recent PayMe, PayPal, Apple, and McDonald's emails parse cleanly (dry-run does **not** write to Supabase or apply labels).
+     - `IMPORT_LABEL`: `CashBoard/Import` (default; apply this label to any rare receipt email to import it)
+     - `CARD_LAST4_MAP`: JSON map from card last-4 digits to CashBoard payment method (e.g. `{"1234":"HSBC Red","5678":"SC Mastercard"}`) so PayPal, Apple, McDonald's, and `CashBoard/Import` receipts record the underlying card instead of generic provider labels
+     - `IMPORT_DEFAULT_PAYMENT_METHOD`: optional fallback payment method when a `CashBoard/Import` receipt omits card last-4 (leave empty to cross-check against any payment method and pick the card in Pending)
+4. Go back to the **Editor**, run **`setupLabels`** once if you want `CashBoard/Import` to appear in Gmail immediately, then select **`testDryRun`** in the top function dropdown, click **Run**, and grant Gmail permission when prompted.
+5. Check the **Execution log** to confirm your recent PayMe, PayPal, Apple, McDonald's, and any `CashBoard/Import` emails parse cleanly (dry-run does **not** write to Supabase or modify labels).
 6. Once satisfied, run **`syncGmailToCashBoard`** once to perform the first live sync, then run **`installTrigger`** once to schedule automatic syncing every **5 minutes**.
+
+---
+
+## Importing Rare / Unseen Receipt Emails (`CashBoard/Import`)
+
+Whenever you receive a one-off receipt from a merchant that does not have a dedicated parser (e.g. **Cinema.com.hk**, **MCL**, **01 Space**, **Google Play**, event tickets, online stores):
+
+1. Open the email in Gmail (iPhone or Web) and apply the label **`CashBoard/Import`** (no age limit — works even for older receipts).
+2. On the next 5-minute sync (or immediately if you run `syncGmailToCashBoard`), the script:
+   - Delegates known senders (`PayMe`, `PayPal`, `Apple`, `McDonald's`) to their dedicated parsers first.
+   - Extracts the HKD total (`總金額` / `總值` / `總額` / `Total` / `Amount Paid`), merchant name, card last-4 (`CARD_LAST4_MAP`), and payment date (never picking future movie/event dates).
+   - Cross-checks against existing transactions/pending items and inserts unmatched expenses into **Pending to Confirm**.
+   - Removes `CashBoard/Import` and applies `CashBoard/Synced` once processed (if an email has no HKD total or is foreign-currency-only, `CashBoard/Import` remains on the thread so you can spot it).
+3. **Optional Gmail Filter:** If a rare merchant becomes recurring (e.g. `from:info@mail.cinema.com.hk`), create a Gmail Filter to auto-apply `CashBoard/Import` — zero code changes required.
 
 ---
 
