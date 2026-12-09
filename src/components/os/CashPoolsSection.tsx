@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { ArrowRightLeft, Banknote, ChevronDown, Landmark, Pencil, Radio } from "lucide-react"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import {
@@ -16,6 +17,7 @@ import { formatHkdDec, formatHkdInt, formatSignedHkdDec } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CashPoolKey } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
+import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
 type TransferDraft = {
   from: CashPoolKey
@@ -44,6 +46,8 @@ export function CashPoolsSection() {
   const os = useOs()
   const [transfer, setTransfer] = useState<TransferDraft | null>(null)
   const [editDraft, setEditDraft] = useState<EditPoolDraft | null>(null)
+  const transferBackdrop = useBackdropClose(() => setTransfer(null))
+  const editBackdrop = useBackdropClose(() => setEditDraft(null))
 
   const savingBal = getCashPoolBalance(os.cashAccounts, "saving")
   const octopusBal = getCashPoolBalance(os.cashAccounts, "octopus")
@@ -359,11 +363,12 @@ export function CashPoolsSection() {
         />
       </div>
 
-      {transfer ? (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-          onClick={() => setTransfer(null)}
-        >
+      {transfer
+        ? createPortal(
+            <div
+              className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+              {...transferBackdrop}
+            >
           <div
             className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5"
             onClick={(e) => e.stopPropagation()}
@@ -472,14 +477,17 @@ export function CashPoolsSection() {
               </div>
             </form>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body
+          )
+        : null}
 
-      {editDraft ? (
-        <div
-          className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
-          onClick={() => setEditDraft(null)}
-        >
+      {editDraft
+        ? createPortal(
+            <div
+              className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+              {...editBackdrop}
+            >
           <div
             className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5"
             onClick={(e) => e.stopPropagation()}
@@ -596,8 +604,10 @@ export function CashPoolsSection() {
               </div>
             </form>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body
+          )
+        : null}
     </section>
   )
 }

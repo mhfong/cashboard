@@ -454,10 +454,7 @@ describe("CashBoard shell", () => {
     expect(screen.getAllByTitle("Monthly Income (2026-10-28)").length).toBeGreaterThan(0)
     expect(screen.getAllByTitle("Monthly Income (2026-11-27)").length).toBeGreaterThan(0)
     expect(screen.getAllByTitle("Monthly Income (2026-12-28)").length).toBeGreaterThan(0)
-    expect(screen.getAllByTestId("timeline-home-line").length).toBeGreaterThan(0)
-    expect(screen.getAllByTestId("timeline-bill-line").length).toBeGreaterThan(0)
-    expect(screen.getAllByTitle("Home Expense (2026-11-28)").length).toBeGreaterThan(0)
-    expect(screen.getAllByTitle("Monthly Bill (2026-12-01)").length).toBeGreaterThan(0)
+    expect(screen.queryByTestId("timeline-regular-line")).not.toBeInTheDocument()
     const incomeLegendBtn = screen.getByRole("button", { name: "Income" })
     expect(screen.queryByText("Income (28th)")).not.toBeInTheDocument()
     await user.click(incomeLegendBtn)
@@ -482,6 +479,83 @@ describe("CashBoard shell", () => {
 
     await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Undo last change" }))
     expect(within(timeline).queryByTitle(/Borrow/)).not.toBeInTheDocument()
+
+    // User can add and remove regular Home & Bill expenses on any chosen day of month
+    await user.click(within(timeline).getByRole("button", { name: "Schedule Expense" }))
+    const regDialog = screen.getByRole("dialog", { name: "Regular Expenses" })
+    expect(regDialog.closest("#timeline-section")).toBeNull()
+    expect(within(regDialog).queryByRole("button", { name: /^Reuse expense history/ })).not.toBeInTheDocument()
+
+    // Expenses with <= 3 occurrences (like 1-time Rent) must NOT appear in fast-fill preview
+    const regDescInput = within(regDialog).getByLabelText("Description")
+    await user.type(regDescInput, "Rent")
+    expect(screen.queryByRole("listbox", { name: "Matching descriptions" })).not.toBeInTheDocument()
+
+    // Dragging text selection from inside a modal input out onto the backdrop must NOT close it
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: regDescInput },
+      { target: regDialog.parentElement as HTMLElement },
+      { keys: "[/MouseLeft]", target: regDialog.parentElement as HTMLElement },
+    ])
+    expect(screen.getByRole("dialog", { name: "Regular Expenses" })).toBeInTheDocument()
+
+    await user.click(within(regDialog).getByRole("button", { name: /^Regular expense category/ }))
+    await user.click(within(screen.getByRole("listbox", { name: "Regular expense category" })).getByRole("option", { name: "Home" }))
+    await user.clear(within(regDialog).getByLabelText("Regular expense day of month"))
+    await user.type(within(regDialog).getByLabelText("Regular expense day of month"), "29")
+    await user.clear(regDescInput)
+    await user.type(regDescInput, "Family Allowance")
+    await user.clear(within(regDialog).getByLabelText("Regular expense amount"))
+    await user.type(within(regDialog).getByLabelText("Regular expense amount"), "5000")
+    await user.click(within(regDialog).getByRole("button", { name: "Add Regular Expense" }))
+    expect(within(regDialog).getByText("Family Allowance")).toBeInTheDocument()
+    await user.click(within(regDialog).getByRole("button", { name: "Done" }))
+
+    expect(within(timeline).getAllByTestId("timeline-regular-line").length).toBeGreaterThan(0)
+    expect(within(timeline).getAllByTitle(/Family Allowance/).length).toBeGreaterThan(0)
+    const comingSection = within(timeline).getByLabelText("Coming Events")
+    expect(within(comingSection).getByText("HSBC Red statement payment due")).toBeInTheDocument()
+    expect(within(comingSection).getByText("Monthly income credited")).toBeInTheDocument()
+    expect(within(comingSection).getByText("Family Allowance (FPS)")).toBeInTheDocument()
+
+    // Edit and remove the scheduled regular expense
+    await user.click(within(timeline).getByRole("button", { name: "Schedule Expense" }))
+    const regDialog2 = screen.getByRole("dialog", { name: "Regular Expenses" })
+    await user.click(within(regDialog2).getByRole("button", { name: "Edit Family Allowance" }))
+    await user.clear(within(regDialog2).getByLabelText("Regular expense amount"))
+    await user.type(within(regDialog2).getByLabelText("Regular expense amount"), "5500")
+    await user.click(within(regDialog2).getByRole("button", { name: "Save Changes" }))
+    expect(within(regDialog2).getByText(/-HK\$\s*5,500\.00/)).toBeInTheDocument()
+    await user.click(within(regDialog2).getByRole("button", { name: "Remove Family Allowance" }))
+    await user.click(within(regDialog2).getByRole("button", { name: "Done" }))
+    expect(within(timeline).queryByTestId("timeline-regular-line")).not.toBeInTheDocument()
+    expect(within(comingSection).queryByText("Family Allowance (FPS)")).not.toBeInTheDocument()
+
+    // Fast-fill preview includes Home/Bills expenses with > 3 occurrences (4+ times)
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
+    for (let i = 1; i <= 4; i += 1) {
+      await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+      await user.clear(screen.getByLabelText("Date"))
+      await user.type(screen.getByLabelText("Date"), `2026-11-1${i}`)
+      await user.type(screen.getByLabelText("Amount (HK$)"), "398")
+      await user.type(screen.getByLabelText("Description"), "HKBN Fiber")
+      await user.click(screen.getByRole("button", { name: /^Category/ }))
+      await user.click(within(screen.getByRole("listbox", { name: "Category" })).getByRole("option", { name: "Bills" }))
+      await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    }
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Billing" }))
+    const timelineAfter = document.getElementById("timeline-section") as HTMLElement
+    await user.click(within(timelineAfter).getByRole("button", { name: "Schedule Expense" }))
+    const regDialog3 = screen.getByRole("dialog", { name: "Regular Expenses" })
+    const desc3 = within(regDialog3).getByLabelText("Description")
+    await user.type(desc3, "HKBN")
+    const suggestMenu = screen.getByRole("listbox", { name: "Matching descriptions" })
+    await user.click(within(suggestMenu).getByRole("option", { name: /HKBN Fiber/ }))
+    expect((desc3 as HTMLInputElement).value).toBe("HKBN Fiber")
+    expect((within(regDialog3).getByLabelText("Regular expense day of month") as HTMLInputElement).value).toBe("14")
+    expect((within(regDialog3).getByLabelText("Regular expense amount") as HTMLInputElement).value).toBe("398.00")
+    expect(within(regDialog3).getByRole("button", { name: /^Regular expense category/ })).toHaveTextContent("Bills")
+    await user.click(within(regDialog3).getByRole("button", { name: "Done" }))
   })
 
   it("enforces credit-card Pending vs non-card Paid status and settles via Pay Due with a Paid timeline window", async () => {
@@ -1012,30 +1086,41 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Chart shape: Donut" })).toBeInTheDocument()
   })
 
-  it("shows recurring monthly bills in Pending to Confirm and adds them to the ledger on confirm", async () => {
+  it("schedules user-configured Regular Expenses into Pending to Confirm and adds them to the ledger on confirm", async () => {
     const user = userEvent.setup()
-    renderAt("/transactions")
+    renderAt("/billing")
 
+    // Add a regular Bill on Day 10 via the Timeline manager
+    const timeline = document.getElementById("timeline-section") as HTMLElement
+    const fabMenu = screen.getByLabelText("Quick Page Navigation")
+    expect(within(fabMenu).queryByTestId("fab-menu-noti-dot")).not.toBeInTheDocument()
+    expect(within(fabMenu).queryByTestId("transactions-pending-badge")).not.toBeInTheDocument()
+
+    await user.click(within(timeline).getByRole("button", { name: "Schedule Expense" }))
+    const regDialog = screen.getByRole("dialog", { name: "Regular Expenses" })
+    await user.clear(within(regDialog).getByLabelText("Regular expense day of month"))
+    await user.type(within(regDialog).getByLabelText("Regular expense day of month"), "10")
+    await user.type(within(regDialog).getByLabelText("Description"), "clubsim")
+    await user.type(within(regDialog).getByLabelText("Regular expense amount"), "88")
+    await user.click(within(regDialog).getByRole("button", { name: "Add Regular Expense" }))
+    await user.click(within(regDialog).getByRole("button", { name: "Done" }))
+
+    // Bubble menu shows outer notification dot and Transactions bubble pending count (1)
+    expect(within(fabMenu).getByTestId("fab-menu-noti-dot")).toBeInTheDocument()
+    expect(within(fabMenu).getByTestId("transactions-pending-badge")).toHaveTextContent("1")
+
+    // Navigate to Transactions: clubsim is scheduled for 2026-11-10 (since dummy todayISO is 2026-11-23 >= 10)
+    await user.click(within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", { name: "Transactions" }))
     const pendingSection = screen.getByRole("region", { name: "Pending to Confirm" })
-    expect(within(pendingSection).getByText("0")).toBeInTheDocument()
-
-    // Add an allowlisted prior-month Bill (clubsim) and verify it appears in Pending to Confirm for Nov 1st
-    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
-    await user.clear(screen.getByLabelText("Date"))
-    await user.type(screen.getByLabelText("Date"), "2026-10-02")
-    await user.type(screen.getByLabelText("Amount (HK$)"), "88")
-    await user.type(screen.getByLabelText("Description"), "clubsim")
-    await user.click(screen.getByRole("button", { name: /^Category:/ }))
-    await user.click(within(screen.getByRole("listbox", { name: "Category" })).getByRole("option", { name: "Bills" }))
-    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
-
     expect(within(pendingSection).getByText("clubsim")).toBeInTheDocument()
-    expect(within(pendingSection).getByText("Monthly Bill · 1st")).toBeInTheDocument()
-    expect(within(pendingSection).getByText("2026-11-01")).toBeInTheDocument()
+    expect(within(pendingSection).getByText("Bills · 10th")).toBeInTheDocument()
+    expect(within(pendingSection).getByText("2026-11-10")).toBeInTheDocument()
 
     await user.click(within(pendingSection).getByRole("button", { name: "Confirm clubsim" }))
     expect(within(pendingSection).queryByText("clubsim")).not.toBeInTheDocument()
     expect(within(screen.getByRole("table")).getByText("clubsim")).toBeInTheDocument()
+    expect(within(fabMenu).queryByTestId("fab-menu-noti-dot")).not.toBeInTheDocument()
+    expect(within(fabMenu).queryByTestId("transactions-pending-badge")).not.toBeInTheDocument()
   })
 
   it("replaces Search with a persistent Hide Amounts eye toggle and shows Back to Top on scroll", async () => {

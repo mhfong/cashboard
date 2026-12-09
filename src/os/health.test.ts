@@ -324,4 +324,40 @@ describe("computeKpis", () => {
     expect(deltas["monthly-saving"]).toEqual({ pct: 0, up: true })
     expect(deltas["net-balance"].pct).toBeCloseTo(36.4, 1)
   })
+
+  it("ignores Pending Loan transactions when computing the Total Debt percentage change", () => {
+    const txs = [
+      { date: "2026-11-10", category: "Food", status: "Pending", amount: -1000 },
+      { date: "2026-11-23", category: "Loan", status: "Pending", amount: -43500 },
+    ]
+    const kpis = computeKpis(
+      [{ balance: 50000 }],
+      [],
+      [
+        {
+          id: "c1",
+          name: "HSBC Red",
+          creditLimit: 100000,
+          statementBalance: 2000,
+          postStatementSpent: 43500,
+          unpaidBalance: 45500,
+          statementDate: "2026-11-20",
+          dueDate: "2026-11-26",
+          maxBorrowCredit: 43500,
+          paidThisCycle: false,
+          borrowScheduled: false,
+          borrowedThisCycle: true,
+        },
+      ],
+      [{ label: "Nov26", income: 50000, expense: 1000 }],
+      0,
+      0,
+      txs
+    )
+    const deltas = computeKpiDeltas(kpis, txs, "2026-11-23")
+    expect(kpis.totalDebt).toBe(45500)
+    expect(kpis.totalLoan).toBe(43500)
+    // Non-loan debt grew from 1000 to 2000 (+100%), without being inflated by the 43500 Loan
+    expect(deltas["monthly-loan"]).toEqual({ pct: 100, up: true })
+  })
 })

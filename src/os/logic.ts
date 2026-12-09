@@ -1,5 +1,5 @@
 import { CATEGORY_META, CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
-import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt } from "@/os/format.ts"
+import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, toIsoDate } from "@/os/format.ts"
 import { canonicalPaymentMethod, isCreditCardPaymentMethod } from "@/os/payment-methods.ts"
 import { isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
 import type {
@@ -12,6 +12,7 @@ import type {
   KpiValues,
   MonthlyPoint,
   MonthHistory,
+  RegularExpense,
   TimelineAction,
   Transaction,
   TxFlow,
@@ -231,50 +232,47 @@ export function incomeDatesInWindow(startISO: string, days: number, incomeDay = 
   return results
 }
 
-export function homeExpenseDatesInWindow(startISO: string, days: number, incomeDay = 28): string[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0) return []
-  const endISO = addDaysIso(startISO, days - 1)
-  const [sy, sm] = startISO.split("-").map((part) => Number.parseInt(part, 10))
-  const [ey, em] = endISO.split("-").map((part) => Number.parseInt(part, 10))
-  if (!sy || !sm || !ey || !em) return []
-  const results: string[] = []
-  let year = sy
-  let monthIdx = sm - 2
-  if (monthIdx < 0) {
-    monthIdx = 11
-    year -= 1
-  }
-  while (year < ey || (year === ey && monthIdx <= em - 1)) {
-    const iso = addDaysIso(monthlyIncomeDateForMonth(year, monthIdx, incomeDay), 1)
-    if (iso >= startISO && iso <= endISO) results.push(iso)
-    monthIdx += 1
-    if (monthIdx > 11) {
-      monthIdx = 0
-      year += 1
-    }
-  }
-  return results
+export function regularExpenseDateForMonth(
+  year: number,
+  monthIndex: number,
+  dayOfMonth: number
+): string {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+  const clamped = Math.min(clampDayOfMonth(dayOfMonth, 1), daysInMonth)
+  return toIsoDate(new Date(year, monthIndex, clamped))
 }
 
-export function billExpenseDatesInWindow(startISO: string, days: number): string[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0) return []
+export function regularExpenseDatesInWindow(
+  startISO: string,
+  days: number,
+  expenses: readonly RegularExpense[]
+): Map<string, RegularExpense[]> {
+  const map = new Map<string, RegularExpense[]>()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startISO) || days <= 0 || expenses.length === 0) {
+    return map
+  }
   const endISO = addDaysIso(startISO, days - 1)
   const [sy, sm] = startISO.split("-").map((part) => Number.parseInt(part, 10))
   const [ey, em] = endISO.split("-").map((part) => Number.parseInt(part, 10))
-  if (!sy || !sm || !ey || !em) return []
-  const results: string[] = []
+  if (!sy || !sm || !ey || !em) return map
   let year = sy
   let monthIdx = sm - 1
   while (year < ey || (year === ey && monthIdx <= em - 1)) {
-    const iso = `${year}-${String(monthIdx + 1).padStart(2, "0")}-01`
-    if (iso >= startISO && iso <= endISO) results.push(iso)
+    for (const item of expenses) {
+      const iso = regularExpenseDateForMonth(year, monthIdx, item.dayOfMonth)
+      if (iso >= startISO && iso <= endISO) {
+        const list = map.get(iso)
+        if (list) list.push(item)
+        else map.set(iso, [item])
+      }
+    }
     monthIdx += 1
     if (monthIdx > 11) {
       monthIdx = 0
       year += 1
     }
   }
-  return results
+  return map
 }
 
 export function timelineCycleForCard(card: CreditCard, todayISO: string) {
@@ -315,11 +313,13 @@ export function timelineColumnLayout(
 
 function sumUnpaidPendingExpenses(
   transactions: Pick<Transaction, "category" | "status" | "amount">[],
-  onlyLoan = false
+  loanFilter: "all" | "only-loan" | "exclude-loan" = "all"
 ): number {
   let total = 0
   for (const tx of transactions) {
-    if (onlyLoan && canonicalCategory(tx.category).toLowerCase() !== "loan") continue
+    const isLoan = canonicalCategory(tx.category).toLowerCase() === "loan"
+    if (loanFilter === "only-loan" && !isLoan) continue
+    if (loanFilter === "exclude-loan" && isLoan) continue
     if (String(tx.status ?? "").trim().toLowerCase() !== "pending") continue
     const amount = Number(tx.amount) || 0
     if (amount >= 0) continue
@@ -332,7 +332,7 @@ function sumUnpaidPendingExpenses(
 export function totalUnpaidLoan(
   transactions: Pick<Transaction, "category" | "status" | "amount">[]
 ): number {
-  return sumUnpaidPendingExpenses(transactions, true)
+  return sumUnpaidPendingExpenses(transactions, "only-loan")
 }
 
 export function computeKpis(
@@ -419,8 +419,9 @@ export function computeKpiDeltas(
 
   const curMonthTxs = transactions.filter((tx) => String(tx.date ?? "").slice(0, 7) === curYM)
   const curMonthLoanAdded = totalUnpaidLoan(curMonthTxs)
-  const curMonthDebtAdded = sumUnpaidPendingExpenses(curMonthTxs)
-  const prevTotalDebt = Math.max(0, kpis.totalDebt - curMonthDebtAdded)
+  const nonLoanTotalDebt = Math.max(0, kpis.totalDebt - kpis.totalLoan)
+  const curMonthDebtAdded = sumUnpaidPendingExpenses(curMonthTxs, "exclude-loan")
+  const prevTotalDebt = Math.max(0, nonLoanTotalDebt - curMonthDebtAdded)
 
   const curMonthCashDelta = curMonth.income - curMonth.expense + curMonthLoanAdded - curMonthInvNet
   const prevTotalCash = kpis.totalCash - curMonthCashDelta
@@ -445,7 +446,7 @@ export function computeKpiDeltas(
   return {
     "net-balance": pctDelta(kpis.netBalance, prevNetBalance),
     "cash-flow": pctDelta(kpis.totalCash, prevTotalCash),
-    "monthly-loan": pctDelta(kpis.totalDebt, prevTotalDebt),
+    "monthly-loan": pctDelta(nonLoanTotalDebt, prevTotalDebt),
     "investment-balance": pctDelta(kpis.investmentBalance, prevInvestmentBalance),
     "monthly-saving": pctDelta(avgSaving(monthsUpToCur), avgSaving(monthsUpToPrev)),
     "monthly-expense": pctDelta(avgExpense(monthsUpToCur), avgExpense(monthsUpToPrev)),
@@ -764,6 +765,7 @@ export type TransactionSuggestion = {
   description: string
   latestDate: string
   count: number
+  latestTx: Transaction
 }
 
 /** Finds unique historical descriptions with match counts for a typed query. */
@@ -783,9 +785,14 @@ export function suggestTransactionsByDescription(
     const existing = grouped.get(key)
     if (existing) {
       existing.count += 1
-      if (tx.date > existing.latestDate) {
+      const newerDate = tx.date > existing.latestDate
+      const sameDateNewerTs =
+        tx.date === existing.latestDate &&
+        String(tx.createdAt ?? "").localeCompare(String(existing.latestTx.createdAt ?? "")) > 0
+      if (newerDate || sameDateNewerTs) {
         existing.latestDate = tx.date
         existing.description = desc
+        existing.latestTx = tx
       }
       continue
     }
@@ -793,6 +800,7 @@ export function suggestTransactionsByDescription(
       description: desc,
       latestDate: tx.date,
       count: 1,
+      latestTx: tx,
     })
   }
   return [...grouped.values()]
@@ -801,7 +809,11 @@ export function suggestTransactionsByDescription(
       const bPrefix = b.description.toLowerCase().startsWith(needle) ? 0 : 1
       if (aPrefix !== bPrefix) return aPrefix - bPrefix
       if (a.count !== b.count) return b.count - a.count
-      return b.latestDate.localeCompare(a.latestDate) || a.description.localeCompare(b.description)
+      return (
+        b.latestDate.localeCompare(a.latestDate) ||
+        String(b.latestTx.createdAt ?? "").localeCompare(String(a.latestTx.createdAt ?? "")) ||
+        a.description.localeCompare(b.description)
+      )
     })
     .slice(0, limit)
 }

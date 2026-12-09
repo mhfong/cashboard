@@ -58,6 +58,17 @@ export type CreditCard = {
   isActive?: boolean
 }
 
+export type RegularExpenseCategory = "Home" | "Bills"
+
+export type RegularExpense = {
+  id: string
+  description: string
+  category: RegularExpenseCategory
+  dayOfMonth: number
+  amount: number
+  source: string
+}
+
 export type Bill = {
   id: string
   name: string

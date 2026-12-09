@@ -10,6 +10,7 @@ import { resolveTransactionStatus } from "@/os/logic.ts"
 import { paymentMethodOptions } from "@/os/payment-methods.ts"
 import type { CashAccount, CreditCard, OctopusPoolConfig, Transaction, TxDraft } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
+import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
 const REMINDER_BOX_CLASS =
   "mt-2 rounded-lg border border-accent-amber/50 bg-accent-amber/10 px-3 py-2 font-mono text-[11px] font-normal text-accent-amber tabular-nums"
@@ -55,6 +56,7 @@ export function TransactionModal({
   onDelete: (id: string) => void
 }) {
   const previousTx = draft.id ? transactions.find((tx) => tx.id === draft.id) ?? null : null
+  const modalBackdrop = useBackdropClose(onClose)
   const amountEvaluated = evaluateAmountFormula(draft.amount)
   const amountIsFormula = isAmountFormula(draft.amount)
   const amountInvalid = Boolean(draft.amount.trim() && (amountEvaluated === null || amountEvaluated <= 0))
@@ -120,7 +122,7 @@ export function TransactionModal({
       : 0
 
   return (
-    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" {...modalBackdrop}>
       <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-subtle pb-3">
           <div>

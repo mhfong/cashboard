@@ -4,12 +4,12 @@ import { addDaysIso, addMonthsIso } from "@/os/format.ts"
 import {
   TL_COL_EMPTY,
   TL_COL_EVENT,
-  billExpenseDatesInWindow,
   creditTimelineWindow,
-  homeExpenseDatesInWindow,
   incomeDatesInWindow,
   monthlyIncomeDateForMonth,
   nextIncomeIso,
+  regularExpenseDateForMonth,
+  regularExpenseDatesInWindow,
   resolveCardCycleDates,
   timelineColumnLayout,
   timelineCycleForCard,
@@ -102,19 +102,24 @@ describe("timeline cycle dates", () => {
     expect(monthlyIncomeDateForMonth(2026, 10, 15)).toBe("2026-11-13") // Sun -> Fri
   })
 
-  it("computes Home (income + 1 day) and Bill (1st of month) expense dates within the timeline window", () => {
+  it("computes user-configured Regular Expense (Home & Bills) dates within the timeline window", () => {
     const win = creditTimelineWindow("2026-12-04")
-    expect(homeExpenseDatesInWindow(win.start, win.days)).toEqual([
+    expect(regularExpenseDateForMonth(2027, 1, 31)).toBe("2027-02-28")
+    const map = regularExpenseDatesInWindow(win.start, win.days, [
+      { id: "r1", description: "Pay to parent", category: "Home", dayOfMonth: 29, amount: 8000, source: "FPS" },
+      { id: "r2", description: "Netflix", category: "Bills", dayOfMonth: 10, amount: 118, source: "HSBC Red" },
+    ])
+    expect([...map.keys()].sort()).toEqual([
+      "2026-10-10",
       "2026-10-29",
-      "2026-11-28",
+      "2026-11-10",
+      "2026-11-29",
+      "2026-12-10",
       "2026-12-29",
+      "2027-01-10",
       "2027-01-29",
     ])
-    expect(billExpenseDatesInWindow(win.start, win.days)).toEqual([
-      "2026-11-01",
-      "2026-12-01",
-      "2027-01-01",
-      "2027-02-01",
-    ])
+    expect(map.get("2026-12-10")?.[0]?.description).toBe("Netflix")
+    expect(map.get("2026-12-29")?.[0]?.category).toBe("Home")
   })
 })

@@ -1,21 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { AlarmClockPlus, Trash2 } from "lucide-react"
+import { DescriptionSuggestInput } from "@/components/os/DescriptionSuggestInput.tsx"
+import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
+import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdDec, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
 import {
   TL_COL_EMPTY,
   TL_COL_EVENT,
-  billExpenseDatesInWindow,
   canonicalCategory,
   creditTimelineWindow,
+  dayOfMonthFromIso,
   getCardPostSpent,
   getCardStatementDue,
-  homeExpenseDatesInWindow,
   incomeDatesInWindow,
+  regularExpenseDatesInWindow,
   timelineColumnLayout,
   timelineCycleForCard,
+  type TransactionSuggestion,
 } from "@/os/logic.ts"
-import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
+import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
+import type { RegularExpense, RegularExpenseCategory } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
+import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
 const TL_LABEL_DESKTOP = 140
 const TL_LABEL_MOBILE = 92
@@ -53,27 +60,122 @@ export function CreditTimeline() {
   const incomeMenuRef = useRef<HTMLDivElement>(null)
   const [incomeMenuOpen, setIncomeMenuOpen] = useState(false)
   const [incomeDayDraft, setIncomeDayDraft] = useState(String(os.incomeDay))
-  const { incomeDates, homeDates, billDates } = useMemo(() => {
+  const [regularOpen, setRegularOpen] = useState(false)
+  const [editingRegularId, setEditingRegularId] = useState<string | null>(null)
+  const [regCategory, setRegCategory] = useState<RegularExpenseCategory>("Bills")
+  const [regDay, setRegDay] = useState("1")
+  const [regDesc, setRegDesc] = useState("")
+  const [regAmount, setRegAmount] = useState("")
+  const [regSource, setRegSource] = useState("FPS")
+  const methodOptions = useMemo(
+    () => paymentMethodOptions(regSource, os.creditCards),
+    [os.creditCards, regSource]
+  )
+  const regularSuggestTransactions = useMemo(
+    () =>
+      os.transactions.filter((tx) => {
+        if (Number(tx.amount) >= 0) return false
+        const cat = canonicalCategory(tx.category).toLowerCase()
+        return cat === "home" || cat === "bills" || cat === "bill"
+      }),
+    [os.transactions]
+  )
+
+  function applyExpenseSuggestion(suggestion: TransactionSuggestion) {
+    const tx = suggestion.latestTx
+    const cat: RegularExpenseCategory = canonicalCategory(tx.category) === "Home" ? "Home" : "Bills"
+    const dayOfMonth = dayOfMonthFromIso(tx.date, 1)
+    const amount = Math.round((Math.abs(Number(tx.amount)) + Number.EPSILON) * 100) / 100
+    const source = canonicalPaymentMethod(tx.source) || "FPS"
+    setRegCategory(cat)
+    setRegDay(String(dayOfMonth))
+    setRegDesc(suggestion.description)
+    if (Number.isFinite(amount) && amount > 0) setRegAmount(amount.toFixed(2))
+    setRegSource(source)
+  }
+  const { incomeDates, regularByDate } = useMemo(() => {
     const win = creditTimelineWindow(os.todayISO)
     return {
       incomeDates: incomeDatesInWindow(win.start, win.days, os.incomeDay),
-      homeDates: homeExpenseDatesInWindow(win.start, win.days, os.incomeDay),
-      billDates: billExpenseDatesInWindow(win.start, win.days),
+      regularByDate: regularExpenseDatesInWindow(win.start, win.days, os.regularExpenses),
     }
-  }, [os.incomeDay, os.todayISO])
+  }, [os.incomeDay, os.regularExpenses, os.todayISO])
   const incomeDateSet = useMemo(() => new Set(incomeDates), [incomeDates])
-  const homeDateSet = useMemo(() => new Set(homeDates), [homeDates])
-  const billDateSet = useMemo(() => new Set(billDates), [billDates])
+  const regularDateEntries = useMemo(() => [...regularByDate.entries()], [regularByDate])
+
+  const resetRegularForm = useCallback(() => {
+    setEditingRegularId(null)
+    setRegCategory("Bills")
+    setRegDay("1")
+    setRegDesc("")
+    setRegAmount("")
+    setRegSource("FPS")
+  }, [])
+
+  const closeRegularModal = useCallback(() => {
+    setRegularOpen(false)
+    resetRegularForm()
+  }, [resetRegularForm])
+  const regularBackdrop = useBackdropClose(closeRegularModal)
+
+  function startEditRegularExpense(item: RegularExpense) {
+    setEditingRegularId(item.id)
+    setRegCategory(item.category)
+    setRegDay(String(item.dayOfMonth))
+    setRegDesc(item.description)
+    setRegAmount(item.amount.toFixed(2))
+    setRegSource(canonicalPaymentMethod(item.source) || "FPS")
+  }
+
+  function submitRegularExpense() {
+    if (!os.ensureEditable()) return
+    const desc = regDesc.trim()
+    const amount = Math.round((Number(regAmount) + Number.EPSILON) * 100) / 100
+    const day = Math.trunc(Number(regDay))
+    if (!desc || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(day) || day < 1 || day > 31) {
+      return
+    }
+    const payload = {
+      description: desc,
+      category: regCategory,
+      dayOfMonth: day,
+      amount,
+      source: canonicalPaymentMethod(regSource) || "FPS",
+    }
+    if (editingRegularId) {
+      const updated = os.updateRegularExpense(editingRegularId, payload)
+      if (updated) {
+        os.toast(
+          "Regular Expense Updated",
+          `${updated.description} (${updated.category} · Day ${updated.dayOfMonth})`,
+          "badge-amber"
+        )
+      }
+      resetRegularForm()
+      return
+    }
+    const created = os.addRegularExpense(payload)
+    os.toast(
+      "Regular Expense Added",
+      `${created.description} (${created.category} · Day ${created.dayOfMonth})`,
+      "badge-green"
+    )
+    setRegDesc("")
+    setRegAmount("")
+  }
 
   useEffect(() => {
-    if (!incomeMenuOpen) return
+    if (!incomeMenuOpen && !regularOpen) return
     function onPointerDown(event: MouseEvent) {
-      if (incomeMenuRef.current && !incomeMenuRef.current.contains(event.target as Node)) {
+      if (incomeMenuOpen && incomeMenuRef.current && !incomeMenuRef.current.contains(event.target as Node)) {
         setIncomeMenuOpen(false)
       }
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setIncomeMenuOpen(false)
+      if (event.key === "Escape") {
+        setIncomeMenuOpen(false)
+        closeRegularModal()
+      }
     }
     document.addEventListener("mousedown", onPointerDown)
     window.addEventListener("keydown", onKey)
@@ -81,7 +183,7 @@ export function CreditTimeline() {
       document.removeEventListener("mousedown", onPointerDown)
       window.removeEventListener("keydown", onKey)
     }
-  }, [incomeMenuOpen])
+  }, [closeRegularModal, incomeMenuOpen, regularOpen])
 
   const lanes = useMemo(() => {
     return os.creditCards.map((c) => {
@@ -175,8 +277,7 @@ export function CreditTimeline() {
   const layout = useMemo(() => {
     const eventDates = [
       ...incomeDates,
-      ...homeDates,
-      ...billDates,
+      ...regularDateEntries.map(([date]) => date),
       ...lanes.flatMap((lane) => lane.events.map((event) => event.date)),
     ]
     const maxEventsPerDate = new Map<string, number>()
@@ -194,31 +295,121 @@ export function CreditTimeline() {
       eventWidth: eventW,
       emptyWidth: emptyW,
     })
-  }, [billDates, emptyW, eventW, homeDates, incomeDates, lanes, os.todayISO])
+  }, [emptyW, eventW, incomeDates, lanes, os.todayISO, regularDateEntries])
 
   const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
+  const tlEnd = addDaysIso(tlStart, Math.max(0, tlDays - 1))
   const todayIdx = daysBetweenIso(tlStart, os.todayISO)
   const totalW = labelW + layout.total
   const todayOffset = (colOffsets[todayIdx] ?? 0) + Math.floor((colWidths[todayIdx] ?? 0) / 2)
   const todayLineLeft = labelW + todayOffset
 
-  function panDays(direction: -1 | 1) {
-    const el = canvasRef.current
-    if (!el) return
-    let i = 0
-    let acc = 0
-    while (i < colWidths.length && acc + (colWidths[i] ?? 0) <= el.scrollLeft) {
-      acc += colWidths[i] ?? 0
-      i += 1
+  const { creditCards, todayISO, hideAmounts } = os
+  const comingEventGroups = useMemo(() => {
+    void hideAmounts
+    const events: {
+      key: string
+      date: string
+      kind: string
+      badge: string
+      title: string
+      amount: string | null
+      amountClass: string
+      priority: number
+    }[] = []
+    for (const c of creditCards) {
+      const cycle = timelineCycleForCard(c, todayISO)
+      const dueAmt = getCardStatementDue(c)
+      if (dueAmt > 0 && cycle.dueDate >= todayISO && cycle.dueDate <= tlEnd) {
+        events.push({
+          key: `due-${c.id}-${cycle.dueDate}`,
+          date: cycle.dueDate,
+          kind: "Due",
+          badge: "badge-red",
+          title: `${c.name} statement payment due`,
+          amount: formatHkdInt(dueAmt),
+          amountClass: "text-accent-red",
+          priority: 0,
+        })
+      } else if (dueAmt === 0) {
+        const nextDueAmt = getCardPostSpent(c)
+        const nextDueDate = cycle.dueDate ? addMonthsIso(cycle.dueDate, 1) : ""
+        if (nextDueAmt > 0 && nextDueDate >= todayISO && nextDueDate <= tlEnd) {
+          events.push({
+            key: `next-due-${c.id}-${nextDueDate}`,
+            date: nextDueDate,
+            kind: "Next Due",
+            badge: "badge-blue",
+            title: `${c.name} next statement due`,
+            amount: formatHkdInt(nextDueAmt),
+            amountClass: "text-accent-blue",
+            priority: 1,
+          })
+        }
+      }
     }
-    let dist = 0
-    if (direction > 0) {
-      for (let n = 0; n < 7 && i + n < colWidths.length; n += 1) dist += colWidths[i + n] ?? 0
-    } else {
-      for (let n = 1; n <= 7 && i - n >= 0; n += 1) dist += colWidths[i - n] ?? 0
+    const nextIncomeIso = [...incomeDates].sort().find((iso) => iso >= todayISO && iso <= tlEnd)
+    if (nextIncomeIso) {
+      events.push({
+        key: `income-${nextIncomeIso}`,
+        date: nextIncomeIso,
+        kind: "Income",
+        badge: "badge-green",
+        title: "Monthly income credited",
+        amount: null,
+        amountClass: "text-accent-green",
+        priority: 2,
+      })
     }
-    el.scrollBy({ left: direction * dist, behavior: "smooth" })
-  }
+    const seenRegularIds = new Set<string>()
+    for (const [iso, dayRegulars] of [...regularDateEntries].sort(([a], [b]) => a.localeCompare(b))) {
+      if (iso < todayISO || iso > tlEnd) continue
+      for (const item of dayRegulars) {
+        if (seenRegularIds.has(item.id)) continue
+        seenRegularIds.add(item.id)
+        events.push({
+          key: `reg-${item.id}-${iso}`,
+          date: iso,
+          kind: item.category,
+          badge: item.category === "Home" ? "badge-purple" : "badge-red",
+          title: `${item.description} (${item.source})`,
+          amount: formatHkdDec(-item.amount),
+          amountClass: "text-accent-red",
+          priority: 1,
+        })
+      }
+    }
+    events.sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority || a.title.localeCompare(b.title))
+
+    const grouped = new Map<
+      string,
+      {
+        date: string
+        dateLabel: string
+        daysAhead: number
+        inDaysLabel: string
+        items: typeof events
+      }
+    >()
+    for (const ev of events) {
+      const existing = grouped.get(ev.date)
+      if (existing) {
+        existing.items.push(ev)
+        continue
+      }
+      const dt = parseIsoDate(ev.date)
+      const daysAhead = daysBetweenIso(todayISO, ev.date)
+      grouped.set(ev.date, {
+        date: ev.date,
+        dateLabel: `${MONTH_SHORT[dt.getMonth()] ?? ""} ${dt.getDate()}`,
+        daysAhead,
+        inDaysLabel: daysAhead <= 0 ? "Today" : daysAhead === 1 ? "Tomorrow" : `In ${daysAhead}d`,
+        items: [ev],
+      })
+    }
+    return [...grouped.values()]
+  }, [creditCards, hideAmounts, incomeDates, regularDateEntries, tlEnd, todayISO])
+  const comingEventCount = comingEventGroups.reduce((sum, group) => sum + group.items.length, 0)
 
   useEffect(() => {
     const vp = canvasRef.current
@@ -229,10 +420,20 @@ export function CreditTimeline() {
 
   return (
     <section id="timeline-section" className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.14s" }}>
-      <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
-        <div>
-          <h2 className="text-base font-semibold text-white">Credit Card Due, Borrow & Income Timeline</h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8]">
+      <div className="space-y-3 border-b border-subtle pb-4">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="min-w-0 text-base font-semibold leading-snug text-white">Credit Card Due, Borrow & Income Timeline</h2>
+          <button
+            type="button"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+            onClick={() => setRegularOpen(true)}
+          >
+            <AlarmClockPlus className="h-3.5 w-3.5 shrink-0" />
+            <span>Schedule Expense</span>
+          </button>
+        </div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 font-mono text-[10px] text-[#94a3b8]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-3 rounded-[2px] border border-[#f07178]/45 bg-[#f07178]/20" />
               <span>Before Statement</span>
@@ -306,22 +507,24 @@ export function CreditTimeline() {
                 </form>
               ) : null}
             </div>
-            <span className="inline-flex items-center gap-1.5" title="Auto Home expense (day after Income)">
+            <button
+              type="button"
+              title="Manage scheduled Home & Bills regular expenses"
+              onClick={() => setRegularOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[#94a3b8] transition-colors hover:bg-elevated hover:text-white"
+            >
               <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
-              <span>Home</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5" title="Auto Monthly Bills (1st of month)">
-              <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
-              <span>Bill</span>
-            </span>
+              <span>Regular{os.regularExpenses.length > 0 ? ` (${os.regularExpenses.length})` : ""}</span>
+            </button>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" title="Pan left 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(-1)}>‹ 7d</button>
-            <button type="button" title="Center on Today" className="cursor-pointer rounded-md px-2 py-1 text-accent-amber hover:bg-elevated" onClick={() => os.setTlRecenter((n) => n + 1)}>Today</button>
-            <button type="button" title="Pan right 7 days" className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white" onClick={() => panDays(1)}>7d ›</button>
-          </div>
+          <button
+            type="button"
+            title="Center on Today"
+            className="inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-subtle bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium text-accent-amber transition-colors hover:border-strong hover:bg-elevated"
+            onClick={() => os.setTlRecenter((n) => n + 1)}
+          >
+            Today
+          </button>
         </div>
       </div>
       <div
@@ -353,20 +556,20 @@ export function CreditTimeline() {
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
                 const isIncome = incomeDateSet.has(iso)
-                const isHome = homeDateSet.has(iso)
-                const isBill = billDateSet.has(iso)
+                const dayRegulars: RegularExpense[] = regularByDate.get(iso) ?? []
+                const hasHome = dayRegulars.some((item) => item.category === "Home")
+                const hasBill = dayRegulars.some((item) => item.category === "Bills")
                 const colW = colWidths[i] ?? eventW
                 const isEventCol = colW >= eventW
                 const monthLabel = `${MONTH_SHORT[dt.getMonth()]} ${dt.getDate()}`
                 const headerTags: { label: string; cls: string }[] = []
                 if (isToday) headerTags.push({ label: "Today", cls: "text-accent-amber" })
                 if (isIncome) headerTags.push({ label: "Income", cls: "text-accent-green" })
-                if (isHome) headerTags.push({ label: "Home", cls: "text-accent-red" })
-                if (isBill) headerTags.push({ label: "Bill", cls: "text-accent-red" })
+                if (hasHome) headerTags.push({ label: "Home", cls: "text-accent-red" })
+                if (hasBill) headerTags.push({ label: "Bill", cls: "text-accent-red" })
                 const headerTitles = [
                   isIncome ? `Monthly Income (${iso})` : "",
-                  isHome ? `Home Expense (${iso})` : "",
-                  isBill ? `Monthly Bill (${iso})` : "",
+                  ...dayRegulars.map((item) => `${item.category}: ${item.description} (${formatHkdDec(-item.amount)})`),
                 ].filter(Boolean)
                 return (
                   <div
@@ -380,7 +583,7 @@ export function CreditTimeline() {
                         ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
                         : isIncome
                           ? "bg-[#68d391]/15 font-bold text-accent-green"
-                          : isHome || isBill
+                          : dayRegulars.length > 0
                             ? "bg-[#f07178]/15 font-bold text-accent-red"
                             : "text-[#64748b]"
                     )}
@@ -415,16 +618,29 @@ export function CreditTimeline() {
                   </div>
                   <div className="relative flex flex-1">
                     {Array.from({ length: tlDays }, (_, i) => {
+                      const isTodayCell = i === todayIdx
                       const isBeforeStmt = hasStmtCut && i <= stmtIdx
                       const isNextStmt = hasNextStmtCut && i > nextStmtIdx
                       const colW = colWidths[i] ?? 0
-                      const cellStyle = hasStmtCut
+                      const baseBg = hasStmtCut
                         ? isBeforeStmt
-                          ? { width: colW, backgroundColor: "rgba(240,113,120,0.065)", boxShadow: "inset 0 2px 0 rgba(240,113,120,0.24)" }
+                          ? "rgba(240,113,120,0.065)"
                           : isNextStmt
-                            ? { width: colW, backgroundColor: "rgba(104,211,145,0.075)", boxShadow: "inset 0 2px 0 rgba(104,211,145,0.28)" }
-                            : { width: colW, backgroundColor: "rgba(118,185,240,0.075)", boxShadow: "inset 0 2px 0 rgba(118,185,240,0.28)" }
-                        : { width: colW }
+                            ? "rgba(104,211,145,0.075)"
+                            : "rgba(118,185,240,0.075)"
+                        : undefined
+                      const boxShadow = hasStmtCut
+                        ? isBeforeStmt
+                          ? "inset 0 2px 0 rgba(240,113,120,0.24)"
+                          : isNextStmt
+                            ? "inset 0 2px 0 rgba(104,211,145,0.28)"
+                            : "inset 0 2px 0 rgba(118,185,240,0.28)"
+                        : undefined
+                      const cellStyle = {
+                        width: colW,
+                        backgroundColor: isTodayCell ? "rgba(236,196,107,0.14)" : baseBg,
+                        ...(boxShadow ? { boxShadow } : {}),
+                      }
                       const cellTitle = hasStmtCut
                         ? isBeforeStmt
                           ? `Before Statement (Cut ${lane.statementDate})`
@@ -437,7 +653,7 @@ export function CreditTimeline() {
                           key={i}
                           title={cellTitle}
                           style={cellStyle}
-                          className={cn("h-full shrink-0 border-l border-subtle/35", !hasStmtCut && i === todayIdx && "bg-[#ecc46b]/5")}
+                          className="h-full shrink-0 border-l border-subtle/35"
                         />
                       )
                     })}
@@ -510,29 +726,18 @@ export function CreditTimeline() {
                 />
               )
             })}
-            {homeDates.map((iso) => {
+            {regularDateEntries.map(([iso, dayRegulars]) => {
               const idx = daysBetweenIso(tlStart, iso)
               if (idx < 0 || idx >= tlDays) return null
               const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              const summary = dayRegulars
+                .map((item) => `${item.category}: ${item.description} (${formatHkdDec(-item.amount)})`)
+                .join(" · ")
               return (
                 <div
-                  key={`home-line-${iso}`}
-                  data-testid="timeline-home-line"
-                  title={`Home Expense (${iso})`}
-                  style={{ left: lineLeft }}
-                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]"
-                />
-              )
-            })}
-            {billDates.map((iso) => {
-              const idx = daysBetweenIso(tlStart, iso)
-              if (idx < 0 || idx >= tlDays) return null
-              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
-              return (
-                <div
-                  key={`bill-line-${iso}`}
-                  data-testid="timeline-bill-line"
-                  title={`Monthly Bill (${iso})`}
+                  key={`regular-line-${iso}`}
+                  data-testid="timeline-regular-line"
+                  title={`${summary} (${iso})`}
                   style={{ left: lineLeft }}
                   className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-red shadow-[0_0_8px_rgba(240,113,120,0.65)]"
                 />
@@ -541,6 +746,279 @@ export function CreditTimeline() {
           </div>
         </div>
       </div>
+
+      <div aria-label="Coming Events" className="mt-4 border-t border-subtle pt-3.5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
+            Coming Events
+          </span>
+          <span className="font-mono text-[10px] text-[#64748b]">
+            {comingEventCount > 0 ? `Earliest → Latest · ${comingEventCount} upcoming` : "No upcoming events"}
+          </span>
+        </div>
+        {comingEventGroups.length > 0 ? (
+          <ol className="space-y-0">
+            {comingEventGroups.map((group, groupIdx) => {
+              const isLast = groupIdx === comingEventGroups.length - 1
+              const isToday = group.daysAhead <= 0
+              const isSoon = group.daysAhead > 0 && group.daysAhead <= 3
+              const dotClass = isToday
+                ? "bg-accent-amber ring-accent-amber/25"
+                : isSoon
+                  ? "bg-accent-orange ring-accent-orange/25"
+                  : "bg-[#64748b] ring-white/10"
+              const countdownClass = isToday
+                ? "text-accent-amber"
+                : isSoon
+                  ? "text-accent-orange"
+                  : "text-[#64748b]"
+              return (
+                <li key={group.date} className="flex items-stretch gap-3">
+                  <div className="w-[74px] shrink-0 pt-2 text-right sm:w-[92px]">
+                    <div className={cn("font-mono text-xs font-semibold leading-tight", isToday ? "text-accent-amber" : "text-white")}>
+                      {group.dateLabel}
+                    </div>
+                    <div className={cn("mt-0.5 font-mono text-[10px] leading-tight", countdownClass)}>
+                      {group.inDaysLabel}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-center pt-2.5">
+                    <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full ring-4", dotClass)} />
+                    {!isLast ? <span className="mt-1.5 w-px flex-1 bg-subtle" /> : null}
+                  </div>
+                  <div className={cn("min-w-0 flex-1 space-y-1.5", !isLast && "pb-3")}>
+                    {group.items.map((ev) => (
+                      <div
+                        key={ev.key}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-subtle/80 bg-canvas/70 px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase", ev.badge)}>
+                            {ev.kind}
+                          </span>
+                          <span className="min-w-0 break-words font-medium text-white">{ev.title}</span>
+                        </div>
+                        {ev.amount ? (
+                          <span className={cn("shrink-0 font-mono text-xs font-semibold tabular-nums", ev.amountClass)}>
+                            {ev.amount}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <div className="rounded-lg border border-subtle/70 bg-canvas/50 px-3 py-2.5 font-mono text-[11px] text-[#64748b]">
+            No upcoming card due dates, income, or regular expenses in this timeline window.
+          </div>
+        )}
+      </div>
+
+      {regularOpen
+        ? createPortal(
+            <div
+              className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+              {...regularBackdrop}
+            >
+          <div
+            role="dialog"
+            aria-label="Regular Expenses"
+            className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-subtle pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-white">Regular Expenses</h3>
+                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                  Shown on Timeline & scheduled to Pending to Confirm each month
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Regular Expenses"
+                className="cursor-pointer font-mono text-[#94a3b8] hover:text-white"
+                onClick={closeRegularModal}
+              >
+                ✕
+              </button>
+            </div>
+
+            {os.regularExpenses.length > 0 ? (
+              <ul className="mt-3 divide-y divide-subtle/60 rounded-lg border border-subtle bg-canvas/80 text-xs">
+                {os.regularExpenses.map((item) => (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-elevated/45",
+                      editingRegularId === item.id && "bg-elevated/60"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Edit ${item.description}`}
+                      title={`Click to edit ${item.description}`}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                      onClick={() => startEditRegularExpense(item)}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold",
+                              item.category === "Home" ? "badge-purple" : "badge-red"
+                            )}
+                          >
+                            {item.category}
+                          </span>
+                          <span className="truncate font-medium text-white">{item.description}</span>
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-[#64748b]">
+                          Day {item.dayOfMonth} · {item.source}
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono font-semibold text-accent-red tabular-nums">
+                        {formatHkdDec(-item.amount)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.description}`}
+                      title={`Remove ${item.description}`}
+                      className="shrink-0 cursor-pointer rounded-lg p-1 text-[#64748b] hover:bg-elevated hover:text-accent-red"
+                      onClick={() => {
+                        os.removeRegularExpense(item.id)
+                        if (editingRegularId === item.id) resetRegularForm()
+                        os.toast("Regular Expense Removed", item.description, "badge-amber")
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="mt-3 rounded-lg border border-subtle bg-canvas/60 px-3 py-3 text-center font-mono text-[11px] text-[#64748b]">
+                No regular Home or Bill expenses scheduled yet.
+              </div>
+            )}
+
+            <form
+              className="mt-4 space-y-3 border-t border-subtle pt-3 text-xs"
+              onSubmit={(e) => {
+                e.preventDefault()
+                submitRegularExpense()
+              }}
+            >
+              <DescriptionSuggestInput
+                value={regDesc}
+                transactions={regularSuggestTransactions}
+                onChange={setRegDesc}
+                onSelectSuggestion={applyExpenseSuggestion}
+                filterSuggestion={(item) => item.count > 3}
+                renderDetail={(item) => {
+                  const tx = item.latestTx
+                  const cat: RegularExpenseCategory = canonicalCategory(tx.category) === "Home" ? "Home" : "Bills"
+                  const day = dayOfMonthFromIso(tx.date, 1)
+                  const amt = Math.abs(Number(tx.amount) || 0)
+                  const src = canonicalPaymentMethod(tx.source) || "FPS"
+                  return `${cat} · Day ${day} · HK$ ${formatHkdDec(amt)} · ${src}`
+                }}
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="block font-medium text-[#94a3b8]">
+                  Category
+                  <FilterDropdown
+                    value={regCategory}
+                    options={[
+                      { value: "Home", label: "Home" },
+                      { value: "Bills", label: "Bills" },
+                    ]}
+                    ariaLabel="Regular expense category"
+                    highlightNonDefault={false}
+                    className="mt-1 w-full"
+                    buttonClassName="w-full px-3 py-2 text-xs text-white"
+                    onChange={(value) => setRegCategory(value === "Home" ? "Home" : "Bills")}
+                  />
+                </div>
+                <label className="block font-medium text-[#94a3b8]">
+                  Day of Month (1–31)
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={31}
+                    step={1}
+                    aria-label="Regular expense day of month"
+                    value={regDay}
+                    onChange={(e) => setRegDay(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block font-medium text-[#94a3b8]">
+                  Amount (HK$)
+                  <input
+                    required
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="0.00"
+                    aria-label="Regular expense amount"
+                    value={regAmount}
+                    onChange={(e) => setRegAmount(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none"
+                  />
+                </label>
+                <div className="block font-medium text-[#94a3b8]">
+                  Payment Method
+                  <FilterDropdown
+                    value={regSource}
+                    options={methodOptions.map((method) => ({ value: method, label: method }))}
+                    ariaLabel="Regular expense payment method"
+                    highlightNonDefault={false}
+                    className="mt-1 w-full"
+                    buttonClassName="w-full px-3 py-2 text-xs text-white"
+                    onChange={setRegSource}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-subtle pt-2">
+                {editingRegularId ? (
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                    onClick={resetRegularForm}
+                  >
+                    Cancel Edit
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                  onClick={closeRegularModal}
+                >
+                  Done
+                </button>
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]"
+                >
+                  {editingRegularId ? "Save Changes" : "Add Regular Expense"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+          )
+        : null}
     </section>
   )
 }
