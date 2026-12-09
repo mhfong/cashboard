@@ -16,11 +16,16 @@ const ITEMS = [
 export function MobileFab() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { setTxModal, todayISO, resetPageFilters, creditCards } = useOs()
+  const { setTxModal, todayISO, resetPageFilters, creditCards, pendingConfirmations } = useOs()
   const [open, setOpen] = useState(false)
   const [ripple, setRipple] = useState(false)
   const [showTop, setShowTop] = useState(false)
   const onTx = location.pathname === "/transactions"
+  const pendingCount = pendingConfirmations.length
+  const badgeByRoute: Partial<Record<string, number>> = {
+    "/transactions": pendingCount,
+  }
+  const hasAnyNotification = Object.values(badgeByRoute).some((count) => (count ?? 0) > 0)
 
   useEffect(() => {
     function onScroll() {
@@ -100,31 +105,43 @@ export function MobileFab() {
       />
       <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none lg:hidden", open && "is-open")} aria-label="Quick Page Navigation">
         <span className={cn("fab-ripple absolute inset-0 rounded-full", ripple && "animate")} />
-        {ITEMS.map((item) => (
-          <button
-            key={item.to}
-            type="button"
-            aria-label={item.label}
-            title={item.label}
-            className={cn("fab-item-btn flex cursor-pointer items-center justify-center", location.pathname === item.to && "is-active-route")}
-            style={{
-              ["--tx" as string]: item.tx,
-              ["--ty" as string]: item.ty,
-              ["--fab-delay" as string]: item.delay,
-              ["--fab-color" as string]: item.color,
-              ["--fab-border" as string]: item.border,
-              ["--fab-active-bg" as string]: item.active,
-              ["--fab-glow" as string]: item.glow,
-            }}
-            onClick={() => {
-              setOpen(false)
-              resetPageFilters()
-              navigate(item.to)
-            }}
-          >
-            <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" dangerouslySetInnerHTML={{ __html: item.icon }} />
-          </button>
-        ))}
+        {ITEMS.map((item) => {
+          const badgeCount = badgeByRoute[item.to] ?? 0
+          return (
+            <button
+              key={item.to}
+              type="button"
+              aria-label={item.label}
+              title={badgeCount > 0 ? `${item.label} (${badgeCount} pending)` : item.label}
+              className={cn("fab-item-btn flex cursor-pointer items-center justify-center", location.pathname === item.to && "is-active-route")}
+              style={{
+                ["--tx" as string]: item.tx,
+                ["--ty" as string]: item.ty,
+                ["--fab-delay" as string]: item.delay,
+                ["--fab-color" as string]: item.color,
+                ["--fab-border" as string]: item.border,
+                ["--fab-active-bg" as string]: item.active,
+                ["--fab-glow" as string]: item.glow,
+              }}
+              onClick={() => {
+                setOpen(false)
+                resetPageFilters()
+                navigate(item.to)
+              }}
+            >
+              <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" dangerouslySetInnerHTML={{ __html: item.icon }} />
+              {badgeCount > 0 ? (
+                <span
+                  data-testid="transactions-pending-badge"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#13151a] bg-accent-red px-1 font-mono text-[9px] font-bold leading-none text-white tabular-nums shadow-sm"
+                >
+                  {badgeCount > 99 ? "99+" : badgeCount}
+                </span>
+              ) : null}
+            </button>
+          )
+        })}
         <button
           type="button"
           aria-expanded={open}
@@ -132,6 +149,13 @@ export function MobileFab() {
           className="fab-main-btn relative z-10 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full text-white"
           onClick={toggleMenu}
         >
+          {hasAnyNotification ? (
+            <span
+              data-testid="fab-menu-noti-dot"
+              aria-label="Notifications available"
+              className="pointer-events-none absolute top-0 right-0 h-3 w-3 rounded-full border-2 border-[#13151a] bg-accent-red shadow-sm"
+            />
+          ) : null}
           <svg className="fab-main-icon fab-icon-menu h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <line x1="4" x2="20" y1="12" y2="12" />
             <line x1="4" x2="20" y1="6" y2="6" />

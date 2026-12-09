@@ -29,7 +29,7 @@ import {
 } from "@/os/supabase-map.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { compareTransactionsNewestFirst } from "@/os/tx-list.ts"
-import type { CreditCard, LedgerAccount, OctopusPoolConfig, Transaction } from "@/os/types.ts"
+import type { CreditCard, LedgerAccount, OctopusPoolConfig, RegularExpense, Transaction } from "@/os/types.ts"
 
 export type LedgerSnapshot = {
   accounts: LedgerAccount[]
@@ -235,21 +235,62 @@ export function parseOctopusConfigMeta(meta: unknown): OctopusPoolConfig | null 
   return { linkedCardId, autoAddAmount }
 }
 
+export function normalizeRegularExpenses(rawList: unknown): RegularExpense[] {
+  if (!Array.isArray(rawList)) return []
+  const seen = new Set<string>()
+  const out: RegularExpense[] = []
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue
+    const rec = item as Record<string, unknown>
+    const id = typeof rec.id === "string" ? rec.id.trim() : ""
+    const description = typeof rec.description === "string" ? rec.description.trim() : ""
+    const cat = rec.category === "Home" ? "Home" : rec.category === "Bills" ? "Bills" : null
+    const dayRaw = Math.trunc(Number(rec.dayOfMonth))
+    const amountRaw = roundCents(Math.abs(Number(rec.amount)))
+    const source = typeof rec.source === "string" && rec.source.trim() ? rec.source.trim() : "FPS"
+    if (!id || !description || !cat || seen.has(id)) continue
+    if (!Number.isFinite(dayRaw) || dayRaw < 1 || dayRaw > 31) continue
+    if (!Number.isFinite(amountRaw) || amountRaw <= 0) continue
+    seen.add(id)
+    out.push({
+      id,
+      description,
+      category: cat,
+      dayOfMonth: dayRaw,
+      amount: amountRaw,
+      source,
+    })
+  }
+  return out
+}
+
+export function parseRegularExpensesMeta(meta: unknown): RegularExpense[] | null {
+  if (!meta || typeof meta !== "object") return null
+  if (!("regular_expenses" in meta)) return null
+  const raw = (meta as Record<string, unknown>).regular_expenses
+  if (!Array.isArray(raw)) return null
+  return normalizeRegularExpenses(raw)
+}
+
 export async function fetchRemoteUserPreferences(): Promise<{
   dismissedPendingKeys: string[] | null
   hideAmounts: boolean | null
   octopusConfig: OctopusPoolConfig | null
+  regularExpenses: RegularExpense[] | null
 }> {
   const supabase = getSupabase()
-  if (!supabase) return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null }
+  if (!supabase) {
+    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null, regularExpenses: null }
+  }
   const { data, error } = await supabase.auth.getUser()
   if (error || !data.user) {
-    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null }
+    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null, regularExpenses: null }
   }
   return {
     dismissedPendingKeys: parseDismissedPendingKeysMeta(data.user.user_metadata),
     hideAmounts: parseHideAmountsMeta(data.user.user_metadata),
     octopusConfig: parseOctopusConfigMeta(data.user.user_metadata),
+    regularExpenses: parseRegularExpensesMeta(data.user.user_metadata),
   }
 }
 
@@ -276,6 +317,17 @@ export async function persistRemoteOctopusConfig(config: OctopusPoolConfig): Pro
         linkedCardId: config.linkedCardId || null,
         autoAddAmount: roundCents(Math.max(0, Number(config.autoAddAmount) || 0)),
       },
+    },
+  })
+  return !error
+}
+
+export async function persistRemoteRegularExpenses(expenses: readonly RegularExpense[]): Promise<boolean> {
+  const supabase = getSupabase()
+  if (!supabase) return false
+  const { error } = await supabase.auth.updateUser({
+    data: {
+      regular_expenses: normalizeRegularExpenses(expenses),
     },
   })
   return !error

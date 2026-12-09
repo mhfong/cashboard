@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils.ts"
-import { suggestTransactionsByDescription } from "@/os/logic.ts"
+import { suggestTransactionsByDescription, type TransactionSuggestion } from "@/os/logic.ts"
 import type { Transaction } from "@/os/types.ts"
 
 type PopoverPosition = {
@@ -21,11 +21,17 @@ export function DescriptionSuggestInput({
   transactions,
   placeholder = "e.g., Specialty Coffee or Salary",
   onChange,
+  onSelectSuggestion,
+  renderDetail,
+  filterSuggestion,
 }: {
   value: string
   transactions: Transaction[]
   placeholder?: string
   onChange: (next: string) => void
+  onSelectSuggestion?: (suggestion: TransactionSuggestion) => void
+  renderDetail?: (suggestion: TransactionSuggestion) => string
+  filterSuggestion?: (suggestion: TransactionSuggestion) => boolean
 }) {
   const [open, setOpen] = useState(false)
   const [highlightIdx, setHighlightIdx] = useState(-1)
@@ -33,10 +39,10 @@ export function DescriptionSuggestInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const suggestions = useMemo(
-    () => suggestTransactionsByDescription(transactions, value),
-    [transactions, value]
-  )
+  const suggestions = useMemo(() => {
+    const raw = suggestTransactionsByDescription(transactions, value, filterSuggestion ? 50 : 6)
+    return filterSuggestion ? raw.filter(filterSuggestion).slice(0, 6) : raw
+  }, [filterSuggestion, transactions, value])
   const showMenu = open && suggestions.length > 0
 
   const updatePosition = useCallback(() => {
@@ -111,8 +117,9 @@ export function DescriptionSuggestInput({
     }
   }, [showMenu])
 
-  function pickDescription(description: string) {
-    onChange(description)
+  function pickSuggestion(item: TransactionSuggestion) {
+    onChange(item.description)
+    onSelectSuggestion?.(item)
     setOpen(false)
     setHighlightIdx(-1)
   }
@@ -138,6 +145,7 @@ export function DescriptionSuggestInput({
     >
       {suggestions.map((item, idx) => {
         const active = idx === highlightIdx
+        const detail = renderDetail?.(item)
         return (
           <button
             key={item.description.toLowerCase()}
@@ -145,13 +153,18 @@ export function DescriptionSuggestInput({
             role="option"
             aria-selected={active}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => pickDescription(item.description)}
+            onClick={() => pickSuggestion(item)}
             className={cn(
               "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors",
               active ? "bg-elevated" : "hover:bg-elevated/70"
             )}
           >
-            <span className="min-w-0 truncate text-xs font-medium text-white">{item.description}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-medium text-white">{item.description}</span>
+              {detail ? (
+                <span className="block truncate font-mono text-[10px] text-[#94a3b8]">{detail}</span>
+              ) : null}
+            </span>
             <span className="shrink-0 font-mono text-[10px] whitespace-nowrap text-[#94a3b8] tabular-nums">
               {item.count} {item.count === 1 ? "time" : "times"}
             </span>
@@ -190,7 +203,7 @@ export function DescriptionSuggestInput({
             const picked = suggestions[highlightIdx]
             if (!picked) return
             e.preventDefault()
-            pickDescription(picked.description)
+            pickSuggestion(picked)
           } else if (e.key === "Tab") {
             setOpen(false)
             setHighlightIdx(-1)

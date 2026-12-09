@@ -85,7 +85,7 @@ export function PendingConfirmationsCard({
             const ruleTone =
               item.sourceKind === "income-day-salary"
                 ? "badge-green"
-                : item.sourceKind === "income-day-home"
+                : item.sourceKind === "regular-expense"
                   ? "badge-orange"
                   : item.sourceKind === "shortcut"
                     ? "badge-purple"

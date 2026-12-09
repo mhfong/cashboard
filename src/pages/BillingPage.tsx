@@ -19,10 +19,12 @@ import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { newRecordId } from "@/os/supabase.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
+import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
 export function BillingPage() {
   const os = useOs()
   const savingBalance = getCashPoolBalance(os.cashAccounts, "saving")
+  const cardBackdrop = useBackdropClose(() => os.setCardModal(null))
 
   function payCard(card: CreditCard) {
     if (!os.ensureEditable()) return
@@ -252,7 +254,7 @@ export function BillingPage() {
       <CreditTimeline />
 
       {os.cardModal ? (
-        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => os.setCardModal(null)}>
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4" {...cardBackdrop}>
           <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>

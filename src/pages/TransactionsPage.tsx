@@ -6,6 +6,7 @@ import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import { PendingConfirmationsCard } from "@/components/os/PendingConfirmationsCard.tsx"
 import { TransactionModal } from "@/components/os/TransactionModal.tsx"
+import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 import { evaluateAmountFormula } from "@/os/amount-formula.ts"
 import {
   planEditTransactionCashEffects,
@@ -77,6 +78,7 @@ function groupByDate(rows: Transaction[]) {
 export function TransactionsPage() {
   const os = useOs()
   const navigate = useNavigate()
+  const drawerBackdrop = useBackdropClose(() => os.setTxDrawerId(null))
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerMonth, setPickerMonth] = useState(10)
   const [pickerYear, setPickerYear] = useState(2026)
@@ -812,7 +814,7 @@ export function TransactionsPage() {
         />
       ) : null}
 
-      <div className={cn("modal-backdrop fixed inset-0 z-40", drawerTx ? "" : "hidden")} onClick={() => os.setTxDrawerId(null)} />
+      <div className={cn("modal-backdrop fixed inset-0 z-40", drawerTx ? "" : "hidden")} {...drawerBackdrop} />
       <aside className={cn("fixed top-0 right-0 z-50 flex h-screen w-full max-w-md translate-x-full flex-col justify-between border-l border-subtle bg-chrome p-5 transition-transform duration-200", drawerTx && "translate-x-0")}>
         {drawerShown ? (
           <>

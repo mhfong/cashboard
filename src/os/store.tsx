@@ -61,14 +61,17 @@ import {
   fetchRemoteUserPreferences,
   insertActionHistory,
   loadLedger,
+  normalizeRegularExpenses,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
   parseOctopusConfigMeta,
+  parseRegularExpensesMeta,
   persistAccounts,
   persistCreditCards,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
   persistRemoteOctopusConfig,
+  persistRemoteRegularExpenses,
   persistTransactions,
   updateActionHistoryStatus,
   updatePendingInboxStatus,
@@ -104,6 +107,7 @@ import type {
   OctopusPoolConfig,
   PieShape,
   PieView,
+  RegularExpense,
   Toast,
   Transaction,
   TxDraft,
@@ -116,6 +120,25 @@ const KPI_ORDER_KEY = "cashboard_kpi_order_v1"
 const CAT_ORDER_KEY = "cashboard_cat_order_v1"
 const HIDE_AMOUNTS_PREFIX = "cashboard_hide_amounts_v1"
 const OCTOPUS_CONFIG_PREFIX = "cashboard_octopus_config_v1"
+const REGULAR_EXPENSES_PREFIX = "cashboard_regular_expenses_v1"
+
+function readRegularExpenses(scope: string): RegularExpense[] {
+  try {
+    const raw = localStorage.getItem(`${REGULAR_EXPENSES_PREFIX}:${scope || "local"}`)
+    if (!raw) return []
+    return normalizeRegularExpenses(JSON.parse(raw))
+  } catch {
+    return []
+  }
+}
+
+function writeRegularExpenses(scope: string, expenses: readonly RegularExpense[]): void {
+  try {
+    localStorage.setItem(`${REGULAR_EXPENSES_PREFIX}:${scope || "local"}`, JSON.stringify(expenses))
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function defaultOctopusConfig(supabaseEnabled: boolean): OctopusPoolConfig {
   return {
@@ -333,6 +356,12 @@ function useOsState() {
   const octopusConfigRef = useRef(octopusConfig)
   const octopusWriteGenRef = useRef(0)
   const octopusSyncInFlightRef = useRef(0)
+  const [regularExpenses, setRegularExpensesState] = useState<RegularExpense[]>(() =>
+    supabaseEnabled ? [] : readRegularExpenses("local")
+  )
+  const regularExpensesRef = useRef(regularExpenses)
+  const regularWriteGenRef = useRef(0)
+  const regularSyncInFlightRef = useRef(0)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
@@ -471,6 +500,80 @@ function useOsState() {
       applyOctopusConfig(nextConfig, { persistRemote: true })
     },
     [applyOctopusConfig]
+  )
+
+  const applyRegularExpenses = useCallback(
+    (
+      nextExpenses: readonly RegularExpense[],
+      options?: { persistRemote?: boolean; userId?: string | null }
+    ) => {
+      const normalized = normalizeRegularExpenses(nextExpenses)
+      regularExpensesRef.current = normalized
+      setRegularExpensesState(normalized)
+      const uid = options?.userId !== undefined ? options.userId : userIdRef.current
+      const scope = supabaseEnabled && uid ? uid : "local"
+      writeRegularExpenses(scope, normalized)
+      if (supabaseEnabled && uid && options?.persistRemote) {
+        regularWriteGenRef.current += 1
+        regularSyncInFlightRef.current += 1
+        dismissSyncQueueRef.current = dismissSyncQueueRef.current
+          .then(async () => {
+            await persistRemoteRegularExpenses(regularExpensesRef.current)
+          })
+          .catch(() => {
+            // Keep optimistic local state; next refresh reconciles with server.
+          })
+          .finally(() => {
+            regularSyncInFlightRef.current = Math.max(0, regularSyncInFlightRef.current - 1)
+          })
+      }
+    },
+    [supabaseEnabled]
+  )
+
+  const addRegularExpense = useCallback(
+    (input: Omit<RegularExpense, "id">): RegularExpense => {
+      const created: RegularExpense = {
+        ...input,
+        id: newRecordId(),
+        description: input.description.trim(),
+        dayOfMonth: Math.min(31, Math.max(1, Math.trunc(Number(input.dayOfMonth) || 1))),
+        amount: roundCents(Math.abs(Number(input.amount) || 0)),
+      }
+      applyRegularExpenses([...regularExpensesRef.current, created], { persistRemote: true })
+      return created
+    },
+    [applyRegularExpenses]
+  )
+
+  const updateRegularExpense = useCallback(
+    (id: string, input: Omit<RegularExpense, "id">): RegularExpense | null => {
+      let updated: RegularExpense | null = null
+      const next = regularExpensesRef.current.map((item) => {
+        if (item.id !== id) return item
+        updated = {
+          ...input,
+          id,
+          description: input.description.trim(),
+          dayOfMonth: Math.min(31, Math.max(1, Math.trunc(Number(input.dayOfMonth) || 1))),
+          amount: roundCents(Math.abs(Number(input.amount) || 0)),
+        }
+        return updated
+      })
+      if (updated) applyRegularExpenses(next, { persistRemote: true })
+      return updated
+    },
+    [applyRegularExpenses]
+  )
+
+  const removeRegularExpense = useCallback(
+    (id: string) => {
+      applyRegularExpenses(
+        regularExpensesRef.current.filter((item) => item.id !== id),
+        { persistRemote: true }
+      )
+    },
+    [applyRegularExpenses]
   )
 
   const initials = computeInitials(displayName)
@@ -750,6 +853,8 @@ function useOsState() {
         applyHideAmounts(false, { userId: null })
         octopusWriteGenRef.current += 1
         applyOctopusConfig(defaultOctopusConfig(supabaseEnabled), { userId: null })
+        regularWriteGenRef.current += 1
+        applyRegularExpenses([], { userId: null })
         setRemotePendingItems([])
         resolvedRemoteSnapshotRef.current.clear()
         clearUndoHistory()
@@ -762,6 +867,7 @@ function useOsState() {
       const sessionDismissed = parseDismissedPendingKeysMeta(nextSession.user.user_metadata)
       const sessionHideAmounts = parseHideAmountsMeta(nextSession.user.user_metadata)
       const sessionOctopusConfig = parseOctopusConfigMeta(nextSession.user.user_metadata)
+      const sessionRegularExpenses = parseRegularExpensesMeta(nextSession.user.user_metadata)
       if (loadedFor === userId) {
         if (sessionDismissed !== null && dismissSyncInFlightRef.current === 0) {
           applyDismissedPendingKeys(sessionDismissed, { userId })
@@ -771,6 +877,9 @@ function useOsState() {
         }
         if (sessionOctopusConfig !== null && octopusSyncInFlightRef.current === 0) {
           applyOctopusConfig(sessionOctopusConfig, { userId })
+        }
+        if (sessionRegularExpenses !== null && regularSyncInFlightRef.current === 0) {
+          applyRegularExpenses(sessionRegularExpenses, { userId })
         }
         persistReady.current = true
         ledgerReadyRef.current = true
@@ -782,12 +891,15 @@ function useOsState() {
       const localHideAmounts = readHideAmounts(userId!)
       const defaultOcto = defaultOctopusConfig(supabaseEnabled)
       const localOctopusConfig = readOctopusConfig(userId!, defaultOcto)
+      const localRegularExpenses = readRegularExpenses(userId!)
       applyDismissedPendingKeys(sessionDismissed ?? localDismissed, { userId })
       applyHideAmounts(sessionHideAmounts ?? localHideAmounts, { userId })
       applyOctopusConfig(sessionOctopusConfig ?? localOctopusConfig, { userId })
+      applyRegularExpenses(sessionRegularExpenses ?? localRegularExpenses, { userId })
       const dismissGen = dismissWriteGenRef.current
       const hideGen = hideAmountsWriteGenRef.current
       const octoGen = octopusWriteGenRef.current
+      const regGen = regularWriteGenRef.current
       try {
         const [ledger, inbox, remotePrefs, history] = await Promise.all([
           loadLedger(nextSession.user.id),
@@ -825,6 +937,13 @@ function useOsState() {
             applyOctopusConfig(localOctopusConfig, { persistRemote: true, userId })
           }
         }
+        if (regularWriteGenRef.current === regGen && regularSyncInFlightRef.current === 0) {
+          if (remotePrefs.regularExpenses !== null) {
+            applyRegularExpenses(remotePrefs.regularExpenses, { userId })
+          } else if (localRegularExpenses.length > 0) {
+            applyRegularExpenses(localRegularExpenses, { persistRemote: true, userId })
+          }
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -857,6 +976,7 @@ function useOsState() {
     applyDismissedPendingKeys,
     applyHideAmounts,
     applyOctopusConfig,
+    applyRegularExpenses,
     clearUndoHistory,
     enqueue,
     flushAccounts,
@@ -1091,10 +1211,11 @@ function useOsState() {
         transactions,
         todayISO,
         incomeDay,
+        regularExpenses,
         dismissedKeys: dismissedPendingKeys,
         externalItems: remotePendingItems,
       }),
-    [transactions, todayISO, incomeDay, dismissedPendingKeys, remotePendingItems]
+    [transactions, todayISO, incomeDay, regularExpenses, dismissedPendingKeys, remotePendingItems]
   )
 
   const dismissToast = useCallback((id: number) => {
@@ -1665,6 +1786,10 @@ function useOsState() {
     setCashAccounts,
     octopusConfig,
     setOctopusConfig,
+    regularExpenses,
+    addRegularExpense,
+    updateRegularExpense,
+    removeRegularExpense,
     investmentAccounts,
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,

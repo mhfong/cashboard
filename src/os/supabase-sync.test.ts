@@ -14,10 +14,12 @@ import {
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
   parseOctopusConfigMeta,
+  parseRegularExpensesMeta,
   persistCreditCards,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
   persistRemoteOctopusConfig,
+  persistRemoteRegularExpenses,
   requireAffectedRows,
 } from "@/os/supabase-sync.ts"
 import type { LedgerAccount, Transaction } from "@/os/types.ts"
@@ -381,7 +383,20 @@ describe("loadLedger pagination", () => {
       dismissedPendingKeys: [],
       hideAmounts: true,
       octopusConfig: null,
+      regularExpenses: null,
     })
+
+    const okReg = await persistRemoteRegularExpenses([
+      { id: "r1", description: "Pay to parent", category: "Home", dayOfMonth: 28, amount: 8000, source: "FPS" },
+    ])
+    expect(okReg).toBe(true)
+    expect(parseRegularExpensesMeta({
+      regular_expenses: [
+        { id: "r1", description: "Pay to parent", category: "Home", dayOfMonth: 28, amount: 8000, source: "FPS" },
+      ],
+    })).toEqual([
+      { id: "r1", description: "Pay to parent", category: "Home", dayOfMonth: 28, amount: 8000, source: "FPS" },
+    ])
 
     const ok = await persistRemoteHideAmounts(true)
     expect(ok).toBe(true)
