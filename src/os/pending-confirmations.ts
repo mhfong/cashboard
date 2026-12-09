@@ -50,10 +50,8 @@ export function remotePendingIdFromKey(key: string): string | null {
 }
 
 const DISMISSED_STORAGE_PREFIX = "cashboard_dismissed_pending_v1"
-const MONTHLY_BILL_ALLOWLIST = ["clubsim", "icloud", "netflix", "youtube"] as const
+const MONTHLY_BILL_ALLOWLIST = ["clubsim", "youtube"] as const
 const MONTHLY_BILL_SET = new Set<string>(MONTHLY_BILL_ALLOWLIST)
-const HSBC_CBF_BILLS = new Set<string>(["icloud", "netflix"])
-const HSBC_CBF_RATE = 0.01
 const PARENT_HOME_RE =
   /parent|parents|mom|mum|mother|dad|father|family|家用|阿媽|阿爸|屋企/i
 
@@ -331,24 +329,6 @@ export function computePendingConfirmations(input: {
           amount: -Math.abs(template.amount),
           source,
         })
-      }
-
-      if (HSBC_CBF_BILLS.has(norm) && source.toLowerCase().includes("hsbc")) {
-        const feeAmount = Math.round(Math.abs(template.amount) * HSBC_CBF_RATE * 100) / 100
-        const feeDesc = `${template.description} CBF`
-        const feeKey = `monthly-bill-cbf:${currentMonth}:${norm}`
-        if (feeAmount > 0 && !dismissed.has(feeKey) && !curMonthExpenseNorms.has(normalizeTxDescription(feeDesc))) {
-          items.push({
-            key: feeKey,
-            sourceKind: "monthly-bill",
-            ruleBadge: "Monthly Bill · 1st",
-            date: firstOfMonthDate,
-            description: feeDesc,
-            category: "Bills",
-            amount: -feeAmount,
-            source,
-          })
-        }
       }
     }
   }
