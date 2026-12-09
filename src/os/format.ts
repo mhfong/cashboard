@@ -87,6 +87,63 @@ export function yearMonthToComboLabel(key: string): string | null {
   return `${mon}${yy}`
 }
 
+export type ComboXAxisMode = "full" | "short" | "digit"
+
+export type ComboYearRun = {
+  year: string
+  display: string
+  startIndex: number
+  count: number
+}
+
+export function comboXAxisLayout(
+  labels: readonly string[],
+  plotWidth: number
+): {
+  mode: ComboXAxisMode
+  tickLabels: string[]
+  yearRuns: ComboYearRun[]
+} {
+  if (!labels.length || plotWidth <= 0) {
+    return { mode: "full", tickLabels: [...labels], yearRuns: [] }
+  }
+  const slotWidth = plotWidth / labels.length
+  const mode: ComboXAxisMode = slotWidth >= 46 ? "full" : slotWidth >= 30 ? "short" : "digit"
+
+  const tickLabels = labels.map((raw) => {
+    if (mode === "full") return raw
+    const mon = String(raw || "").slice(0, 3)
+    if (mode === "short") return mon || raw
+    const idx = COMBO_MONTHS.indexOf(mon)
+    return idx >= 0 ? String(idx + 1) : mon || raw
+  })
+
+  if (mode === "full") {
+    return { mode, tickLabels, yearRuns: [] }
+  }
+
+  const runs: { year: string; startIndex: number; count: number }[] = []
+  labels.forEach((raw, idx) => {
+    const yy = String(raw || "").slice(3)
+    const year = /^\d{2}$/.test(yy) ? `20${yy}` : ""
+    const prev = runs[runs.length - 1]
+    if (prev && prev.year === year) {
+      prev.count += 1
+    } else {
+      runs.push({ year, startIndex: idx, count: 1 })
+    }
+  })
+
+  const yearRuns: ComboYearRun[] = runs
+    .filter((run) => Boolean(run.year))
+    .map((run) => ({
+      ...run,
+      display: run.count * slotWidth >= 38 ? run.year : `'${run.year.slice(-2)}`,
+    }))
+
+  return { mode, tickLabels, yearRuns }
+}
+
 export function formatSignedHkdInt(value: number): string {
   if (amountsHidden) {
     const num = Number(value) || 0

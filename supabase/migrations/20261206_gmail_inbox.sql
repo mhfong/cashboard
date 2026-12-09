@@ -79,6 +79,7 @@ declare
   v_amount numeric(12, 2);
   v_type text;
   v_date date;
+  v_created_at timestamptz;
   v_desc text;
   v_desc_like text;
   v_provider text;
@@ -161,14 +162,23 @@ begin
 
   v_type := case when lower(trim(coalesce(p_type, ''))) = 'income' then 'income' else 'expense' end;
 
-  if coalesce(trim(p_date), '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then
+  if coalesce(trim(p_date), '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}' then
+    begin
+      v_created_at := left(trim(p_date), 40)::timestamptz;
+      v_date := (v_created_at at time zone 'Asia/Hong_Kong')::date;
+    exception when others then
+      raise exception 'Invalid date' using errcode = '22023';
+    end;
+  elsif coalesce(trim(p_date), '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' then
     begin
       v_date := substring(trim(p_date) from 1 for 10)::date;
+      v_created_at := now();
     exception when others then
       raise exception 'Invalid date' using errcode = '22023';
     end;
   else
     v_date := (now() at time zone 'Asia/Hong_Kong')::date;
+    v_created_at := now();
   end if;
 
   v_desc := nullif(left(trim(regexp_replace(coalesce(p_merchant, ''), '\s+', ' ', 'g')), 200), '');
@@ -351,7 +361,11 @@ begin
   end if;
 
   if v_category is null then
-    v_category := case when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary' else 'Others' end;
+    v_category := case
+      when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary'
+      when v_provider = 'payme' or v_method = 'PayMe' then 'Food'
+      else 'Others'
+    end;
   end if;
 
   select count(*)
@@ -376,7 +390,8 @@ begin
     payment_method,
     raw_text,
     external_ref,
-    check_status
+    check_status,
+    created_at
   )
   values (
     v_owner_id,
@@ -390,7 +405,8 @@ begin
     v_method,
     nullif(left(trim(coalesce(p_raw_text, '')), 2000), ''),
     v_external_ref,
-    'unmatched'
+    'unmatched',
+    v_created_at
   )
   returning id into v_new_id;
 

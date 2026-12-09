@@ -149,7 +149,6 @@ begin
   if v_desc is null then
     v_desc := 'Shortcut Payment';
   end if;
-  v_desc_like := replace(replace(replace(lower(v_desc), '\', '\\'), '%', '\%'), '_', '\_');
 
   -- Map common Apple Wallet / HK card & wallet labels to CashBoard payment methods
   v_method_input := left(trim(coalesce(p_payment_method, '')), 80);
@@ -166,6 +165,13 @@ begin
     when v_method_raw like '%cash%' or v_method_raw = '' then 'Cash'
     else v_method_input
   end;
+
+  if v_method = 'Octopus' and v_desc = '鐵路' then
+    v_desc := 'MTR';
+  elsif v_method = 'Octopus' and v_desc = '巴士' then
+    v_desc := 'Bus';
+  end if;
+  v_desc_like := replace(replace(replace(lower(v_desc), '\', '\\'), '%', '\%'), '_', '\_');
 
   -- Category: use explicit input if provided, else infer from user's past transactions
   v_category := nullif(left(trim(coalesce(p_category, '')), 80), '');
@@ -195,7 +201,12 @@ begin
   end if;
 
   if v_category is null then
-    v_category := case when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary' else 'Others' end;
+    v_category := case
+      when v_type = 'income' and lower(v_desc) like '%salary%' then 'Salary'
+      when v_method = 'Octopus' and v_desc in ('MTR', 'Bus') then 'Transport'
+      when v_method = 'PayMe' then 'Food'
+      else 'Others'
+    end;
   end if;
 
   update public.ingest_tokens

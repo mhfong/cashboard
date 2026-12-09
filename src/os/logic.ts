@@ -293,15 +293,18 @@ export function creditTimelineWindow(todayISO: string) {
 export function timelineColumnLayout(
   todayISO: string,
   eventDates: Iterable<string>,
-  maxEventsPerDate?: ReadonlyMap<string, number>
+  maxEventsPerDate?: ReadonlyMap<string, number>,
+  options?: { eventWidth?: number; emptyWidth?: number }
 ) {
+  const eventW = options?.eventWidth ?? TL_COL_EVENT
+  const emptyW = options?.emptyWidth ?? TL_COL_EMPTY
   const { start, days } = creditTimelineWindow(todayISO)
   const events = new Set(eventDates)
   const widths = Array.from({ length: days }, (_, i) => {
     const iso = addDaysIso(start, i)
     const count = maxEventsPerDate?.get(iso) ?? 0
-    if (count > 1) return count * TL_COL_EVENT
-    return iso === todayISO || events.has(iso) ? TL_COL_EVENT : TL_COL_EMPTY
+    if (count > 1) return count * eventW
+    return iso === todayISO || events.has(iso) ? eventW : emptyW
   })
   const offsets: number[] = [0]
   for (const width of widths) offsets.push(offsets[offsets.length - 1]! + width)

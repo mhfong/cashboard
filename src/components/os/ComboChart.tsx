@@ -1,13 +1,13 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
-import { comboMonthTitle, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
+import { comboMonthTitle, comboXAxisLayout, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
-const CHART_LEFT = 58
-const CHART_RIGHT = 1076
-const CHART_TOP = 18
+const PLOT_W = 1000
+const SVG_H = 215
+const CHART_TOP = 16
 const CHART_BOTTOM = 210
 
 export function ComboChart({
@@ -33,19 +33,47 @@ export function ComboChart({
 }) {
   const data = comboSeries(series, range)
   const containerRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [plotWidth, setPlotWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const axis = useMemo(() => {
     const peak = Math.max(0, ...data.map((point) => Math.max(point.income, point.expense)))
     return comboAxis(peak)
   }, [data])
 
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el) return
+    const sync = () => {
+      const next = Math.round(el.getBoundingClientRect().width)
+      if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+    }
+    sync()
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", sync)
+      return () => window.removeEventListener("resize", sync)
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const xAxis = useMemo(
+    () =>
+      comboXAxisLayout(
+        data.map((d) => d.label),
+        plotWidth
+      ),
+    [data, plotWidth]
+  )
+
   const layout = useMemo(() => {
-    const plotW = CHART_RIGHT - CHART_LEFT
+    const plotW = PLOT_W
     const plotH = CHART_BOTTOM - CHART_TOP
     const slotW = plotW / Math.max(1, data.length)
     const barW = Math.min(34, Math.max(14, slotW * 0.42))
     const incPts = data.map((d, idx) => {
-      const cx = CHART_LEFT + slotW * idx + slotW / 2
+      const cx = slotW * idx + slotW / 2
       const expH = Math.max(2, (d.expense / axis.maxVal) * plotH)
       const expY = CHART_BOTTOM - expH
       const incY = CHART_BOTTOM - (d.income / axis.maxVal) * plotH
@@ -94,7 +122,7 @@ export function ComboChart({
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
-    <section className="init-reveal saas-card p-5" style={{ animationDelay: "0.38s" }}>
+    <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.38s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">Monthly Income vs. Expense</h2>
@@ -127,118 +155,147 @@ export function ComboChart({
           </button>
         </div>
       </div>
-      <div ref={containerRef} className="relative mt-4 h-[250px] w-full select-none">
-        <svg className="h-full w-full overflow-visible" viewBox="0 0 1100 245" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="cbExpGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f07178" stopOpacity="0.88" />
-              <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
-            </linearGradient>
-            <linearGradient id="cbIncArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#68d391" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {axis.ticks.map((v, idx) => {
-            const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
-            const lbl = formatChartAxisTick(v)
-            return (
-              <g key={v}>
-                <line
-                  x1={CHART_LEFT}
-                  y1={y}
-                  x2={CHART_RIGHT}
-                  y2={y}
-                  stroke="#282c37"
-                  strokeDasharray={idx < axis.ticks.length - 1 ? "3 3" : undefined}
-                />
-                <text x="4" y={y + 4} fontSize="11" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="#64748b">
-                  {lbl}
-                </text>
-              </g>
-            )
-          })}
-          {showBars
-            ? layout.incPts.map((pt, idx) => {
-                const selected = selectedLabel === pt.d.label
-                return (
-                  <rect
-                    key={`${pt.d.label}-bar`}
-                    className="combo-bar-anim"
-                    x={pt.x - pt.barW / 2}
-                    y={pt.expY}
-                    width={pt.barW}
-                    height={pt.expH}
-                    rx="4"
-                    fill="url(#cbExpGrad)"
-                    stroke={selected ? "#e59960" : "#f07178"}
-                    strokeWidth={selected ? 2 : 1}
-                    style={{ animationDelay: `${idx * 30}ms` }}
-                  />
-                )
-              })
-            : null}
-          {layout.incPts.map((pt) => (
-            <text
-              key={`${pt.d.label}-lbl`}
-              role="button"
-              tabIndex={0}
-              aria-label={`Show expenses for ${comboMonthTitle(pt.d.label)}`}
-              x={pt.x}
-              y="232"
-              textAnchor="middle"
-              fontSize="11"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-              fill={selectedLabel === pt.d.label ? "#e2e8f0" : "#64748b"}
-              className="cursor-pointer"
-              onClick={() => onSelectMonth?.(pt.d.label)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault()
-                  onSelectMonth?.(pt.d.label)
-                }
-              }}
-            >
-              {pt.d.label}
-            </text>
-          ))}
-          {showLine && layout.incPts.length ? (
-            <>
-              <path d={layout.area} fill="url(#cbIncArea)" />
-              <path className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
-              {layout.incPts.map((pt) => (
-                <circle key={`${pt.d.label}-dot`} cx={pt.x} cy={pt.y} r="3.8" fill="#16181d" stroke="#68d391" strokeWidth="2" />
+      <div ref={containerRef} className="relative mt-4 w-full select-none">
+        {xAxis.yearRuns.length > 0 ? (
+          <div className="mb-1 flex items-center gap-1.5 sm:gap-2">
+            <div className="w-8 shrink-0 text-right font-mono text-[9px] text-[#64748b] uppercase sm:w-11 sm:text-[10px]">Year</div>
+            <div className="flex min-w-0 flex-1 items-center">
+              {xAxis.yearRuns.map((run, idx) => (
+                <div
+                  key={`${run.year}-${run.startIndex}`}
+                  style={{ width: `${(run.count / Math.max(1, data.length)) * 100}%` }}
+                  className={cn(
+                    "truncate font-mono text-[10px] font-semibold leading-none text-[#94a3b8] sm:text-[11px]",
+                    idx > 0 && "border-l border-subtle pl-1.5"
+                  )}
+                >
+                  {run.display}
+                </div>
               ))}
-            </>
-          ) : null}
-          {hovered ? (
-            <line x1={hovered.x} x2={hovered.x} y1={CHART_TOP} y2={CHART_BOTTOM} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
-          ) : null}
-          <rect
-            id="combo-hit-rect"
-            x={CHART_LEFT}
-            y={CHART_TOP}
-            width={layout.plotW}
-            height={layout.plotH}
-            fill="transparent"
-            className={onSelectMonth ? "cursor-pointer" : "cursor-crosshair"}
-            onMouseMove={(e) => showAt(e.clientX)}
-            onMouseLeave={() => setHover(null)}
-            onClick={(e) => selectAt(e.clientX)}
-            onTouchStart={(e) => {
-              const touch = e.touches[0]
-              if (touch) showAt(touch.clientX)
-            }}
-            onTouchMove={(e) => {
-              const touch = e.touches[0]
-              if (touch) showAt(touch.clientX)
-            }}
-            onTouchEnd={(e) => {
-              const touch = e.changedTouches[0]
-              if (touch) selectAt(touch.clientX)
-            }}
-          />
-        </svg>
+            </div>
+          </div>
+        ) : null}
+        <div className="flex items-start gap-1.5 sm:gap-2">
+          <div className="relative h-[220px] w-8 shrink-0 sm:w-11">
+            {axis.ticks.map((v) => {
+              const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
+              const topPct = (y / SVG_H) * 100
+              return (
+                <span
+                  key={v}
+                  style={{ top: `${topPct}%` }}
+                  className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none whitespace-nowrap text-[#64748b] tabular-nums sm:text-[11px]"
+                >
+                  {formatChartAxisTick(v)}
+                </span>
+              )
+            })}
+          </div>
+          <div ref={plotRef} className="min-w-0 flex-1">
+            <div className="relative h-[220px] w-full">
+              <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${PLOT_W} ${SVG_H}`} preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="cbExpGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f07178" stopOpacity="0.88" />
+                    <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
+                  </linearGradient>
+                  <linearGradient id="cbIncArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {axis.ticks.map((v, idx) => {
+                  const y = CHART_BOTTOM - (v / axis.maxVal) * layout.plotH
+                  return (
+                    <line
+                      key={v}
+                      x1={0}
+                      y1={y}
+                      x2={PLOT_W}
+                      y2={y}
+                      stroke="#282c37"
+                      strokeDasharray={idx < axis.ticks.length - 1 ? "3 3" : undefined}
+                    />
+                  )
+                })}
+                {showBars
+                  ? layout.incPts.map((pt, idx) => {
+                      const selected = selectedLabel === pt.d.label
+                      return (
+                        <rect
+                          key={`${pt.d.label}-bar`}
+                          className="combo-bar-anim"
+                          x={pt.x - pt.barW / 2}
+                          y={pt.expY}
+                          width={pt.barW}
+                          height={pt.expH}
+                          rx="4"
+                          fill="url(#cbExpGrad)"
+                          stroke={selected ? "#e59960" : "#f07178"}
+                          strokeWidth={selected ? 2 : 1}
+                          style={{ animationDelay: `${idx * 30}ms` }}
+                        />
+                      )
+                    })
+                  : null}
+                {showLine && layout.incPts.length ? (
+                  <>
+                    <path d={layout.area} fill="url(#cbIncArea)" />
+                    <path className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
+                    {layout.incPts.map((pt) => (
+                      <circle key={`${pt.d.label}-dot`} cx={pt.x} cy={pt.y} r="3.8" fill="#16181d" stroke="#68d391" strokeWidth="2" />
+                    ))}
+                  </>
+                ) : null}
+                {hovered ? (
+                  <line x1={hovered.x} x2={hovered.x} y1={CHART_TOP} y2={CHART_BOTTOM} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
+                ) : null}
+                <rect
+                  id="combo-hit-rect"
+                  x={0}
+                  y={CHART_TOP}
+                  width={layout.plotW}
+                  height={layout.plotH}
+                  fill="transparent"
+                  className={onSelectMonth ? "cursor-pointer" : "cursor-crosshair"}
+                  onMouseMove={(e) => showAt(e.clientX)}
+                  onMouseLeave={() => setHover(null)}
+                  onClick={(e) => selectAt(e.clientX)}
+                  onTouchStart={(e) => {
+                    const touch = e.touches[0]
+                    if (touch) showAt(touch.clientX)
+                  }}
+                  onTouchMove={(e) => {
+                    const touch = e.touches[0]
+                    if (touch) showAt(touch.clientX)
+                  }}
+                  onTouchEnd={(e) => {
+                    const touch = e.changedTouches[0]
+                    if (touch) selectAt(touch.clientX)
+                  }}
+                />
+              </svg>
+            </div>
+            <div className="relative mt-1.5 h-5 w-full">
+              {layout.incPts.map((pt, idx) => (
+                <button
+                  key={`${pt.d.label}-lbl`}
+                  type="button"
+                  aria-label={`Show expenses for ${comboMonthTitle(pt.d.label)}`}
+                  style={{ left: `${(pt.x / PLOT_W) * 100}%` }}
+                  className={cn(
+                    "absolute top-0 -translate-x-1/2 cursor-pointer whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
+                    xAxis.mode === "digit" ? "text-[11px]" : "text-[10px]",
+                    selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]"
+                  )}
+                  onClick={() => onSelectMonth?.(pt.d.label)}
+                >
+                  {xAxis.tickLabels[idx] ?? pt.d.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         {hovered && hover ? (
           <div
             className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"

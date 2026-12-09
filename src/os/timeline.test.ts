@@ -63,6 +63,13 @@ describe("timeline cycle dates", () => {
 
     const stacked = timelineColumnLayout(today, ["2026-11-26"], new Map([["2026-11-26", 2]]))
     expect(stacked.widths[dueIdx]).toBe(2 * TL_COL_EVENT)
+
+    const compact = timelineColumnLayout(today, ["2026-11-26"], undefined, {
+      eventWidth: 68,
+      emptyWidth: 20,
+    })
+    expect(compact.widths[dueIdx]).toBe(68)
+    expect(compact.widths[emptyIdx]).toBe(20)
   })
 
   it("resolves fixed monthly days and advances +1 month when paidThisCycle is true", () => {

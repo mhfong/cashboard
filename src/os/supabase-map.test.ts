@@ -333,7 +333,7 @@ describe("supabase mapping", () => {
       ruleBadge: "Gmail",
       date: "2026-12-05",
       description: "Alex",
-      category: "Others",
+      category: "Food",
       amount: 120,
       source: "PayMe",
     })
@@ -355,6 +355,63 @@ describe("supabase mapping", () => {
       key: "shortcut:00000000-0000-4000-8000-0000000000f4",
       sourceKind: "shortcut",
       checkStatus: "matched",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f5",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-06",
+        amount: 5.9,
+        description: "鐵路",
+        category: "Others",
+        payment_method: "Octopus",
+      })
+    ).toMatchObject({
+      description: "MTR",
+      category: "Transport",
+      source: "Octopus",
+      amount: -5.9,
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f6",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-06",
+        amount: 6.8,
+        description: "巴士",
+        category: "Others",
+        payment_method: "Octopus",
+      })
+    ).toMatchObject({
+      description: "Bus",
+      category: "Transport",
+      source: "Octopus",
+      amount: -6.8,
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f7",
+        owner_id: ownerId,
+        source_kind: "gmail",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-06",
+        amount: 133,
+        description: "Lando Norris",
+        category: "Others",
+        payment_method: "PayMe",
+      })
+    ).toMatchObject({
+      description: "Lando Norris",
+      category: "Food",
+      source: "PayMe",
+      amount: -133,
     })
     expect(
       pendingConfirmationFromRow({
