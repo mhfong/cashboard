@@ -11,11 +11,13 @@ import {
   fetchRemoteDismissedPendingKeys,
   fetchRemoteUserPreferences,
   loadLedger,
+  parseBudgetPlanMeta,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
   parseOctopusConfigMeta,
   parseRegularExpensesMeta,
   persistCreditCards,
+  persistRemoteBudgetPlan,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
   persistRemoteOctopusConfig,
@@ -384,6 +386,7 @@ describe("loadLedger pagination", () => {
       hideAmounts: true,
       octopusConfig: null,
       regularExpenses: null,
+      budgetPlan: null,
     })
 
     const okReg = await persistRemoteRegularExpenses([
@@ -397,6 +400,20 @@ describe("loadLedger pagination", () => {
     })).toEqual([
       { id: "r1", description: "Pay to parent", category: "Home", dayOfMonth: 28, amount: 8000, source: "FPS" },
     ])
+
+    const samplePlan = {
+      categories: {
+        Food: { mode: "budget" as const, goal: 5000, limit: 6500, fixedEstimate: null },
+        Transport: { mode: "fixed" as const, goal: null, limit: null, fixedEstimate: 1800 },
+      },
+      incomeMode: "auto" as const,
+      customMonthlyIncome: null,
+      horizonMonths: 6 as const,
+      basis: "savings" as const,
+    }
+    const okBudget = await persistRemoteBudgetPlan(samplePlan)
+    expect(okBudget).toBe(true)
+    expect(parseBudgetPlanMeta({ budget_plan: samplePlan })).toEqual(samplePlan)
 
     const ok = await persistRemoteHideAmounts(true)
     expect(ok).toBe(true)

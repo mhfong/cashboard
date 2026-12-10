@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { Check, Eye, EyeOff, SquarePen } from "lucide-react"
+import { Check, Eye, EyeOff, SquarePen, Target } from "lucide-react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
+import {
+  evaluateCategoryStatus,
+  recentCategoryAvgMap,
+  regularFloorByCategory,
+  resolveCategoryBudget,
+  type CategoryEvaluation,
+} from "@/os/budget-plan.ts"
 import { formatHkdInt, getShortMonthCode } from "@/os/format.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
-import { categoryMeta, computeTreemapRects, describeDonutArc, monthCategoryIncome, monthCategorySpend } from "@/os/logic.ts"
+import { canonicalCategory, categoryMeta, computeTreemapRects, describeDonutArc, monthCategoryIncome, monthCategorySpend } from "@/os/logic.ts"
 import { DEFAULT_PIE_HIDDEN_IDS, useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
@@ -16,6 +23,7 @@ type PieItem = {
   monthlyAvg: number
   color: string
   badge: string
+  evaluation?: CategoryEvaluation
 }
 
 function buildDonutSlices(activeItems: PieItem[], totalVal: number) {
@@ -57,23 +65,43 @@ export function CategoryBreakdown() {
   const [overId, setOverId] = useState<string | null>(null)
   const suppressClick = useRef(false)
 
+  const recentAvgByKey = useMemo(
+    () => recentCategoryAvgMap(os.expenseCategories, history, os.todayISO, 3),
+    [history, os.expenseCategories, os.todayISO]
+  )
+  const regFloors = useMemo(
+    () => regularFloorByCategory(os.regularExpenses),
+    [os.regularExpenses]
+  )
+
   const items: PieItem[] = useMemo(() => {
     if (isExpense) {
       return cats.map((cat) => {
-        const meta = categoryMeta(cat.categoryKey)
+        const key = canonicalCategory(cat.categoryKey)
+        const meta = categoryMeta(key)
+        const budget = resolveCategoryBudget(key, os.budgetPlan)
+        const evaluation = evaluateCategoryStatus({
+          categoryKey: key,
+          spent: cat.spent,
+          monthlyAvg: cat.monthlyAvg,
+          recentAvg: recentAvgByKey[key] ?? cat.monthlyAvg,
+          regularFloor: regFloors[key] ?? 0,
+          budget,
+        })
         return {
           id: cat.id,
           name: cat.name,
-          categoryKey: cat.categoryKey,
+          categoryKey: key,
           value: cat.spent,
           monthlyAvg: cat.monthlyAvg,
           color: meta.color,
           badge: meta.badge,
+          evaluation,
         }
       })
     }
     return monthCategoryIncome(os.transactions, month?.key ?? "2026-11")
-  }, [cats, isExpense, month?.key, os.transactions])
+  }, [cats, isExpense, month?.key, os.budgetPlan, os.transactions, recentAvgByKey, regFloors])
 
   const visibleItems = useMemo(
     () => items.filter((item) => !hidden.has(item.id)),
@@ -176,13 +204,15 @@ export function CategoryBreakdown() {
   }
 
   const hasExtraHidden = os.pieHiddenIds.some((id) => !(DEFAULT_PIE_HIDDEN_IDS as readonly string[]).includes(id))
+  const proj = os.projection
+  const isCurrentMonth = month?.key === os.todayISO.slice(0, 7)
 
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            {isExpense ? "Category Breakdown & Expense Thresholds" : "Income Breakdown"}
+            {isExpense ? "Category Breakdown & Expense Goals" : "Income Breakdown"}
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
@@ -217,6 +247,23 @@ export function CategoryBreakdown() {
             <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
             <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
           </div>
+          {isExpense ? (
+            <button
+              type="button"
+              aria-label="Configure expense goals and limits"
+              title="Set category goals, limits & fixed baselines"
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors",
+                proj.hasAnyCustomBudget
+                  ? "border border-subtle bg-surface text-[#cbd5e1] hover:border-strong hover:bg-elevated hover:text-white"
+                  : "badge-orange hover:opacity-90"
+              )}
+              onClick={() => os.setBudgetModal({})}
+            >
+              <Target className="h-3.5 w-3.5 text-accent-orange" />
+              <span>Goals</span>
+            </button>
+          ) : null}
           <button
             type="button"
             aria-pressed={editing}
@@ -333,7 +380,7 @@ export function CategoryBreakdown() {
               )
             })() : null}
             {tooltip ? (
-              <div className="pointer-events-none absolute z-30 min-w-[185px] rounded-xl border border-strong bg-chrome/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
+              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-chrome/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
                 <div className="mb-1 flex items-center justify-between gap-2 border-b border-subtle pb-1">
                   <span className="flex items-center gap-1.5 font-medium text-white">
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tooltip.item.color }} />
@@ -345,12 +392,33 @@ export function CategoryBreakdown() {
                 </div>
                 <div className="space-y-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
                   <div className="flex justify-between gap-3"><span>Amount:</span><span className="text-white">{formatHkdInt(tooltip.item.value)}</span></div>
-                  {tooltip.item.monthlyAvg > 0 ? (
+                  {isExpense && tooltip.item.evaluation ? (
+                    tooltip.item.evaluation.mode === "fixed" ? (
+                      <div className="flex justify-between gap-3">
+                        <span>Fixed Est.:</span>
+                        <span className="text-[#cbd5e1]">{formatHkdInt(tooltip.item.evaluation.effectiveFixed)}</span>
+                      </div>
+                    ) : (
+                      <>
+                        {tooltip.item.evaluation.goal !== null ? (
+                          <div className="flex justify-between gap-3">
+                            <span>Goal:</span>
+                            <span className="text-accent-green">{formatHkdInt(tooltip.item.evaluation.goal)}</span>
+                          </div>
+                        ) : null}
+                        {tooltip.item.evaluation.limit !== null ? (
+                          <div className="flex justify-between gap-3">
+                            <span>Limit:</span>
+                            <span className="text-accent-amber">{formatHkdInt(tooltip.item.evaluation.limit)}</span>
+                          </div>
+                        ) : null}
+                      </>
+                    )
+                  ) : tooltip.item.monthlyAvg > 0 ? (
                     <div className="flex justify-between gap-3">
                       <span>vs Monthly Avg:</span>
                       <span className={(() => {
                         const ratio = Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)
-                        if (isExpense) return ratio > 100 ? "text-accent-red" : ratio >= 80 ? "text-accent-amber" : "text-accent-green"
                         return ratio >= 100 ? "text-accent-green" : ratio >= 80 ? "text-accent-amber" : "text-[#94a3b8]"
                       })()}>
                         {Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)}% of avg
@@ -367,21 +435,32 @@ export function CategoryBreakdown() {
                 <span className="font-medium text-[#94a3b8]">Month Total</span>
                 <div className="flex items-center gap-1.5 whitespace-nowrap">
                   <strong className="font-mono text-white tabular-nums">{formatHkdInt(totalVal)}</strong>
-                  {totalAvg > 0 ? (
+                  {isExpense && proj.totalGoalExpense > 0 ? (
                     <span
                       className={cn(
                         "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
-                        isExpense
-                          ? pctAvg > 100
-                            ? "badge-red"
-                            : pctAvg >= 80
-                              ? "badge-amber"
-                              : "badge-green"
-                          : pctAvg >= 100
-                            ? "badge-green"
-                            : pctAvg >= 80
-                              ? "badge-amber"
-                              : "bg-elevated text-[#94a3b8]"
+                        totalVal > proj.totalLimitExpense
+                          ? "badge-red"
+                          : totalVal > proj.totalGoalExpense
+                            ? "badge-amber"
+                            : "badge-green"
+                      )}
+                    >
+                      {totalVal > proj.totalLimitExpense
+                        ? "Over Cap"
+                        : totalVal > proj.totalGoalExpense
+                          ? "Over Goal"
+                          : "On Goal"}
+                    </span>
+                  ) : !isExpense && totalAvg > 0 ? (
+                    <span
+                      className={cn(
+                        "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums",
+                        pctAvg >= 100
+                          ? "badge-green"
+                          : pctAvg >= 80
+                            ? "badge-amber"
+                            : "bg-elevated text-[#94a3b8]"
                       )}
                     >
                       {pctAvg}%
@@ -389,7 +468,35 @@ export function CategoryBreakdown() {
                   ) : null}
                 </div>
               </div>
-              {totalAvg > 0 ? (
+              {isExpense ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#64748b]">Target (Fixed + Goal)</span>
+                    <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(proj.totalGoalExpense)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#64748b]">Max Cap (Fixed + Limit)</span>
+                    <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(proj.totalLimitExpense)}</span>
+                  </div>
+                  {isCurrentMonth ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#64748b]">Est. EOM Pace</span>
+                      <span
+                        className={cn(
+                          "font-mono whitespace-nowrap tabular-nums",
+                          proj.eomPaceStatus === "crit"
+                            ? "text-accent-red"
+                            : proj.eomPaceStatus === "warn"
+                              ? "text-accent-amber"
+                              : "text-accent-green"
+                        )}
+                      >
+                        {formatHkdInt(proj.eomPaceExpense)}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : totalAvg > 0 ? (
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="text-[#64748b]">Monthly Avg</span>
                   <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(totalAvg)}</span>
@@ -398,9 +505,10 @@ export function CategoryBreakdown() {
             </div>
             {isExpense ? (
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-subtle/50 pt-2 font-mono text-[10px] text-[#64748b]">
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />&lt;80% OK</span>
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />80–100% Warn</span>
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt;100% Crit</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />≤ Goal</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />Goal–Limit</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt; Limit</span>
+                <span className="flex items-center gap-1 whitespace-nowrap text-[#94a3b8]"><span className="h-1.5 w-1.5 rounded-full bg-[#94a3b8]" />Fixed</span>
               </div>
             ) : null}
           </div>
@@ -413,11 +521,46 @@ export function CategoryBreakdown() {
               const isHovered = os.pieHoveredId === item.id
               const isSelected = os.pieSelectedId === item.id
               const pctShare = totalVal > 0 ? ((item.value / totalVal) * 100).toFixed(1) : "0.0"
-              const ratio = item.monthlyAvg > 0 ? (item.value / item.monthlyAvg) * 100 : 0
-              const ratioInt = Math.round(ratio)
-              const isCrit = isExpense && ratio > 100
-              const isWarn = isExpense && ratio >= 80 && ratio <= 100
-              const barWidth = isExpense ? Math.min(100, Math.max(item.value > 0 ? 4 : 0, ratio)) : Math.min(100, Number(pctShare))
+              const ev = item.evaluation
+              const isFixed = isExpense && ev?.mode === "fixed"
+              const isCrit = isExpense && ev?.status === "crit"
+              const isWarn = isExpense && ev?.status === "warn"
+              const incomeRatio = item.monthlyAvg > 0 ? Math.round((item.value / item.monthlyAvg) * 100) : 0
+              const barWidth = isExpense
+                ? ev?.barWidthPct ?? 0
+                : Math.min(100, Number(pctShare))
+
+              let rightMetaLabel = ""
+              let subLeftText = ""
+              if (isExpense && ev) {
+                if (ev.mode === "fixed") {
+                  rightMetaLabel = `Est. ${formatHkdInt(ev.effectiveFixed)}`
+                  subLeftText = regFloors[item.categoryKey]
+                    ? `Regular ${formatHkdInt(regFloors[item.categoryKey]!)}`
+                    : `Avg ${formatHkdInt(item.monthlyAvg)}`
+                } else if (ev.isConfigured) {
+                  const parts: string[] = []
+                  if (ev.goal !== null) parts.push(`Goal ${formatHkdInt(ev.goal)}`)
+                  if (ev.limit !== null) parts.push(`Max ${formatHkdInt(ev.limit)}`)
+                  rightMetaLabel = parts.join(" · ")
+                  if (ev.limit !== null && item.value > ev.limit) {
+                    subLeftText = `+${formatHkdInt(item.value - ev.limit)} over limit`
+                  } else if (ev.goal !== null && item.value > ev.goal) {
+                    subLeftText =
+                      ev.limit !== null
+                        ? `${formatHkdInt(ev.limit - item.value)} left to limit`
+                        : `+${formatHkdInt(item.value - ev.goal)} over goal`
+                  } else if (ev.goal !== null) {
+                    subLeftText = `${formatHkdInt(ev.goal - item.value)} left to goal`
+                  } else if (ev.limit !== null) {
+                    subLeftText = `${formatHkdInt(ev.limit - item.value)} left to limit`
+                  }
+                } else {
+                  rightMetaLabel = item.monthlyAvg > 0 ? `Avg ${formatHkdInt(item.monthlyAvg)}` : "No goal"
+                  subLeftText = "Using avg"
+                }
+              }
+
               return (
                 <div
                   key={item.id}
@@ -506,26 +649,34 @@ export function CategoryBreakdown() {
                         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span className={cn("text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
                           {isExpense ? (
-                            <>
-                              <span className={cn(
-                                "shrink-0 font-mono text-[11px] font-bold tabular-nums",
-                                isCrit ? "text-accent-red drop-shadow-[0_0_8px_rgba(240,113,120,0.65)]" : isWarn ? "text-accent-amber" : item.value > 0 ? "text-accent-green" : "text-[#64748b]"
-                              )}>{ratioInt}%</span>
-                              {isCrit ? (
-                                <span title="Critical: Exceeded 100% of monthly average" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
-                                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                                </span>
-                              ) : isWarn ? (
-                                <span title="Warning: 80–100% of monthly average" className="inline-flex shrink-0 items-center justify-center text-accent-amber">
-                                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
-                                </span>
-                              ) : null}
-                            </>
+                            isFixed ? (
+                              <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] font-medium text-[#94a3b8]">
+                                Fixed
+                              </span>
+                            ) : (
+                              <>
+                                {ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
+                                  <span className={cn(
+                                    "shrink-0 font-mono text-[11px] font-bold tabular-nums",
+                                    isCrit ? "text-accent-red drop-shadow-[0_0_8px_rgba(240,113,120,0.65)]" : isWarn ? "text-accent-amber" : item.value > 0 ? "text-accent-green" : "text-[#64748b]"
+                                  )}>{ev.ratioPct}%</span>
+                                ) : null}
+                                {isCrit ? (
+                                  <span title="Over limit" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
+                                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                                  </span>
+                                ) : isWarn ? (
+                                  <span title="Over goal (within limit)" className="inline-flex shrink-0 items-center justify-center text-accent-amber">
+                                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                                  </span>
+                                ) : null}
+                              </>
+                            )
                           ) : (
                             <span className={cn(
                               "shrink-0 font-mono text-[11px] font-bold tabular-nums",
-                              ratioInt >= 100 ? "text-accent-green" : ratioInt >= 80 ? "text-accent-amber" : "text-[#64748b]"
-                            )}>{ratioInt}%</span>
+                              incomeRatio >= 100 ? "text-accent-green" : incomeRatio >= 80 ? "text-accent-amber" : "text-[#64748b]"
+                            )}>{incomeRatio}%</span>
                           )}
                           {!editing ? (
                             <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
@@ -535,15 +686,60 @@ export function CategoryBreakdown() {
                       </div>
                     </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
-                      <div className="whitespace-nowrap text-xs font-semibold text-white">${Math.round(item.value)}<span className="font-normal text-[#64748b]">/${Math.round(item.monthlyAvg)}</span></div>
+                      <div className="whitespace-nowrap text-xs font-semibold text-white">
+                        {formatHkdInt(item.value)}
+                      </div>
+                      {isExpense ? (
+                        <div className="whitespace-nowrap text-[10px] text-[#64748b]">{rightMetaLabel}</div>
+                      ) : item.monthlyAvg > 0 ? (
+                        <div className="whitespace-nowrap text-[10px] text-[#64748b]">Avg {formatHkdInt(item.monthlyAvg)}</div>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                  <div className="relative mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
                     <div
-                      className={cn("h-full rounded-full transition-all duration-300", isExpense && (isCrit ? "threshold-bar-crit" : isWarn ? "threshold-bar-warn" : "threshold-bar-ok"))}
-                      style={{ width: `${barWidth.toFixed(1)}%`, ...(!isExpense ? { backgroundColor: item.color } : {}) }}
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        isExpense && !isFixed && (isCrit ? "threshold-bar-crit" : isWarn ? "threshold-bar-warn" : "threshold-bar-ok")
+                      )}
+                      style={{
+                        width: `${barWidth.toFixed(1)}%`,
+                        ...(!isExpense || isFixed ? { backgroundColor: item.color } : {}),
+                      }}
                     />
+                    {isExpense && ev?.goalMarkerPct !== null && ev?.goalMarkerPct !== undefined ? (
+                      <span
+                        title={`Goal: ${formatHkdInt(ev.goal ?? 0)}`}
+                        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white/80"
+                        style={{ left: `${ev.goalMarkerPct.toFixed(1)}%` }}
+                      />
+                    ) : null}
                   </div>
+                  {isExpense ? (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b] tabular-nums">
+                      <span
+                        className={cn(
+                          isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-[#64748b]"
+                        )}
+                      >
+                        {subLeftText}
+                      </span>
+                      {!editing && !isFixed && !ev?.isConfigured ? (
+                        <button
+                          type="button"
+                          className="cursor-pointer text-accent-orange hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            os.setBudgetModal({ focusCategoryKey: item.categoryKey })
+                          }}
+                        >
+                          Set goal
+                        </button>
+                      ) : (
+                        <span>{pctShare}% share</span>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               )
             })}

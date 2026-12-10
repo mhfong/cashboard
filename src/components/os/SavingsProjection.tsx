@@ -1,0 +1,495 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import { SlidersHorizontal, TrendingUp } from "lucide-react"
+import { CycleToggle } from "@/components/os/CycleToggle.tsx"
+import { comboMonthTitle, formatChartAxisTick, formatHkdInt, formatSignedHkdInt } from "@/os/format.ts"
+import { smoothCurvePath } from "@/os/logic.ts"
+import { useOs } from "@/os/store.tsx"
+import type { ProjectionBasis, ProjectionHorizon } from "@/os/types.ts"
+import { cn } from "@/lib/utils.ts"
+
+const PLOT_W = 1000
+const SVG_H = 210
+const CHART_TOP = 16
+const CHART_BOTTOM = 196
+
+function projectionAxis(minRaw: number, maxRaw: number) {
+  const minVal = minRaw < 0 ? Math.floor(minRaw / 10000) * 10000 : 0
+  const maxVal = Math.max(20000, Math.ceil(maxRaw / 10000) * 10000)
+  const span = Math.max(10000, maxVal - minVal)
+  const ticks = [
+    maxVal,
+    minVal + span * 0.75,
+    minVal + span * 0.5,
+    minVal + span * 0.25,
+    minVal,
+  ]
+  return { minVal, maxVal, span, ticks }
+}
+
+export function SavingsProjection() {
+  const os = useOs()
+  const proj = os.projection
+  const { budgetPlan, setBudgetPlan } = os
+  const containerRef = useRef<HTMLDivElement>(null)
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [plotWidth, setPlotWidth] = useState(0)
+  const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
+
+  useEffect(() => {
+    const el = plotRef.current
+    if (!el) return
+    const sync = () => {
+      const next = Math.round(el.getBoundingClientRect().width)
+      if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+    }
+    sync()
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", sync)
+      return () => window.removeEventListener("resize", sync)
+    }
+    const observer = new ResizeObserver(sync)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const axis = useMemo(() => {
+    let minV = 0
+    let maxV = 0
+    for (const pt of proj.points) {
+      minV = Math.min(minV, pt.goalValue, pt.avgValue, pt.limitValue)
+      maxV = Math.max(maxV, pt.goalValue, pt.avgValue, pt.limitValue)
+    }
+    return projectionAxis(minV, maxV)
+  }, [proj.points])
+
+  const layout = useMemo(() => {
+    const plotH = CHART_BOTTOM - CHART_TOP
+    const count = Math.max(1, proj.points.length)
+    const mapY = (v: number) =>
+      CHART_BOTTOM - ((v - axis.minVal) / axis.span) * plotH
+    const zeroY = mapY(0)
+
+    const goalPts = proj.points.map((pt, i) => ({
+      x: +(count > 1 ? (i / (count - 1)) * PLOT_W : PLOT_W / 2).toFixed(1),
+      y: +mapY(pt.goalValue).toFixed(1),
+      pt,
+    }))
+    const avgPts = proj.points.map((pt, i) => ({
+      x: +(count > 1 ? (i / (count - 1)) * PLOT_W : PLOT_W / 2).toFixed(1),
+      y: +mapY(pt.avgValue).toFixed(1),
+      pt,
+    }))
+    const limitPts = proj.points.map((pt, i) => ({
+      x: +(count > 1 ? (i / (count - 1)) * PLOT_W : PLOT_W / 2).toFixed(1),
+      y: +mapY(pt.limitValue).toFixed(1),
+      pt,
+    }))
+
+    const goalCurve = smoothCurvePath(goalPts)
+    const avgCurve = smoothCurvePath(avgPts)
+    const limitCurve = smoothCurvePath(limitPts)
+
+    const bandPath =
+      goalPts.length && limitPts.length
+        ? `${goalCurve} L ${limitPts
+            .slice()
+            .reverse()
+            .map((p) => `${p.x} ${p.y}`)
+            .join(" L ")} Z`
+        : ""
+
+    return { plotH, zeroY, goalPts, avgPts, limitPts, goalCurve, avgCurve, limitCurve, bandPath }
+  }, [axis.minVal, axis.span, proj.points])
+
+  function scrubAt(clientX: number) {
+    const container = containerRef.current
+    if (!container || !layout.goalPts.length) return
+    const rect = container.querySelector("#proj-hit-rect")?.getBoundingClientRect()
+    if (!rect?.width) return
+    const relX = Math.max(0, Math.min(rect.width, clientX - rect.left))
+    const idx = Math.min(
+      layout.goalPts.length - 1,
+      Math.round((relX / rect.width) * (layout.goalPts.length - 1))
+    )
+    const cRect = container.getBoundingClientRect()
+    const leftPx = Math.min(cRect.width - 235, Math.max(12, clientX - cRect.left + 14))
+    setHover({ idx, leftPx })
+  }
+
+  const lastPt = proj.points[proj.points.length - 1]
+  const goalEnd = lastPt?.goalValue ?? 0
+  const avgEnd = lastPt?.avgValue ?? 0
+  const limitEnd = lastPt?.limitValue ?? 0
+  const deltaVsAvg = Math.round((goalEnd - avgEnd) * 100) / 100
+  const hasNegative = axis.minVal < 0
+  const hovered = hover ? proj.points[hover.idx] : null
+  const hoveredX = hover ? layout.goalPts[hover.idx]?.x ?? 0 : 0
+  const compactLabels = plotWidth > 0 && plotWidth < 460 && proj.points.length > 7
+
+  return (
+    <section
+      aria-label="Savings and Expense Projection"
+      className="init-reveal saas-card space-y-4 p-3.5 sm:p-5"
+      style={{ animationDelay: "0.48s" }}
+    >
+      <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
+        <div>
+          <div className="flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-accent-green" />
+            <h2 className="text-sm font-semibold text-white">Savings & Expense Projection</h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[#64748b]">
+            Multi-scenario trajectory from your fixed baseline, category goals & limits
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+          <CycleToggle
+            value={String(budgetPlan.horizonMonths) as "3" | "6" | "12"}
+            options={[
+              { value: "3", label: "3M", toneClass: "font-semibold text-accent-orange" },
+              { value: "6", label: "6M", toneClass: "font-semibold text-accent-orange" },
+              { value: "12", label: "12M", toneClass: "font-semibold text-accent-orange" },
+            ]}
+            ariaLabel="Projection horizon"
+            className="font-mono"
+            onChange={(val) =>
+              setBudgetPlan({
+                ...budgetPlan,
+                horizonMonths: Number(val) as ProjectionHorizon,
+              })
+            }
+          />
+          <CycleToggle
+            value={budgetPlan.basis}
+            options={[
+              { value: "savings", label: "New Savings", toneClass: "font-semibold text-accent-green" },
+              { value: "cash", label: "Cash Balance", toneClass: "font-semibold text-accent-blue" },
+            ]}
+            ariaLabel="Projection basis"
+            onChange={(basis: ProjectionBasis) =>
+              setBudgetPlan({
+                ...budgetPlan,
+                basis,
+              })
+            }
+          />
+          <button
+            type="button"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-strong hover:bg-elevated hover:text-white"
+            onClick={() => os.setBudgetModal({})}
+          >
+            <SlidersHorizontal className="h-3 w-3 text-accent-orange" />
+            <span>Adjust Plan</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
+            <span>Projected Monthly Expense</span>
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold",
+                proj.eomPaceStatus === "crit"
+                  ? "badge-red"
+                  : proj.eomPaceStatus === "warn"
+                    ? "badge-amber"
+                    : "badge-green"
+              )}
+            >
+              Pace {formatHkdInt(proj.eomPaceExpense)}
+            </span>
+          </div>
+          <div className="mt-1.5 font-mono text-lg font-semibold text-white tabular-nums sm:text-xl">
+            {formatHkdInt(proj.totalGoalExpense)}
+          </div>
+          <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
+            Fixed {formatHkdInt(proj.totalFixedExpense)} + Flex {formatHkdInt(proj.totalFlexGoal)} · Cap {formatHkdInt(proj.totalLimitExpense)}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
+            <span>Projected Monthly Saving</span>
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums",
+                proj.projectedMonthlySavingGoal >= 0 ? "badge-green" : "badge-red"
+              )}
+            >
+              {proj.savingRateGoalPct}% rate
+            </span>
+          </div>
+          <div
+            className={cn(
+              "mt-1.5 font-mono text-lg font-semibold tabular-nums sm:text-xl",
+              proj.projectedMonthlySavingGoal >= 0 ? "text-accent-green" : "text-accent-red"
+            )}
+          >
+            {formatSignedHkdInt(proj.projectedMonthlySavingGoal)}
+          </div>
+          <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
+            Limit worst: {formatSignedHkdInt(proj.projectedMonthlySavingLimit)}/mo
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
+            <span>
+              {budgetPlan.horizonMonths}M {budgetPlan.basis === "cash" ? "Cash Forecast" : "Cumulative Saving"}
+            </span>
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums",
+                deltaVsAvg >= 0 ? "badge-green" : "badge-amber"
+              )}
+            >
+              {deltaVsAvg >= 0 ? "▲" : "▼"} {formatSignedHkdInt(deltaVsAvg)} vs avg
+            </span>
+          </div>
+          <div
+            className={cn(
+              "mt-1.5 font-mono text-lg font-semibold tabular-nums sm:text-xl",
+              goalEnd >= 0 ? "text-white" : "text-accent-red"
+            )}
+          >
+            {budgetPlan.basis === "cash" ? formatHkdInt(goalEnd) : formatSignedHkdInt(goalEnd)}
+          </div>
+          <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
+            Limit floor: {budgetPlan.basis === "cash" ? formatHkdInt(limitEnd) : formatSignedHkdInt(limitEnd)}
+          </div>
+        </div>
+      </div>
+
+      <div ref={containerRef} className="relative w-full select-none">
+        <div className="flex items-start gap-1.5 sm:gap-2">
+          <div className="relative h-[210px] w-9 shrink-0 sm:w-12">
+            {axis.ticks.map((v) => {
+              const y = CHART_BOTTOM - ((v - axis.minVal) / axis.span) * layout.plotH
+              const topPct = (y / SVG_H) * 100
+              return (
+                <span
+                  key={v}
+                  style={{ top: `${topPct}%` }}
+                  className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none whitespace-nowrap text-[#64748b] tabular-nums sm:text-[11px]"
+                >
+                  {formatChartAxisTick(v)}
+                </span>
+              )
+            })}
+          </div>
+          <div ref={plotRef} className="min-w-0 flex-1">
+            <div className="relative h-[210px] w-full">
+              <svg
+                className="h-full w-full overflow-visible"
+                viewBox={`0 0 ${PLOT_W} ${SVG_H}`}
+                preserveAspectRatio="none"
+              >
+                <defs>
+                  <linearGradient id="projBandGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.14" />
+                    <stop offset="100%" stopColor="#ecc46b" stopOpacity="0.04" />
+                  </linearGradient>
+                </defs>
+                {axis.ticks.map((v, idx) => {
+                  const y = CHART_BOTTOM - ((v - axis.minVal) / axis.span) * layout.plotH
+                  return (
+                    <line
+                      key={v}
+                      x1={0}
+                      y1={y}
+                      x2={PLOT_W}
+                      y2={y}
+                      stroke="#282c37"
+                      strokeDasharray={idx < axis.ticks.length - 1 ? "3 3" : undefined}
+                    />
+                  )
+                })}
+                {hasNegative ? (
+                  <line
+                    x1={0}
+                    y1={layout.zeroY}
+                    x2={PLOT_W}
+                    y2={layout.zeroY}
+                    stroke="#f07178"
+                    strokeOpacity="0.55"
+                    strokeDasharray="4 3"
+                  />
+                ) : null}
+                {layout.bandPath ? <path d={layout.bandPath} fill="url(#projBandGrad)" /> : null}
+                {layout.limitCurve ? (
+                  <path
+                    d={layout.limitCurve}
+                    fill="none"
+                    stroke={limitEnd < 0 ? "#f07178" : "#ecc46b"}
+                    strokeWidth="2"
+                    strokeDasharray="5 4"
+                    strokeLinecap="round"
+                  />
+                ) : null}
+                {layout.avgCurve ? (
+                  <path
+                    d={layout.avgCurve}
+                    fill="none"
+                    stroke="#76b9f0"
+                    strokeWidth="1.9"
+                    strokeDasharray="3 4"
+                    strokeLinecap="round"
+                  />
+                ) : null}
+                {layout.goalCurve ? (
+                  <>
+                    <path
+                      className="svg-draw-line"
+                      d={layout.goalCurve}
+                      fill="none"
+                      stroke="#68d391"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                    />
+                    {layout.goalPts.map((p) => (
+                      <circle
+                        key={p.pt.monthKey}
+                        cx={p.x}
+                        cy={p.y}
+                        r="3.5"
+                        fill="#16181d"
+                        stroke="#68d391"
+                        strokeWidth="2"
+                      />
+                    ))}
+                  </>
+                ) : null}
+                {hover ? (
+                  <line
+                    x1={hoveredX}
+                    x2={hoveredX}
+                    y1={CHART_TOP}
+                    y2={CHART_BOTTOM}
+                    stroke="#3a4050"
+                    strokeWidth="1.2"
+                    strokeDasharray="3 3"
+                  />
+                ) : null}
+                <rect
+                  id="proj-hit-rect"
+                  x={0}
+                  y={CHART_TOP}
+                  width={PLOT_W}
+                  height={layout.plotH}
+                  fill="transparent"
+                  className="cursor-crosshair"
+                  onMouseMove={(e) => scrubAt(e.clientX)}
+                  onMouseLeave={() => setHover(null)}
+                  onTouchStart={(e) => {
+                    const touch = e.touches[0]
+                    if (touch) scrubAt(touch.clientX)
+                  }}
+                  onTouchMove={(e) => {
+                    const touch = e.touches[0]
+                    if (touch) scrubAt(touch.clientX)
+                  }}
+                />
+              </svg>
+            </div>
+            <div className="relative mt-1 h-5 w-full">
+              {layout.goalPts.map((p, idx) => {
+                if (compactLabels && idx % 2 === 1 && idx !== layout.goalPts.length - 1) return null
+                return (
+                  <span
+                    key={p.pt.monthKey}
+                    style={{ left: `${(p.x / PLOT_W) * 100}%` }}
+                    className={cn(
+                      "absolute top-0 -translate-x-1/2 font-mono text-[10px] leading-none whitespace-nowrap tabular-nums sm:text-[11px]",
+                      p.pt.isCurrentMonth ? "font-semibold text-accent-orange" : "text-[#64748b]"
+                    )}
+                  >
+                    {p.pt.label}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {hovered && hover ? (
+          <div
+            className="pointer-events-none absolute z-30 min-w-[220px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
+            style={{ top: 8, left: hover.leftPx }}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
+              <span>{comboMonthTitle(hovered.label)}</span>
+              {hovered.isCurrentMonth ? (
+                <span className="rounded badge-orange px-1.5 py-0.2 text-[9px]">EOM Pace</span>
+              ) : null}
+            </div>
+            <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
+              <div className="flex items-center justify-between gap-4">
+                <span className="flex items-center gap-1.5 text-[#e2e8f0]">
+                  <span className="h-2 w-2 rounded-full bg-accent-green" />
+                  Goal Plan
+                </span>
+                <span className="font-semibold text-accent-green">{formatHkdInt(hovered.goalValue)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="flex items-center gap-1.5 text-[#e2e8f0]">
+                  <span className="h-2 w-2 rounded-full bg-accent-blue" />
+                  Avg Pace
+                </span>
+                <span className="font-semibold text-accent-blue">{formatHkdInt(hovered.avgValue)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="flex items-center gap-1.5 text-[#e2e8f0]">
+                  <span className="h-2 w-2 rounded-full bg-accent-amber" />
+                  Limit Cap
+                </span>
+                <span className="font-semibold text-accent-amber">{formatHkdInt(hovered.limitValue)}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle/70 pt-3 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-[#94a3b8]">
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 bg-accent-green" />
+            Goal Plan
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 border-t-2 border-dashed border-accent-blue" />
+            Avg Pace
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 border-t-2 border-dashed border-accent-amber" />
+            Limit Cap
+          </span>
+        </div>
+
+        {proj.levers.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {proj.levers.map((lever) => (
+              <button
+                key={lever.categoryKey}
+                type="button"
+                className={cn(
+                  "cursor-pointer rounded-md px-2 py-0.5 font-mono text-[10px] transition-opacity hover:opacity-85",
+                  lever.tone === "red"
+                    ? "badge-red"
+                    : lever.tone === "amber"
+                      ? "badge-amber"
+                      : "badge-green"
+                )}
+                onClick={() => os.setBudgetModal({ focusCategoryKey: lever.categoryKey })}
+              >
+                {lever.title}: {lever.detail}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  )
+}

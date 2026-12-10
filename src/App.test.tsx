@@ -51,7 +51,10 @@ describe("CashBoard shell", () => {
       screen.getByRole("heading", { name: "Monthly Income vs. Expense" })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Category Breakdown & Expense Thresholds" })
+      screen.getByRole("heading", { name: "Category Breakdown & Expense Goals" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Savings & Expense Projection" })
     ).toBeInTheDocument()
     expect(
       screen.getByRole("heading", { name: "Financial Calendar" })
@@ -1256,5 +1259,50 @@ describe("CashBoard shell", () => {
 
     await user.click(within(updatedPools).getByRole("button", { name: "Toggle Real Cash transaction log" }))
     expect(within(updatedPools).getByText("Transfer from Saving Account")).toBeInTheDocument()
+  })
+
+  it("manages Fixed vs Goal & Limit categories and updates Savings & Expense Projection", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_budget_plan_v1:local")
+    renderAt("/dashboard")
+
+    // Fixed categories (Home, Bills, Transport, Tax) show Fixed badge and never trigger warn/crit rows
+    const homeRow = document.querySelector('[data-cat-id="cat-home"]') as HTMLElement
+    const transportRow = document.querySelector('[data-cat-id="cat-transport"]') as HTMLElement
+    expect(within(homeRow).getByText("Fixed")).toBeInTheDocument()
+    expect(within(transportRow).getByText("Fixed")).toBeInTheDocument()
+    expect(homeRow).not.toHaveClass("threshold-row-warn", "threshold-row-crit")
+    expect(transportRow).not.toHaveClass("threshold-row-warn", "threshold-row-crit")
+
+    // Food (spent 7,140 > limit 6,500) starts critical
+    const foodRow = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
+    expect(foodRow).toHaveClass("threshold-row-crit")
+
+    // Open Goals & Limits modal and raise Food Goal to 7500, Limit to 8500
+    await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
+    const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
+    const foodGoal = within(dialog).getByLabelText("Food goal")
+    const foodLimit = within(dialog).getByLabelText("Food limit")
+    await user.clear(foodGoal)
+    await user.type(foodGoal, "7500")
+    await user.clear(foodLimit)
+    await user.type(foodLimit, "8500")
+    await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
+
+    expect(screen.getByText("Goals & Limits Saved")).toBeInTheDocument()
+    expect(document.querySelector('[data-cat-id="cat-food"]')).not.toHaveClass("threshold-row-crit")
+
+    // Toggle SavingsProjection horizon to 12M and basis to Cash Balance
+    const projSection = screen.getByRole("region", { name: "Savings and Expense Projection" })
+    await user.click(within(projSection).getByRole("button", { name: "12M" }))
+    expect(within(projSection).getByText("12M Cumulative Saving")).toBeInTheDocument()
+    await user.click(within(projSection).getByRole("button", { name: /Projection basis/ }))
+    expect(within(projSection).getByText("12M Cash Forecast")).toBeInTheDocument()
+
+    // Toggle +3M Forecast in ComboChart
+    const comboSection = screen.getByRole("heading", { name: "Monthly Income vs. Expense" }).closest("section") as HTMLElement
+    const forecastBtn = within(comboSection).getByRole("button", { name: "+3M Forecast" })
+    await user.click(forecastBtn)
+    expect(forecastBtn).toHaveAttribute("aria-pressed", "true")
   })
 })

@@ -13,6 +13,8 @@ export function AppShell() {
     setTxDrawerId,
     setCardModal,
     cardModal,
+    setBudgetModal,
+    budgetModal,
     setTxModal,
     txModal,
     txDrawerId,
@@ -34,6 +36,7 @@ export function AppShell() {
       if (event.key === "Escape") {
         setTxDrawerId(null)
         setCardModal(null)
+        setBudgetModal(null)
         setTxModal(null)
         setMenuOpen(false)
         return
@@ -47,7 +50,7 @@ export function AppShell() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [redoLast, setCardModal, setTxDrawerId, setTxModal, undoLast])
+  }, [redoLast, setBudgetModal, setCardModal, setTxDrawerId, setTxModal, undoLast])
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 })
@@ -76,7 +79,7 @@ export function AppShell() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <ShellHeader onMenu={() => setMenuOpen(true)} />
-        <PullToRefresh disabled={menuOpen || Boolean(txDrawerId || cardModal || txModal)} />
+        <PullToRefresh disabled={menuOpen || Boolean(txDrawerId || cardModal || budgetModal || txModal)} />
         <Outlet key={viewEpoch} />
       </div>
       <MobileFab />

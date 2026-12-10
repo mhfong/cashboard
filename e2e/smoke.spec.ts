@@ -66,6 +66,12 @@ test("an unauthenticated visitor can browse and use sample controls", async ({
   await expect(
     page.getByRole("heading", { name: "Monthly Income vs. Expense" })
   ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Category Breakdown & Expense Goals" })
+  ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: "Savings & Expense Projection" })
+  ).toBeVisible()
   await expect(page.getByText("Next Card Payment")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Transactions" }).click()

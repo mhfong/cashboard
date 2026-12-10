@@ -1,0 +1,618 @@
+import { roundCents } from "@/os/cash-pools.ts"
+import { addMonthsIso, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
+import { canonicalCategory } from "@/os/logic.ts"
+import type {
+  BudgetPlan,
+  CategoryBudget,
+  CategoryBudgetMode,
+  ExpenseCategory,
+  MonthlyPoint,
+  MonthHistory,
+  ProjectionBasis,
+  ProjectionHorizon,
+  RegularExpense,
+} from "@/os/types.ts"
+
+export const DEFAULT_FIXED_CATEGORY_KEYS = new Set(["Home", "Bills", "Tax", "Transport"])
+
+const NON_LINEAR_PACE_KEYS = new Set(["Home", "Bills", "Tax", "Transport", "Travel"])
+
+export function defaultModeForCategory(categoryKey: string): CategoryBudgetMode {
+  return DEFAULT_FIXED_CATEGORY_KEYS.has(canonicalCategory(categoryKey)) ? "fixed" : "budget"
+}
+
+export function createEmptyBudgetPlan(): BudgetPlan {
+  return {
+    categories: {},
+    incomeMode: "auto",
+    customMonthlyIncome: null,
+    horizonMonths: 6,
+    basis: "savings",
+  }
+}
+
+function cleanNonNegativeAmount(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null
+  const num = Number(raw)
+  if (!Number.isFinite(num) || num < 0) return null
+  return roundCents(num)
+}
+
+export function normalizeCategoryBudget(
+  categoryKey: string,
+  raw: unknown
+): CategoryBudget {
+  const defaultMode = defaultModeForCategory(categoryKey)
+  if (!raw || typeof raw !== "object") {
+    return { mode: defaultMode, goal: null, limit: null, fixedEstimate: null }
+  }
+  const rec = raw as Record<string, unknown>
+  const mode: CategoryBudgetMode =
+    rec.mode === "fixed" ? "fixed" : rec.mode === "budget" ? "budget" : defaultMode
+  const goal = cleanNonNegativeAmount(rec.goal)
+  let limit = cleanNonNegativeAmount(rec.limit)
+  if (goal !== null && limit !== null && limit < goal) {
+    limit = goal
+  }
+  const fixedEstimate = cleanNonNegativeAmount(rec.fixedEstimate)
+  return { mode, goal, limit, fixedEstimate }
+}
+
+export function normalizeBudgetPlan(raw: unknown): BudgetPlan {
+  const base = createEmptyBudgetPlan()
+  if (!raw || typeof raw !== "object") return base
+  const rec = raw as Record<string, unknown>
+
+  const categories: Record<string, CategoryBudget> = {}
+  if (rec.categories && typeof rec.categories === "object" && !Array.isArray(rec.categories)) {
+    for (const [rawKey, entry] of Object.entries(rec.categories as Record<string, unknown>)) {
+      const key = canonicalCategory(rawKey)
+      if (!key || key.toLowerCase() === "loan") continue
+      const normalized = normalizeCategoryBudget(key, entry)
+      const isDefaultMode = normalized.mode === defaultModeForCategory(key)
+      if (
+        isDefaultMode &&
+        normalized.goal === null &&
+        normalized.limit === null &&
+        normalized.fixedEstimate === null
+      ) {
+        continue
+      }
+      categories[key] = normalized
+    }
+  }
+
+  const incomeMode = rec.incomeMode === "custom" ? "custom" : "auto"
+  const customMonthlyIncome = cleanNonNegativeAmount(rec.customMonthlyIncome)
+  const horizonRaw = Number(rec.horizonMonths)
+  const horizonMonths: ProjectionHorizon =
+    horizonRaw === 3 || horizonRaw === 6 || horizonRaw === 12 ? horizonRaw : 6
+  const basis: ProjectionBasis = rec.basis === "cash" ? "cash" : "savings"
+
+  return {
+    categories,
+    incomeMode,
+    customMonthlyIncome,
+    horizonMonths,
+    basis,
+  }
+}
+
+export function resolveCategoryBudget(categoryKey: string, plan: BudgetPlan): CategoryBudget {
+  const key = canonicalCategory(categoryKey)
+  return normalizeCategoryBudget(key, plan.categories[key])
+}
+
+export type CategoryHealthStatus = "ok" | "warn" | "crit" | "fixed" | "unset"
+
+export type CategoryEvaluation = {
+  mode: CategoryBudgetMode
+  status: CategoryHealthStatus
+  goal: number | null
+  limit: number | null
+  fixedEstimate: number | null
+  effectiveFixed: number
+  /** Percentage of spent vs primary reference (goal if set, else limit, else avg). Null when denominator is 0 and spent > 0. */
+  ratioPct: number | null
+  /** Progress bar fill width in [0, 100]. */
+  barWidthPct: number
+  /** Position in [0, 100] to render the vertical Goal tick on the Limit track, or null. */
+  goalMarkerPct: number | null
+  isConfigured: boolean
+}
+
+export function regularFloorByCategory(
+  regularExpenses: readonly RegularExpense[]
+): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const item of regularExpenses) {
+    const key = canonicalCategory(item.category)
+    out[key] = roundCents((out[key] ?? 0) + Math.max(0, Number(item.amount) || 0))
+  }
+  return out
+}
+
+export function evaluateCategoryStatus(input: {
+  categoryKey: string
+  spent: number
+  monthlyAvg: number
+  recentAvg?: number
+  regularFloor?: number
+  budget: CategoryBudget
+}): CategoryEvaluation {
+  const spent = Math.max(0, Number(input.spent) || 0)
+  const avgRef = Math.max(0, Number(input.recentAvg ?? input.monthlyAvg) || 0)
+  const regFloor = Math.max(0, Number(input.regularFloor) || 0)
+
+  if (input.budget.mode === "fixed") {
+    const effectiveFixed =
+      input.budget.fixedEstimate !== null
+        ? input.budget.fixedEstimate
+        : regFloor > 0
+          ? regFloor
+          : roundCents(avgRef)
+    const barWidthPct =
+      effectiveFixed > 0
+        ? Math.min(100, Math.max(spent > 0 ? 4 : 0, (spent / effectiveFixed) * 100))
+        : spent > 0
+          ? 100
+          : 0
+    const ratioPct =
+      effectiveFixed > 0 ? Math.round((spent / effectiveFixed) * 100) : spent === 0 ? 0 : null
+
+    return {
+      mode: "fixed",
+      status: "fixed",
+      goal: null,
+      limit: null,
+      fixedEstimate: input.budget.fixedEstimate,
+      effectiveFixed,
+      ratioPct,
+      barWidthPct,
+      goalMarkerPct: null,
+      isConfigured: input.budget.fixedEstimate !== null || regFloor > 0,
+    }
+  }
+
+  const { goal, limit } = input.budget
+  const isConfigured = goal !== null || limit !== null
+
+  if (!isConfigured) {
+    const ratio = avgRef > 0 ? (spent / avgRef) * 100 : 0
+    const status: CategoryHealthStatus =
+      avgRef <= 0 ? "unset" : ratio > 100 ? "crit" : ratio >= 80 ? "warn" : "ok"
+    return {
+      mode: "budget",
+      status: avgRef > 0 ? status : "unset",
+      goal: null,
+      limit: null,
+      fixedEstimate: null,
+      effectiveFixed: 0,
+      ratioPct: avgRef > 0 ? Math.round(ratio) : spent === 0 ? 0 : null,
+      barWidthPct: Math.min(100, Math.max(spent > 0 ? 4 : 0, ratio)),
+      goalMarkerPct: null,
+      isConfigured: false,
+    }
+  }
+
+  let status: CategoryHealthStatus = "ok"
+  if (goal !== null && limit !== null) {
+    if (spent > limit) status = "crit"
+    else if (spent > goal) status = "warn"
+    else status = "ok"
+  } else if (limit !== null) {
+    const ratio = limit > 0 ? (spent / limit) * 100 : spent > 0 ? 101 : 0
+    if (spent > limit) status = "crit"
+    else if (ratio >= 80) status = "warn"
+    else status = "ok"
+  } else if (goal !== null) {
+    status = spent > goal ? "warn" : "ok"
+  }
+
+  const trackMax = limit ?? goal ?? 0
+  const barWidthPct =
+    trackMax > 0
+      ? Math.min(100, Math.max(spent > 0 ? 4 : 0, (spent / trackMax) * 100))
+      : spent > 0
+        ? 100
+        : 0
+
+  const goalMarkerPct =
+    goal !== null && limit !== null && limit > 0 && goal < limit
+      ? Math.min(98, Math.max(2, (goal / limit) * 100))
+      : limit !== null && goal === null && limit > 0
+        ? 80
+        : null
+
+  const ratioRef = goal !== null ? goal : limit
+  const ratioPct =
+    ratioRef !== null && ratioRef > 0
+      ? Math.round((spent / ratioRef) * 100)
+      : spent === 0
+        ? 0
+        : null
+
+  return {
+    mode: "budget",
+    status,
+    goal,
+    limit,
+    fixedEstimate: null,
+    effectiveFixed: 0,
+    ratioPct,
+    barWidthPct,
+    goalMarkerPct,
+    isConfigured: true,
+  }
+}
+
+function roundTo100(value: number): number {
+  if (value <= 0) return 0
+  return Math.round(value / 100) * 100
+}
+
+export function recentCategoryAvgMap(
+  categories: readonly ExpenseCategory[],
+  history: readonly MonthHistory[],
+  todayISO: string,
+  monthsWindow = 3
+): Record<string, number> {
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  const completed = history.filter((m) => (!curYM || m.key < curYM))
+  const slice = (completed.length > 0 ? completed : history).slice(-monthsWindow)
+  const denom = Math.max(1, slice.length)
+  const out: Record<string, number> = {}
+  for (const cat of categories) {
+    const key = canonicalCategory(cat.categoryKey)
+    if (!slice.length) {
+      out[key] = roundCents(cat.monthlyAvg)
+      continue
+    }
+    const sum = slice.reduce((acc, m) => acc + (m.spentById[cat.id] ?? 0), 0)
+    out[key] = roundCents(sum / denom)
+  }
+  return out
+}
+
+export function autoFillFlexCategories(
+  categories: readonly ExpenseCategory[],
+  currentPlan: BudgetPlan,
+  recentAvgByKey: Record<string, number>
+): BudgetPlan {
+  const nextCats: Record<string, CategoryBudget> = { ...currentPlan.categories }
+  for (const cat of categories) {
+    const key = canonicalCategory(cat.categoryKey)
+    if (key.toLowerCase() === "loan") continue
+    const existing = resolveCategoryBudget(key, currentPlan)
+    if (existing.mode === "fixed") continue
+    const avg = recentAvgByKey[key] ?? cat.monthlyAvg
+    const goal = key === "Gambling" ? 0 : roundTo100(avg * 0.9)
+    const limit = key === "Gambling" ? Math.max(500, roundTo100(avg)) : Math.max(goal, roundTo100(avg * 1.15))
+    nextCats[key] = {
+      mode: "budget",
+      goal,
+      limit,
+      fixedEstimate: null,
+    }
+  }
+  return normalizeBudgetPlan({ ...currentPlan, categories: nextCats })
+}
+
+export function estimateMonthlyIncome(
+  monthlySeries: readonly MonthlyPoint[],
+  todayISO: string,
+  plan: BudgetPlan,
+  history: readonly MonthHistory[]
+): number {
+  if (plan.incomeMode === "custom" && plan.customMonthlyIncome !== null) {
+    return roundCents(plan.customMonthlyIncome)
+  }
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  const completedIndices: number[] = []
+  for (let i = 0; i < monthlySeries.length; i += 1) {
+    const histKey = history[i]?.key
+    const isCompleted = histKey ? (!curYM || histKey < curYM) : i < monthlySeries.length - 1
+    if (isCompleted && (monthlySeries[i]?.income ?? 0) > 0) {
+      completedIndices.push(i)
+    }
+  }
+  const targetIndices = completedIndices.slice(-3)
+  if (targetIndices.length > 0) {
+    const total = targetIndices.reduce((sum, idx) => sum + (monthlySeries[idx]?.income ?? 0), 0)
+    return roundCents(total / targetIndices.length)
+  }
+  const positive = monthlySeries.filter((p) => p.income > 0)
+  if (!positive.length) return 0
+  return roundCents(positive.reduce((sum, p) => sum + p.income, 0) / positive.length)
+}
+
+export function estimateAvgBaselineExpense(
+  monthlySeries: readonly MonthlyPoint[],
+  todayISO: string,
+  history: readonly MonthHistory[],
+  fallbackMonthlyExpense: number
+): number {
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  const completedIndices: number[] = []
+  for (let i = 0; i < monthlySeries.length; i += 1) {
+    const histKey = history[i]?.key
+    const isCompleted = histKey ? (!curYM || histKey < curYM) : i < monthlySeries.length - 1
+    if (isCompleted && (monthlySeries[i]?.expense ?? 0) > 0) {
+      completedIndices.push(i)
+    }
+  }
+  const targetIndices = completedIndices.slice(-3)
+  if (targetIndices.length > 0) {
+    const total = targetIndices.reduce((sum, idx) => sum + (monthlySeries[idx]?.expense ?? 0), 0)
+    return roundCents(total / targetIndices.length)
+  }
+  return roundCents(fallbackMonthlyExpense)
+}
+
+export type ProjectionPoint = {
+  index: number
+  monthKey: string
+  label: string
+  isCurrentMonth: boolean
+  goalValue: number
+  avgValue: number
+  limitValue: number
+  goalMonthlySaving: number
+  avgMonthlySaving: number
+  limitMonthlySaving: number
+}
+
+export type ProjectionLever = {
+  categoryKey: string
+  title: string
+  detail: string
+  tone: "green" | "amber" | "red"
+}
+
+export type ProjectionSummary = {
+  projectedMonthlyIncome: number
+  totalFixedExpense: number
+  totalFlexGoal: number
+  totalFlexLimit: number
+  totalGoalExpense: number
+  totalLimitExpense: number
+  avgBaselineExpense: number
+  freeCashflow: number
+  projectedMonthlySavingGoal: number
+  projectedMonthlySavingLimit: number
+  projectedMonthlySavingAvg: number
+  savingRateGoalPct: number
+  eomPaceExpense: number
+  eomPaceIncome: number
+  eomPaceSaving: number
+  eomPaceStatus: "ok" | "warn" | "crit"
+  hasAnyCustomBudget: boolean
+  points: ProjectionPoint[]
+  levers: ProjectionLever[]
+}
+
+export function buildProjectionSummary(input: {
+  categories: readonly ExpenseCategory[]
+  catMonthlyHistory: readonly MonthHistory[]
+  monthlySeries: readonly MonthlyPoint[]
+  regularExpenses: readonly RegularExpense[]
+  budgetPlan: BudgetPlan
+  totalCash: number
+  fallbackMonthlyExpense: number
+  todayISO: string
+}): ProjectionSummary {
+  const {
+    categories,
+    catMonthlyHistory,
+    monthlySeries,
+    regularExpenses,
+    budgetPlan,
+    totalCash,
+    fallbackMonthlyExpense,
+    todayISO,
+  } = input
+
+  const curYM = /^\d{4}-\d{2}-\d{2}$/.test(todayISO) ? todayISO.slice(0, 7) : "2026-11"
+  const [yStr, mStr, dStr] = todayISO.split("-")
+  const year = Number.parseInt(yStr ?? "2026", 10) || 2026
+  const monthIdx = (Number.parseInt(mStr ?? "11", 10) || 11) - 1
+  const elapsedDays = Math.max(1, Number.parseInt(dStr ?? "1", 10) || 1)
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate()
+
+  const recentAvgByKey = recentCategoryAvgMap(categories, catMonthlyHistory, todayISO, 3)
+  const regFloors = regularFloorByCategory(regularExpenses)
+  const curHist = catMonthlyHistory.find((m) => m.key === curYM) ?? catMonthlyHistory[catMonthlyHistory.length - 1]
+  const curSeriesIdx = catMonthlyHistory.findIndex((m) => m.key === curYM)
+  const curIncomeMTD =
+    curSeriesIdx >= 0
+      ? monthlySeries[curSeriesIdx]?.income ?? 0
+      : monthlySeries[monthlySeries.length - 1]?.income ?? 0
+
+  const projectedMonthlyIncome = estimateMonthlyIncome(monthlySeries, todayISO, budgetPlan, catMonthlyHistory)
+  const avgBaselineExpense = estimateAvgBaselineExpense(
+    monthlySeries,
+    todayISO,
+    catMonthlyHistory,
+    fallbackMonthlyExpense
+  )
+
+  let totalFixedExpense = 0
+  let totalFlexGoal = 0
+  let totalFlexLimit = 0
+  let eomPaceExpense = 0
+  let spentMTDTotal = 0
+  let hasAnyCustomBudget = budgetPlan.incomeMode === "custom"
+
+  const leverCandidates: Array<ProjectionLever & { priority: number }> = []
+
+  const paceWeight = Math.min(1, elapsedDays / 7)
+
+  for (const cat of categories) {
+    const key = canonicalCategory(cat.categoryKey)
+    if (key.toLowerCase() === "loan") continue
+    const budget = resolveCategoryBudget(key, budgetPlan)
+    if (
+      budget.goal !== null ||
+      budget.limit !== null ||
+      budget.fixedEstimate !== null ||
+      budget.mode !== defaultModeForCategory(key)
+    ) {
+      hasAnyCustomBudget = true
+    }
+
+    const recentAvg = recentAvgByKey[key] ?? cat.monthlyAvg
+    const regFloor = regFloors[key] ?? 0
+    const spentMTD = curHist?.spentById[cat.id] ?? cat.spent
+    spentMTDTotal += spentMTD
+
+    const remainingRegular = regularExpenses
+      .filter((r) => canonicalCategory(r.category) === key && r.dayOfMonth > elapsedDays)
+      .reduce((sum, r) => sum + Math.max(0, Number(r.amount) || 0), 0)
+
+    if (budget.mode === "fixed") {
+      const fixedEst =
+        budget.fixedEstimate !== null
+          ? budget.fixedEstimate
+          : regFloor > 0
+            ? regFloor
+            : recentAvg
+      totalFixedExpense += fixedEst
+      const catEom = Math.max(spentMTD + remainingRegular, fixedEst)
+      eomPaceExpense += catEom
+      continue
+    }
+
+    const goalCost = budget.goal ?? budget.limit ?? recentAvg
+    const limitCost = budget.limit ?? budget.goal ?? recentAvg
+    totalFlexGoal += goalCost
+    totalFlexLimit += limitCost
+
+    if (NON_LINEAR_PACE_KEYS.has(key)) {
+      eomPaceExpense += Math.max(spentMTD + remainingRegular, goalCost)
+    } else {
+      const runRate = (spentMTD / elapsedDays) * daysInMonth
+      const blended = paceWeight * runRate + (1 - paceWeight) * goalCost
+      eomPaceExpense += Math.max(spentMTD, blended)
+    }
+
+    if (budget.limit !== null && spentMTD > budget.limit) {
+      const over = roundCents(spentMTD - budget.limit)
+      leverCandidates.push({
+        categoryKey: key,
+        title: `${cat.name} over limit`,
+        detail: `+${formatHkdInt(over)} this month`,
+        tone: "red",
+        priority: over + 100000,
+      })
+    } else if (budget.goal !== null && recentAvg > budget.goal) {
+      const monthlyDiff = roundCents(recentAvg - budget.goal)
+      const horizonDiff = roundCents(monthlyDiff * budgetPlan.horizonMonths)
+      leverCandidates.push({
+        categoryKey: key,
+        title: `${cat.name} goal`,
+        detail: `Saves +${formatHkdInt(horizonDiff)} / ${budgetPlan.horizonMonths}M vs avg`,
+        tone: "green",
+        priority: horizonDiff,
+      })
+    } else if (budget.goal !== null && spentMTD > budget.goal) {
+      const over = roundCents(spentMTD - budget.goal)
+      leverCandidates.push({
+        categoryKey: key,
+        title: `${cat.name} over goal`,
+        detail: `+${formatHkdInt(over)} this month`,
+        tone: "amber",
+        priority: over + 20000,
+      })
+    }
+  }
+
+  totalFixedExpense = roundCents(totalFixedExpense)
+  totalFlexGoal = roundCents(totalFlexGoal)
+  totalFlexLimit = roundCents(totalFlexLimit)
+  const totalGoalExpense = roundCents(totalFixedExpense + totalFlexGoal)
+  const totalLimitExpense = roundCents(totalFixedExpense + totalFlexLimit)
+  eomPaceExpense = roundCents(eomPaceExpense)
+
+  const freeCashflow = roundCents(projectedMonthlyIncome - totalFixedExpense)
+  const projectedMonthlySavingGoal = roundCents(projectedMonthlyIncome - totalGoalExpense)
+  const projectedMonthlySavingLimit = roundCents(projectedMonthlyIncome - totalLimitExpense)
+  const projectedMonthlySavingAvg = roundCents(projectedMonthlyIncome - avgBaselineExpense)
+  const savingRateGoalPct =
+    projectedMonthlyIncome > 0
+      ? Math.round((projectedMonthlySavingGoal / projectedMonthlyIncome) * 1000) / 10
+      : 0
+
+  const eomPaceIncome = roundCents(Math.max(curIncomeMTD, projectedMonthlyIncome))
+  const eomPaceSaving = roundCents(eomPaceIncome - eomPaceExpense)
+  const eomPaceStatus: "ok" | "warn" | "crit" =
+    eomPaceExpense > totalLimitExpense
+      ? "crit"
+      : eomPaceExpense > totalGoalExpense
+        ? "warn"
+        : "ok"
+
+  const remainingIncomeThisMonth = Math.max(0, eomPaceIncome - curIncomeMTD)
+  const remainingExpenseThisMonth = Math.max(0, eomPaceExpense - spentMTDTotal)
+
+  const horizon = budgetPlan.horizonMonths
+  const points: ProjectionPoint[] = []
+  let goalAcc =
+    budgetPlan.basis === "cash"
+      ? roundCents(totalCash + remainingIncomeThisMonth - remainingExpenseThisMonth)
+      : eomPaceSaving
+  let avgAcc = goalAcc
+  let limitAcc = goalAcc
+
+  for (let k = 0; k <= horizon; k += 1) {
+    const iso = addMonthsIso(`${curYM}-01`, k)
+    const monthKey = iso.slice(0, 7)
+    const label = yearMonthToComboLabel(monthKey) ?? monthKey
+    if (k > 0) {
+      goalAcc = roundCents(goalAcc + projectedMonthlySavingGoal)
+      avgAcc = roundCents(avgAcc + projectedMonthlySavingAvg)
+      limitAcc = roundCents(limitAcc + projectedMonthlySavingLimit)
+    }
+    points.push({
+      index: k,
+      monthKey,
+      label,
+      isCurrentMonth: k === 0,
+      goalValue: goalAcc,
+      avgValue: avgAcc,
+      limitValue: limitAcc,
+      goalMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingGoal,
+      avgMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingAvg,
+      limitMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingLimit,
+    })
+  }
+
+  leverCandidates.sort((a, b) => b.priority - a.priority)
+  const levers = leverCandidates.slice(0, 3).map(({ categoryKey, title, detail, tone }) => ({
+    categoryKey,
+    title,
+    detail,
+    tone,
+  }))
+
+  return {
+    projectedMonthlyIncome,
+    totalFixedExpense,
+    totalFlexGoal,
+    totalFlexLimit,
+    totalGoalExpense,
+    totalLimitExpense,
+    avgBaselineExpense,
+    freeCashflow,
+    projectedMonthlySavingGoal,
+    projectedMonthlySavingLimit,
+    projectedMonthlySavingAvg,
+    savingRateGoalPct,
+    eomPaceExpense,
+    eomPaceIncome,
+    eomPaceSaving,
+    eomPaceStatus,
+    hasAnyCustomBudget,
+    points,
+    levers,
+  }
+}

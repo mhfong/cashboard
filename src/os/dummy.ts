@@ -1,5 +1,6 @@
 import type {
   Bill,
+  BudgetPlan,
   CashAccount,
   CreditCard,
   ExpenseCategory,
@@ -99,6 +100,25 @@ export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   { id: "cat-other", name: "Others", categoryKey: "Others", spent: 900, baseSpent: 900, monthlyAvg: 3000 },
   { id: "cat-loan", name: "Loan", categoryKey: "Loan", spent: 0, baseSpent: 0, monthlyAvg: 0 },
 ]
+
+export const DEFAULT_BUDGET_PLAN: BudgetPlan = {
+  categories: {
+    Food: { mode: "budget", goal: 5500, limit: 6500, fixedEstimate: null },
+    "Card Collecting": { mode: "budget", goal: 2000, limit: 2500, fixedEstimate: null },
+    Travel: { mode: "budget", goal: 2000, limit: 3500, fixedEstimate: null },
+    Entertainment: { mode: "budget", goal: 2000, limit: 2800, fixedEstimate: null },
+    Gambling: { mode: "budget", goal: 0, limit: 500, fixedEstimate: null },
+    Others: { mode: "budget", goal: 1800, limit: 2500, fixedEstimate: null },
+    Home: { mode: "fixed", goal: null, limit: null, fixedEstimate: 14500 },
+    Bills: { mode: "fixed", goal: null, limit: null, fixedEstimate: 2500 },
+    Transport: { mode: "fixed", goal: null, limit: null, fixedEstimate: 1850 },
+    Tax: { mode: "fixed", goal: null, limit: null, fixedEstimate: 0 },
+  },
+  incomeMode: "auto",
+  customMonthlyIncome: null,
+  horizonMonths: 6,
+  basis: "savings",
+}
 
 export const CAT_MONTHLY_HISTORY: MonthHistory[] = [
   {

@@ -15,6 +15,7 @@ import {
   CASH_ACCOUNTS,
   CAT_MONTHLY_HISTORY,
   CREDIT_CARDS,
+  DEFAULT_BUDGET_PLAN,
   DEFAULT_DISPLAY_NAME,
   DEFAULT_KPI_ORDER,
   EXPENSE_CATEGORIES,
@@ -55,6 +56,11 @@ import {
   withCashBalances,
 } from "@/os/supabase-map.ts"
 import {
+  buildProjectionSummary,
+  createEmptyBudgetPlan,
+  normalizeBudgetPlan,
+} from "@/os/budget-plan.ts"
+import {
   deleteActionHistoryIds,
   fetchActionHistory,
   fetchPendingInbox,
@@ -62,12 +68,14 @@ import {
   insertActionHistory,
   loadLedger,
   normalizeRegularExpenses,
+  parseBudgetPlanMeta,
   parseDismissedPendingKeysMeta,
   parseHideAmountsMeta,
   parseOctopusConfigMeta,
   parseRegularExpensesMeta,
   persistAccounts,
   persistCreditCards,
+  persistRemoteBudgetPlan,
   persistRemoteDismissedPendingKeys,
   persistRemoteHideAmounts,
   persistRemoteOctopusConfig,
@@ -92,6 +100,7 @@ import {
 import type { LedgerSnapshot } from "@/os/supabase-sync.ts"
 import type {
   Bill,
+  BudgetPlan,
   CardDraft,
   CatDrillItem,
   ComboRange,
@@ -121,6 +130,25 @@ const CAT_ORDER_KEY = "cashboard_cat_order_v1"
 const HIDE_AMOUNTS_PREFIX = "cashboard_hide_amounts_v1"
 const OCTOPUS_CONFIG_PREFIX = "cashboard_octopus_config_v1"
 const REGULAR_EXPENSES_PREFIX = "cashboard_regular_expenses_v1"
+const BUDGET_PLAN_PREFIX = "cashboard_budget_plan_v1"
+
+function readBudgetPlan(scope: string, fallback: BudgetPlan): BudgetPlan {
+  try {
+    const raw = localStorage.getItem(`${BUDGET_PLAN_PREFIX}:${scope || "local"}`)
+    if (!raw) return fallback
+    return normalizeBudgetPlan(JSON.parse(raw))
+  } catch {
+    return fallback
+  }
+}
+
+function writeBudgetPlan(scope: string, plan: BudgetPlan): void {
+  try {
+    localStorage.setItem(`${BUDGET_PLAN_PREFIX}:${scope || "local"}`, JSON.stringify(plan))
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readRegularExpenses(scope: string): RegularExpense[] {
   try {
@@ -362,6 +390,16 @@ function useOsState() {
   const regularExpensesRef = useRef(regularExpenses)
   const regularWriteGenRef = useRef(0)
   const regularSyncInFlightRef = useRef(0)
+  const [budgetPlan, setBudgetPlanState] = useState<BudgetPlan>(() =>
+    supabaseEnabled
+      ? createEmptyBudgetPlan()
+      : readBudgetPlan("local", DEFAULT_BUDGET_PLAN)
+  )
+  const budgetPlanRef = useRef(budgetPlan)
+  const budgetWriteGenRef = useRef(0)
+  const budgetSyncInFlightRef = useRef(0)
+  const [budgetModal, setBudgetModal] = useState<{ focusCategoryKey?: string } | null>(null)
+  const [showComboForecast, setShowComboForecast] = useState(false)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
@@ -574,6 +612,42 @@ function useOsState() {
       )
     },
     [applyRegularExpenses]
+  )
+
+  const applyBudgetPlan = useCallback(
+    (
+      nextPlan: BudgetPlan,
+      options?: { persistRemote?: boolean; userId?: string | null }
+    ) => {
+      const normalized = normalizeBudgetPlan(nextPlan)
+      budgetPlanRef.current = normalized
+      setBudgetPlanState(normalized)
+      const uid = options?.userId !== undefined ? options.userId : userIdRef.current
+      const scope = supabaseEnabled && uid ? uid : "local"
+      writeBudgetPlan(scope, normalized)
+      if (supabaseEnabled && uid && options?.persistRemote) {
+        budgetWriteGenRef.current += 1
+        budgetSyncInFlightRef.current += 1
+        dismissSyncQueueRef.current = dismissSyncQueueRef.current
+          .then(async () => {
+            await persistRemoteBudgetPlan(budgetPlanRef.current)
+          })
+          .catch(() => {
+            // Keep optimistic local state; next refresh reconciles with server.
+          })
+          .finally(() => {
+            budgetSyncInFlightRef.current = Math.max(0, budgetSyncInFlightRef.current - 1)
+          })
+      }
+    },
+    [supabaseEnabled]
+  )
+
+  const setBudgetPlan = useCallback(
+    (nextPlan: BudgetPlan) => {
+      applyBudgetPlan(nextPlan, { persistRemote: true })
+    },
+    [applyBudgetPlan]
   )
 
   const initials = computeInitials(displayName)
@@ -855,6 +929,8 @@ function useOsState() {
         applyOctopusConfig(defaultOctopusConfig(supabaseEnabled), { userId: null })
         regularWriteGenRef.current += 1
         applyRegularExpenses([], { userId: null })
+        budgetWriteGenRef.current += 1
+        applyBudgetPlan(createEmptyBudgetPlan(), { userId: null })
         setRemotePendingItems([])
         resolvedRemoteSnapshotRef.current.clear()
         clearUndoHistory()
@@ -868,6 +944,7 @@ function useOsState() {
       const sessionHideAmounts = parseHideAmountsMeta(nextSession.user.user_metadata)
       const sessionOctopusConfig = parseOctopusConfigMeta(nextSession.user.user_metadata)
       const sessionRegularExpenses = parseRegularExpensesMeta(nextSession.user.user_metadata)
+      const sessionBudgetPlan = parseBudgetPlanMeta(nextSession.user.user_metadata)
       if (loadedFor === userId) {
         if (sessionDismissed !== null && dismissSyncInFlightRef.current === 0) {
           applyDismissedPendingKeys(sessionDismissed, { userId })
@@ -881,6 +958,9 @@ function useOsState() {
         if (sessionRegularExpenses !== null && regularSyncInFlightRef.current === 0) {
           applyRegularExpenses(sessionRegularExpenses, { userId })
         }
+        if (sessionBudgetPlan !== null && budgetSyncInFlightRef.current === 0) {
+          applyBudgetPlan(sessionBudgetPlan, { userId })
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -892,14 +972,18 @@ function useOsState() {
       const defaultOcto = defaultOctopusConfig(supabaseEnabled)
       const localOctopusConfig = readOctopusConfig(userId!, defaultOcto)
       const localRegularExpenses = readRegularExpenses(userId!)
+      const defaultBudget = createEmptyBudgetPlan()
+      const localBudgetPlan = readBudgetPlan(userId!, defaultBudget)
       applyDismissedPendingKeys(sessionDismissed ?? localDismissed, { userId })
       applyHideAmounts(sessionHideAmounts ?? localHideAmounts, { userId })
       applyOctopusConfig(sessionOctopusConfig ?? localOctopusConfig, { userId })
       applyRegularExpenses(sessionRegularExpenses ?? localRegularExpenses, { userId })
+      applyBudgetPlan(sessionBudgetPlan ?? localBudgetPlan, { userId })
       const dismissGen = dismissWriteGenRef.current
       const hideGen = hideAmountsWriteGenRef.current
       const octoGen = octopusWriteGenRef.current
       const regGen = regularWriteGenRef.current
+      const budgetGen = budgetWriteGenRef.current
       try {
         const [ledger, inbox, remotePrefs, history] = await Promise.all([
           loadLedger(nextSession.user.id),
@@ -944,6 +1028,18 @@ function useOsState() {
             applyRegularExpenses(localRegularExpenses, { persistRemote: true, userId })
           }
         }
+        if (budgetWriteGenRef.current === budgetGen && budgetSyncInFlightRef.current === 0) {
+          if (remotePrefs.budgetPlan !== null) {
+            applyBudgetPlan(remotePrefs.budgetPlan, { userId })
+          } else if (
+            Object.keys(localBudgetPlan.categories).length > 0 ||
+            localBudgetPlan.incomeMode !== "auto" ||
+            localBudgetPlan.horizonMonths !== 6 ||
+            localBudgetPlan.basis !== "savings"
+          ) {
+            applyBudgetPlan(localBudgetPlan, { persistRemote: true, userId })
+          }
+        }
         persistReady.current = true
         ledgerReadyRef.current = true
         setLedgerReady(true)
@@ -973,6 +1069,7 @@ function useOsState() {
     }
   }, [
     adoptLedger,
+    applyBudgetPlan,
     applyDismissedPendingKeys,
     applyHideAmounts,
     applyOctopusConfig,
@@ -1087,11 +1184,36 @@ function useOsState() {
     [cashAccounts, creditCards, bills, transactions, incomeDay, todayISO]
   )
 
+  const projection = useMemo(
+    () =>
+      buildProjectionSummary({
+        categories: expenseCategoriesView,
+        catMonthlyHistory: catMonthlyHistoryView,
+        monthlySeries: monthlySeriesView,
+        regularExpenses,
+        budgetPlan,
+        totalCash: kpis.totalCash,
+        fallbackMonthlyExpense: kpis.monthlyExpense,
+        todayISO,
+      }),
+    [
+      budgetPlan,
+      catMonthlyHistoryView,
+      expenseCategoriesView,
+      kpis.monthlyExpense,
+      kpis.totalCash,
+      monthlySeriesView,
+      regularExpenses,
+      todayISO,
+    ]
+  )
+
   const refreshPendingInbox = useCallback(async () => {
     const userId = userIdRef.current
     if (!supabaseEnabled || !userId || !ledgerReadyRef.current) return
     const dismissGen = dismissWriteGenRef.current
     const hideGen = hideAmountsWriteGenRef.current
+    const budgetGen = budgetWriteGenRef.current
     setRefreshingPending(true)
     try {
       const [inbox, remotePrefs] = await Promise.all([
@@ -1114,10 +1236,17 @@ function useOsState() {
       ) {
         applyHideAmounts(remotePrefs.hideAmounts, { userId })
       }
+      if (
+        remotePrefs.budgetPlan !== null &&
+        budgetWriteGenRef.current === budgetGen &&
+        budgetSyncInFlightRef.current === 0
+      ) {
+        applyBudgetPlan(remotePrefs.budgetPlan, { userId })
+      }
     } finally {
       if (mountedRef.current) setRefreshingPending(false)
     }
-  }, [applyDismissedPendingKeys, applyHideAmounts, supabaseEnabled])
+  }, [applyBudgetPlan, applyDismissedPendingKeys, applyHideAmounts, supabaseEnabled])
 
   useEffect(() => {
     if (!supabaseEnabled) return
@@ -1662,6 +1791,7 @@ function useOsState() {
     setIbCalSelectedDay(25)
     setTxModal(null)
     setCardModal(null)
+    setBudgetModal(null)
     setTxDrawerId(null)
     setViewEpoch((epoch) => epoch + 1)
   }, [catMonthlyHistoryView.length, resetTxFilters, todayISO])
@@ -1695,6 +1825,8 @@ function useOsState() {
     setShowComboBars,
     showComboLine,
     setShowComboLine,
+    showComboForecast,
+    setShowComboForecast,
     health,
     pieView,
     setPieView,
@@ -1779,6 +1911,8 @@ function useOsState() {
     setTxModal,
     cardModal,
     setCardModal,
+    budgetModal,
+    setBudgetModal,
     txDrawerId,
     setTxDrawerId,
     expenseCategories: expenseCategoriesView,
@@ -1790,6 +1924,9 @@ function useOsState() {
     addRegularExpense,
     updateRegularExpense,
     removeRegularExpense,
+    budgetPlan,
+    setBudgetPlan,
+    projection,
     investmentAccounts,
     monthlySeries: monthlySeriesView,
     catMonthlyHistory: catMonthlyHistoryView,

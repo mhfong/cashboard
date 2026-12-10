@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest"
+import {
+  autoFillFlexCategories,
+  buildProjectionSummary,
+  createEmptyBudgetPlan,
+  evaluateCategoryStatus,
+  normalizeBudgetPlan,
+} from "@/os/budget-plan.ts"
+import {
+  CAT_MONTHLY_HISTORY,
+  DEFAULT_BUDGET_PLAN,
+  EXPENSE_CATEGORIES,
+  MONTHLY_SERIES,
+  TODAY_ISO,
+} from "@/os/dummy.ts"
+
+describe("budget-plan", () => {
+  it("evaluates Fixed categories calmly without warn/crit thresholds", () => {
+    const evalHome = evaluateCategoryStatus({
+      categoryKey: "Home",
+      spent: 16000,
+      monthlyAvg: 17500,
+      regularFloor: 14500,
+      budget: { mode: "fixed", goal: null, limit: null, fixedEstimate: null },
+    })
+    expect(evalHome.mode).toBe("fixed")
+    expect(evalHome.status).toBe("fixed")
+    expect(evalHome.effectiveFixed).toBe(14500)
+    expect(evalHome.goalMarkerPct).toBeNull()
+
+    const evalTransport = evaluateCategoryStatus({
+      categoryKey: "Transport",
+      spent: 1840,
+      monthlyAvg: 2000,
+      budget: { mode: "fixed", goal: null, limit: null, fixedEstimate: 1850 },
+    })
+    expect(evalTransport.status).toBe("fixed")
+    expect(evalTransport.effectiveFixed).toBe(1850)
+  })
+
+  it("evaluates Goal & Limit three-zone statuses and edge cases", () => {
+    const ok = evaluateCategoryStatus({
+      categoryKey: "Food",
+      spent: 5000,
+      monthlyAvg: 6000,
+      budget: { mode: "budget", goal: 5000, limit: 6500, fixedEstimate: null },
+    })
+    expect(ok.status).toBe("ok")
+    expect(ok.goalMarkerPct).toBeCloseTo((5000 / 6500) * 100, 1)
+
+    const warn = evaluateCategoryStatus({
+      categoryKey: "Food",
+      spent: 5800,
+      monthlyAvg: 6000,
+      budget: { mode: "budget", goal: 5000, limit: 6500, fixedEstimate: null },
+    })
+    expect(warn.status).toBe("warn")
+
+    const crit = evaluateCategoryStatus({
+      categoryKey: "Food",
+      spent: 7140,
+      monthlyAvg: 6000,
+      budget: { mode: "budget", goal: 5000, limit: 6500, fixedEstimate: null },
+    })
+    expect(crit.status).toBe("crit")
+    expect(crit.barWidthPct).toBe(100)
+
+    // Goal = 0, Limit = 500 (zero-goal abstinence)
+    const zeroGoalClean = evaluateCategoryStatus({
+      categoryKey: "Gambling",
+      spent: 0,
+      monthlyAvg: 1000,
+      budget: { mode: "budget", goal: 0, limit: 500, fixedEstimate: null },
+    })
+    expect(zeroGoalClean.status).toBe("ok")
+    expect(zeroGoalClean.ratioPct).toBe(0)
+
+    const zeroGoalWarn = evaluateCategoryStatus({
+      categoryKey: "Gambling",
+      spent: 200,
+      monthlyAvg: 1000,
+      budget: { mode: "budget", goal: 0, limit: 500, fixedEstimate: null },
+    })
+    expect(zeroGoalWarn.status).toBe("warn")
+    expect(zeroGoalWarn.ratioPct).toBeNull()
+
+    // Goal = 0, Limit = 0 (strict zero tolerance)
+    const zeroZeroCrit = evaluateCategoryStatus({
+      categoryKey: "Gambling",
+      spent: 50,
+      monthlyAvg: 0,
+      budget: { mode: "budget", goal: 0, limit: 0, fixedEstimate: null },
+    })
+    expect(zeroZeroCrit.status).toBe("crit")
+  })
+
+  it("normalizes invalid limits below goal and unknown fields", () => {
+    const plan = normalizeBudgetPlan({
+      categories: {
+        Food: { mode: "budget", goal: 6000, limit: 4000 },
+        Loan: { mode: "budget", goal: 1000, limit: 2000 },
+      },
+      horizonMonths: 99,
+      basis: "invalid",
+    })
+    expect(plan.categories.Food).toEqual({
+      mode: "budget",
+      goal: 6000,
+      limit: 6000,
+      fixedEstimate: null,
+    })
+    expect(plan.categories.Loan).toBeUndefined()
+    expect(plan.horizonMonths).toBe(6)
+    expect(plan.basis).toBe("savings")
+  })
+
+  it("auto-fills only controllable categories and leaves Fixed categories untouched", () => {
+    const base = createEmptyBudgetPlan()
+    const filled = autoFillFlexCategories(EXPENSE_CATEGORIES, base, {
+      Food: 6000,
+      Travel: 2000,
+      Gambling: 400,
+      Home: 14500,
+      Transport: 1840,
+    })
+    expect(filled.categories.Food?.goal).toBe(5400)
+    expect(filled.categories.Food?.limit).toBe(6900)
+    expect(filled.categories.Gambling?.goal).toBe(0)
+    expect(filled.categories.Home).toBeUndefined()
+    expect(filled.categories.Transport).toBeUndefined()
+  })
+
+  it("builds multi-scenario savings & cash projections without double counting current month", () => {
+    const summary = buildProjectionSummary({
+      categories: EXPENSE_CATEGORIES,
+      catMonthlyHistory: CAT_MONTHLY_HISTORY,
+      monthlySeries: MONTHLY_SERIES.slice(-6),
+      regularExpenses: [],
+      budgetPlan: DEFAULT_BUDGET_PLAN,
+      totalCash: 68400,
+      fallbackMonthlyExpense: 32400,
+      todayISO: TODAY_ISO,
+    })
+
+    // Fixed = 14500 + 2500 + 1850 + 0 = 18850
+    expect(summary.totalFixedExpense).toBe(18850)
+    // Flex Goal = 5500 + 2000 + 2000 + 2000 + 0 + 1800 = 13300
+    expect(summary.totalFlexGoal).toBe(13300)
+    // Flex Limit = 6500 + 2500 + 3500 + 2800 + 500 + 2500 = 18300
+    expect(summary.totalFlexLimit).toBe(18300)
+    expect(summary.totalGoalExpense).toBe(32150)
+    expect(summary.totalLimitExpense).toBe(37150)
+    // Completed 3M avg income (Aug26 55900, Sep26 54800, Oct26 56400) = 55700
+    expect(summary.projectedMonthlyIncome).toBe(55700)
+    expect(summary.points).toHaveLength(7)
+    expect(summary.points[0]?.monthKey).toBe("2026-11")
+    expect(summary.points[6]?.monthKey).toBe("2027-05")
+    expect(summary.points[6]!.goalValue).toBeGreaterThan(summary.points[6]!.limitValue)
+
+    const cashSummary = buildProjectionSummary({
+      categories: EXPENSE_CATEGORIES,
+      catMonthlyHistory: CAT_MONTHLY_HISTORY,
+      monthlySeries: MONTHLY_SERIES.slice(-6),
+      regularExpenses: [],
+      budgetPlan: { ...DEFAULT_BUDGET_PLAN, basis: "cash" },
+      totalCash: 68400,
+      fallbackMonthlyExpense: 32400,
+      todayISO: TODAY_ISO,
+    })
+    // In Nov 2026, curIncomeMTD (58000) >= projectedMonthlyIncome (55700), so remainingIncome = 0
+    // Current cash is not double-counted with full month salary
+    expect(cashSummary.points[0]!.goalValue).toBeLessThanOrEqual(68400)
+    expect(cashSummary.points[6]!.goalValue).toBeGreaterThan(68400)
+  })
+})
