@@ -652,9 +652,10 @@ export function categoryMeta(name: string) {
   return CATEGORY_META[canonicalCategory(name)] ?? CATEGORY_META.Others
 }
 
-export function comboSeries(series: MonthlyPoint[], range: ComboRange) {
+export function comboSeries(series: MonthlyPoint[], range: ComboRange, todayISO?: string) {
   if (range === "ALL") return series
-  return series.filter((point) => point.label.endsWith("26"))
+  const yy = /^\d{4}/.test(String(todayISO ?? "")) ? String(todayISO).slice(2, 4) : "26"
+  return series.filter((point) => point.label.endsWith(yy))
 }
 
 export function monthCategorySpend(

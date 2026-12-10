@@ -235,3 +235,25 @@ export type CardDraft = {
   statementDay: string
   dueDay: string
 }
+
+export type CategoryBudgetMode = "budget" | "fixed"
+
+export type CategoryBudget = {
+  mode: CategoryBudgetMode
+  goal: number | null
+  limit: number | null
+  fixedEstimate: number | null
+}
+
+export type IncomeAssumptionMode = "auto" | "custom"
+export type ProjectionHorizon = 3 | 6 | 12
+export type ProjectionBasis = "savings" | "cash"
+
+export type BudgetPlan = {
+  categories: Record<string, CategoryBudget>
+  incomeMode: IncomeAssumptionMode
+  customMonthlyIncome: number | null
+  horizonMonths: ProjectionHorizon
+  basis: ProjectionBasis
+}
+

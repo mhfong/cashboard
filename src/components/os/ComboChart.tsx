@@ -20,6 +20,12 @@ export function ComboChart({
   onToggleLine,
   selectedLabel,
   onSelectMonth,
+  todayISO,
+  goalExpense,
+  limitExpense,
+  forecastPoints,
+  showForecast,
+  onToggleForecast,
 }: {
   series: MonthlyPoint[]
   range: ComboRange
@@ -30,16 +36,36 @@ export function ComboChart({
   onToggleLine: () => void
   selectedLabel?: string | null
   onSelectMonth?: (label: string) => void
+  todayISO?: string
+  goalExpense?: number
+  limitExpense?: number
+  forecastPoints?: MonthlyPoint[]
+  showForecast?: boolean
+  onToggleForecast?: () => void
 }) {
-  const data = comboSeries(series, range)
+  const histData = comboSeries(series, range, todayISO)
+  const futureData = useMemo(
+    () => (showForecast && forecastPoints?.length ? forecastPoints : []),
+    [forecastPoints, showForecast]
+  )
+  const data = useMemo(
+    () => [...histData, ...futureData],
+    [futureData, histData]
+  )
+  const histCount = histData.length
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<HTMLDivElement>(null)
   const [plotWidth, setPlotWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const axis = useMemo(() => {
-    const peak = Math.max(0, ...data.map((point) => Math.max(point.income, point.expense)))
+    const peak = Math.max(
+      0,
+      limitExpense ?? 0,
+      goalExpense ?? 0,
+      ...data.map((point) => Math.max(point.income, point.expense))
+    )
     return comboAxis(peak)
-  }, [data])
+  }, [data, goalExpense, limitExpense])
 
   useEffect(() => {
     const el = plotRef.current
@@ -83,15 +109,22 @@ export function ComboChart({
         expH: +expH.toFixed(1),
         expY: +expY.toFixed(1),
         barW: +barW.toFixed(1),
+        isForecast: idx >= histCount,
         d,
       }
     })
-    const curve = smoothCurvePath(incPts)
-    const area = incPts.length
-      ? `${curve} L ${incPts[incPts.length - 1]?.x} ${CHART_BOTTOM} L ${incPts[0]?.x} ${CHART_BOTTOM} Z`
+    const histLinePts = incPts.slice(0, histCount)
+    const futureLinePts = histCount > 0 ? incPts.slice(Math.max(0, histCount - 1)) : incPts
+    const curve = smoothCurvePath(histLinePts)
+    const forecastCurve = futureData.length > 0 ? smoothCurvePath(futureLinePts) : ""
+    const area = histLinePts.length
+      ? `${curve} L ${histLinePts[histLinePts.length - 1]?.x} ${CHART_BOTTOM} L ${histLinePts[0]?.x} ${CHART_BOTTOM} Z`
       : ""
-    return { plotW, plotH, incPts, curve, area, barW }
-  }, [axis.maxVal, data])
+    const forecastDividerX = futureData.length > 0 && histCount > 0 ? +(slotW * histCount).toFixed(1) : null
+    const goalY = goalExpense && goalExpense > 0 ? +(CHART_BOTTOM - (goalExpense / axis.maxVal) * plotH).toFixed(1) : null
+    const limitY = limitExpense && limitExpense > 0 ? +(CHART_BOTTOM - (limitExpense / axis.maxVal) * plotH).toFixed(1) : null
+    return { plotW, plotH, incPts, curve, forecastCurve, area, barW, forecastDividerX, goalY, limitY }
+  }, [axis.maxVal, data, futureData.length, goalExpense, histCount, limitExpense])
 
   function indexAt(clientX: number) {
     const container = containerRef.current
@@ -114,7 +147,8 @@ export function ComboChart({
 
   function selectAt(clientX: number) {
     const idx = indexAt(clientX)
-    const label = idx == null ? undefined : layout.incPts[idx]?.d.label
+    if (idx == null || idx >= histCount) return
+    const label = layout.incPts[idx]?.d.label
     if (label) onSelectMonth?.(label)
   }
 
@@ -153,6 +187,21 @@ export function ComboChart({
           >
             <span className="h-0.5 w-3 bg-accent-green" />Income
           </button>
+          {onToggleForecast ? (
+            <button
+              type="button"
+              aria-pressed={Boolean(showForecast)}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-xs font-medium transition-colors",
+                showForecast
+                  ? "border-accent-orange/60 bg-accent-orange/15 text-accent-orange"
+                  : "border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:text-white"
+              )}
+              onClick={onToggleForecast}
+            >
+              <span>+3M Forecast</span>
+            </button>
+          ) : null}
         </div>
       </div>
       <div ref={containerRef} className="relative mt-4 w-full select-none">
@@ -218,6 +267,42 @@ export function ComboChart({
                     />
                   )
                 })}
+                {layout.goalY !== null ? (
+                  <line
+                    x1={0}
+                    y1={layout.goalY}
+                    x2={PLOT_W}
+                    y2={layout.goalY}
+                    stroke="#e59960"
+                    strokeOpacity="0.55"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 4"
+                  />
+                ) : null}
+                {layout.limitY !== null && layout.limitY !== layout.goalY ? (
+                  <line
+                    x1={0}
+                    y1={layout.limitY}
+                    x2={PLOT_W}
+                    y2={layout.limitY}
+                    stroke="#f07178"
+                    strokeOpacity="0.45"
+                    strokeWidth="1.2"
+                    strokeDasharray="3 4"
+                  />
+                ) : null}
+                {layout.forecastDividerX !== null ? (
+                  <line
+                    x1={layout.forecastDividerX}
+                    y1={CHART_TOP}
+                    x2={layout.forecastDividerX}
+                    y2={CHART_BOTTOM}
+                    stroke="#e59960"
+                    strokeOpacity="0.45"
+                    strokeWidth="1.2"
+                    strokeDasharray="3 3"
+                  />
+                ) : null}
                 {showBars
                   ? layout.incPts.map((pt, idx) => {
                       const selected = selectedLabel === pt.d.label
@@ -230,9 +315,10 @@ export function ComboChart({
                           width={pt.barW}
                           height={pt.expH}
                           rx="4"
-                          fill="url(#cbExpGrad)"
+                          fill={pt.isForecast ? "rgba(240, 113, 120, 0.14)" : "url(#cbExpGrad)"}
                           stroke={selected ? "#e59960" : "#f07178"}
                           strokeWidth={selected ? 2 : 1}
+                          strokeDasharray={pt.isForecast ? "3 3" : undefined}
                           style={{ animationDelay: `${idx * 30}ms` }}
                         />
                       )
@@ -242,8 +328,20 @@ export function ComboChart({
                   <>
                     <path d={layout.area} fill="url(#cbIncArea)" />
                     <path className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
+                    {layout.forecastCurve ? (
+                      <path d={layout.forecastCurve} fill="none" stroke="#68d391" strokeOpacity="0.7" strokeWidth="2.2" strokeDasharray="4 4" strokeLinecap="round" />
+                    ) : null}
                     {layout.incPts.map((pt) => (
-                      <circle key={`${pt.d.label}-dot`} cx={pt.x} cy={pt.y} r="3.8" fill="#16181d" stroke="#68d391" strokeWidth="2" />
+                      <circle
+                        key={`${pt.d.label}-dot`}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={pt.isForecast ? "3.2" : "3.8"}
+                        fill="#16181d"
+                        stroke="#68d391"
+                        strokeOpacity={pt.isForecast ? 0.75 : 1}
+                        strokeWidth="2"
+                      />
                     ))}
                   </>
                 ) : null}
@@ -281,14 +379,18 @@ export function ComboChart({
                 <button
                   key={`${pt.d.label}-lbl`}
                   type="button"
-                  aria-label={`Show expenses for ${comboMonthTitle(pt.d.label)}`}
+                  disabled={pt.isForecast}
+                  aria-label={pt.isForecast ? `Forecast ${comboMonthTitle(pt.d.label)}` : `Show expenses for ${comboMonthTitle(pt.d.label)}`}
                   style={{ left: `${(pt.x / PLOT_W) * 100}%` }}
                   className={cn(
-                    "absolute top-0 -translate-x-1/2 cursor-pointer whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
+                    "absolute top-0 -translate-x-1/2 whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
+                    pt.isForecast ? "cursor-default text-accent-orange/75" : "cursor-pointer",
                     xAxis.mode === "digit" ? "text-[11px]" : "text-[10px]",
-                    selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]"
+                    !pt.isForecast && (selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]")
                   )}
-                  onClick={() => onSelectMonth?.(pt.d.label)}
+                  onClick={() => {
+                    if (!pt.isForecast) onSelectMonth?.(pt.d.label)
+                  }}
                 >
                   {xAxis.tickLabels[idx] ?? pt.d.label}
                 </button>
@@ -301,7 +403,12 @@ export function ComboChart({
             className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
             style={{ top: 8, left: hover.leftPx }}
           >
-            <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">{comboMonthTitle(hovered.d.label)}</div>
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
+              <span>{comboMonthTitle(hovered.d.label)}</span>
+              {hovered.isForecast ? (
+                <span className="rounded badge-orange px-1.5 py-0.2 text-[9px]">Forecast</span>
+              ) : null}
+            </div>
             <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-[#e2e8f0]"><span className="h-2 w-2 rounded-full bg-accent-green" />Income</span>

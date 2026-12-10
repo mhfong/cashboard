@@ -28,8 +28,9 @@ import {
   type TransactionRow,
 } from "@/os/supabase-map.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
+import { normalizeBudgetPlan } from "@/os/budget-plan.ts"
 import { compareTransactionsNewestFirst } from "@/os/tx-list.ts"
-import type { CreditCard, LedgerAccount, OctopusPoolConfig, RegularExpense, Transaction } from "@/os/types.ts"
+import type { BudgetPlan, CreditCard, LedgerAccount, OctopusPoolConfig, RegularExpense, Transaction } from "@/os/types.ts"
 
 export type LedgerSnapshot = {
   accounts: LedgerAccount[]
@@ -272,25 +273,47 @@ export function parseRegularExpensesMeta(meta: unknown): RegularExpense[] | null
   return normalizeRegularExpenses(raw)
 }
 
+export function parseBudgetPlanMeta(meta: unknown): BudgetPlan | null {
+  if (!meta || typeof meta !== "object") return null
+  if (!("budget_plan" in meta)) return null
+  const raw = (meta as Record<string, unknown>).budget_plan
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  return normalizeBudgetPlan(raw)
+}
+
 export async function fetchRemoteUserPreferences(): Promise<{
   dismissedPendingKeys: string[] | null
   hideAmounts: boolean | null
   octopusConfig: OctopusPoolConfig | null
   regularExpenses: RegularExpense[] | null
+  budgetPlan: BudgetPlan | null
 }> {
   const supabase = getSupabase()
   if (!supabase) {
-    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null, regularExpenses: null }
+    return {
+      dismissedPendingKeys: null,
+      hideAmounts: null,
+      octopusConfig: null,
+      regularExpenses: null,
+      budgetPlan: null,
+    }
   }
   const { data, error } = await supabase.auth.getUser()
   if (error || !data.user) {
-    return { dismissedPendingKeys: null, hideAmounts: null, octopusConfig: null, regularExpenses: null }
+    return {
+      dismissedPendingKeys: null,
+      hideAmounts: null,
+      octopusConfig: null,
+      regularExpenses: null,
+      budgetPlan: null,
+    }
   }
   return {
     dismissedPendingKeys: parseDismissedPendingKeysMeta(data.user.user_metadata),
     hideAmounts: parseHideAmountsMeta(data.user.user_metadata),
     octopusConfig: parseOctopusConfigMeta(data.user.user_metadata),
     regularExpenses: parseRegularExpensesMeta(data.user.user_metadata),
+    budgetPlan: parseBudgetPlanMeta(data.user.user_metadata),
   }
 }
 
@@ -328,6 +351,17 @@ export async function persistRemoteRegularExpenses(expenses: readonly RegularExp
   const { error } = await supabase.auth.updateUser({
     data: {
       regular_expenses: normalizeRegularExpenses(expenses),
+    },
+  })
+  return !error
+}
+
+export async function persistRemoteBudgetPlan(plan: BudgetPlan): Promise<boolean> {
+  const supabase = getSupabase()
+  if (!supabase) return false
+  const { error } = await supabase.auth.updateUser({
+    data: {
+      budget_plan: normalizeBudgetPlan(plan),
     },
   })
   return !error

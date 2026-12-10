@@ -1,13 +1,16 @@
+import { useMemo } from "react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
+import { CategoryBudgetModal } from "@/components/os/CategoryBudgetModal.tsx"
 import { ComboChart } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
+import { SavingsProjection } from "@/components/os/SavingsProjection.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { computeKpiDeltas } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
-import type { KpiId, KpiValues } from "@/os/types.ts"
+import type { KpiId, KpiValues, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
 const KPI_META: Record<KpiId, { label: string; badge: string; icon: string; valueKey: keyof KpiValues; valueClass?: string }> = {
@@ -23,6 +26,17 @@ export function DashboardPage() {
   const os = useOs()
   const selectedComboLabel = yearMonthToComboLabel(os.catMonthlyHistory[os.catMonthIndex]?.key ?? "")
   const kpiDeltas = computeKpiDeltas(os.kpis, os.transactions, os.todayISO)
+  const proj = os.projection
+
+  const forecastPoints: MonthlyPoint[] = useMemo(
+    () =>
+      proj.points.slice(1, 4).map((pt) => ({
+        label: pt.label,
+        income: proj.projectedMonthlyIncome,
+        expense: proj.totalGoalExpense,
+      })),
+    [proj.points, proj.projectedMonthlyIncome, proj.totalGoalExpense]
+  )
 
   function selectPieMonth(label: string) {
     const key = comboLabelToYearMonth(label)
@@ -68,11 +82,22 @@ export function DashboardPage() {
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-2.5 flex items-center gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
-                  <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
-                    {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
-                  </span>
-                  <span className="truncate text-[#64748b]">30d</span>
+                <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
+                      {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
+                    </span>
+                    <span className="truncate text-[#64748b]">30d</span>
+                  </div>
+                  {id === "monthly-saving" ? (
+                    <span className="truncate font-mono text-[10px] text-accent-green/90 tabular-nums">
+                      Plan {proj.projectedMonthlySavingGoal >= 0 ? "+" : ""}{formatHkdInt(proj.projectedMonthlySavingGoal)}
+                    </span>
+                  ) : id === "monthly-expense" ? (
+                    <span className="truncate font-mono text-[10px] text-[#94a3b8] tabular-nums">
+                      Target {formatHkdInt(proj.totalGoalExpense)}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -90,9 +115,22 @@ export function DashboardPage() {
         onToggleLine={() => os.setShowComboLine((v) => !v)}
         selectedLabel={selectedComboLabel}
         onSelectMonth={selectPieMonth}
+        todayISO={os.todayISO}
+        goalExpense={proj.totalGoalExpense}
+        limitExpense={proj.totalLimitExpense}
+        forecastPoints={forecastPoints}
+        showForecast={os.showComboForecast}
+        onToggleForecast={() => os.setShowComboForecast((v) => !v)}
       />
       <CategoryBreakdown />
+      <SavingsProjection />
       <FinancialCalendar />
+      {os.budgetModal ? (
+        <CategoryBudgetModal
+          focusCategoryKey={os.budgetModal.focusCategoryKey}
+          onClose={() => os.setBudgetModal(null)}
+        />
+      ) : null}
     </main>
   )
 }
