@@ -243,6 +243,7 @@ export type CategoryBudget = {
   goal: number | null
   limit: number | null
   fixedEstimate: number | null
+  rolloverMonths?: number
 }
 
 export type IncomeAssumptionMode = "auto" | "custom"

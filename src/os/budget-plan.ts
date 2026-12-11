@@ -14,11 +14,22 @@ import type {
 } from "@/os/types.ts"
 
 export const DEFAULT_FIXED_CATEGORY_KEYS = new Set(["Home", "Bills", "Tax", "Transport"])
+export const DEFAULT_ROLLOVER_MONTHS = 3
 
 const NON_LINEAR_PACE_KEYS = new Set(["Home", "Bills", "Tax", "Transport", "Travel"])
 
 export function defaultModeForCategory(categoryKey: string): CategoryBudgetMode {
   return DEFAULT_FIXED_CATEGORY_KEYS.has(canonicalCategory(categoryKey)) ? "fixed" : "budget"
+}
+
+export function resolveRolloverMonths(budget: Pick<CategoryBudget, "mode" | "rolloverMonths">): number {
+  if (budget.mode !== "budget") return 0
+  if (budget.rolloverMonths === undefined || budget.rolloverMonths === null) {
+    return DEFAULT_ROLLOVER_MONTHS
+  }
+  const num = Number(budget.rolloverMonths)
+  if (!Number.isFinite(num) || num < 0) return DEFAULT_ROLLOVER_MONTHS
+  return Math.min(12, Math.trunc(num))
 }
 
 export function createEmptyBudgetPlan(): BudgetPlan {
@@ -56,7 +67,20 @@ export function normalizeCategoryBudget(
     limit = goal
   }
   const fixedEstimate = cleanNonNegativeAmount(rec.fixedEstimate)
-  return { mode, goal, limit, fixedEstimate }
+  const rawRollover = rec.rolloverMonths
+  let rolloverMonths: number | undefined
+  if (mode === "budget" && rawRollover !== undefined && rawRollover !== null) {
+    const parsed = Number(rawRollover)
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      const clamped = Math.min(12, Math.trunc(parsed))
+      if (clamped !== DEFAULT_ROLLOVER_MONTHS) {
+        rolloverMonths = clamped
+      }
+    }
+  }
+  return rolloverMonths !== undefined
+    ? { mode, goal, limit, fixedEstimate, rolloverMonths }
+    : { mode, goal, limit, fixedEstimate }
 }
 
 export function normalizeBudgetPlan(raw: unknown): BudgetPlan {
@@ -75,7 +99,8 @@ export function normalizeBudgetPlan(raw: unknown): BudgetPlan {
         isDefaultMode &&
         normalized.goal === null &&
         normalized.limit === null &&
-        normalized.fixedEstimate === null
+        normalized.fixedEstimate === null &&
+        normalized.rolloverMonths === undefined
       ) {
         continue
       }
@@ -113,6 +138,10 @@ export type CategoryEvaluation = {
   status: CategoryHealthStatus
   goal: number | null
   limit: number | null
+  baseGoal: number | null
+  baseLimit: number | null
+  rollover: number
+  rolloverMonths: number
   fixedEstimate: number | null
   effectiveFixed: number
   /** Percentage of spent vs primary reference (goal if set, else limit, else avg). Null when denominator is 0 and spent > 0. */
@@ -135,17 +164,45 @@ export function regularFloorByCategory(
   return out
 }
 
+export function computeCategoryRollover(input: {
+  categoryId: string
+  budget: CategoryBudget
+  history: readonly MonthHistory[]
+  monthKey: string
+}): number {
+  if (input.budget.mode !== "budget" || input.budget.goal === null || input.budget.goal <= 0) {
+    return 0
+  }
+  const windowMonths = resolveRolloverMonths(input.budget)
+  if (windowMonths <= 0) return 0
+
+  const priorMonths = input.history
+    .filter((m) => m.key < input.monthKey)
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-windowMonths)
+
+  let carry = 0
+  for (const m of priorMonths) {
+    const mSpent = Math.max(0, Number(m.spentById[input.categoryId]) || 0)
+    const mAvailable = roundCents(input.budget.goal + carry)
+    carry = Math.max(0, roundCents(mAvailable - mSpent))
+  }
+  return carry
+}
+
 export function evaluateCategoryStatus(input: {
   categoryKey: string
   spent: number
   monthlyAvg: number
   recentAvg?: number
   regularFloor?: number
+  rollover?: number
   budget: CategoryBudget
 }): CategoryEvaluation {
   const spent = Math.max(0, Number(input.spent) || 0)
   const avgRef = Math.max(0, Number(input.recentAvg ?? input.monthlyAvg) || 0)
   const regFloor = Math.max(0, Number(input.regularFloor) || 0)
+  const rolloverMonths = resolveRolloverMonths(input.budget)
 
   if (input.budget.mode === "fixed") {
     const effectiveFixed =
@@ -168,6 +225,10 @@ export function evaluateCategoryStatus(input: {
       status: "fixed",
       goal: null,
       limit: null,
+      baseGoal: null,
+      baseLimit: null,
+      rollover: 0,
+      rolloverMonths: 0,
       fixedEstimate: input.budget.fixedEstimate,
       effectiveFixed,
       ratioPct,
@@ -177,8 +238,8 @@ export function evaluateCategoryStatus(input: {
     }
   }
 
-  const { goal, limit } = input.budget
-  const isConfigured = goal !== null || limit !== null
+  const { goal: baseGoal, limit: baseLimit } = input.budget
+  const isConfigured = baseGoal !== null || baseLimit !== null
 
   if (!isConfigured) {
     const ratio = avgRef > 0 ? (spent / avgRef) * 100 : 0
@@ -189,6 +250,10 @@ export function evaluateCategoryStatus(input: {
       status: avgRef > 0 ? status : "unset",
       goal: null,
       limit: null,
+      baseGoal: null,
+      baseLimit: null,
+      rollover: 0,
+      rolloverMonths,
       fixedEstimate: null,
       effectiveFixed: 0,
       ratioPct: avgRef > 0 ? Math.round(ratio) : spent === 0 ? 0 : null,
@@ -197,6 +262,13 @@ export function evaluateCategoryStatus(input: {
       isConfigured: false,
     }
   }
+
+  const rollover =
+    baseGoal !== null && baseGoal > 0 && rolloverMonths > 0
+      ? Math.max(0, roundCents(Number(input.rollover) || 0))
+      : 0
+  const goal = baseGoal !== null ? roundCents(baseGoal + rollover) : null
+  const limit = baseLimit !== null ? roundCents(baseLimit + rollover) : null
 
   let status: CategoryHealthStatus = "ok"
   if (goal !== null && limit !== null) {
@@ -240,6 +312,10 @@ export function evaluateCategoryStatus(input: {
     status,
     goal,
     limit,
+    baseGoal,
+    baseLimit,
+    rollover,
+    rolloverMonths,
     fixedEstimate: null,
     effectiveFixed: 0,
     ratioPct,
@@ -593,19 +669,28 @@ export function buildProjectionSummary(input: {
 
     const goalCost = budget.goal ?? budget.limit ?? recentAvg
     const limitCost = budget.limit ?? budget.goal ?? recentAvg
+    const rollover = computeCategoryRollover({
+      categoryId: cat.id,
+      budget,
+      history: catMonthlyHistory,
+      monthKey: curYM,
+    })
+    const effectiveGoal = budget.goal !== null ? roundCents(budget.goal + rollover) : null
+    const effectiveLimit = budget.limit !== null ? roundCents(budget.limit + rollover) : null
+    const effectiveGoalCost = roundCents(goalCost + rollover)
     totalFlexGoal += goalCost
     totalFlexLimit += limitCost
 
     if (NON_LINEAR_PACE_KEYS.has(key)) {
-      eomPaceExpense += Math.max(spentMTD + remainingRegular, goalCost)
+      eomPaceExpense += Math.max(spentMTD + remainingRegular, effectiveGoalCost)
     } else {
       const runRate = (spentMTD / elapsedDays) * daysInMonth
-      const blended = paceWeight * runRate + (1 - paceWeight) * goalCost
+      const blended = paceWeight * runRate + (1 - paceWeight) * effectiveGoalCost
       eomPaceExpense += Math.max(spentMTD, blended)
     }
 
-    if (budget.limit !== null && spentMTD > budget.limit) {
-      const over = roundCents(spentMTD - budget.limit)
+    if (effectiveLimit !== null && spentMTD > effectiveLimit) {
+      const over = roundCents(spentMTD - effectiveLimit)
       leverCandidates.push({
         categoryKey: key,
         title: `${cat.name} over limit`,
@@ -623,8 +708,8 @@ export function buildProjectionSummary(input: {
         tone: "green",
         priority: horizonDiff,
       })
-    } else if (budget.goal !== null && spentMTD > budget.goal) {
-      const over = roundCents(spentMTD - budget.goal)
+    } else if (effectiveGoal !== null && spentMTD > effectiveGoal) {
+      const over = roundCents(spentMTD - effectiveGoal)
       leverCandidates.push({
         categoryKey: key,
         title: `${cat.name} over goal`,

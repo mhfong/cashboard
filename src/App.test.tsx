@@ -1419,6 +1419,28 @@ describe("CashBoard shell", () => {
     expect(foodLimitInput.value).toBe("6300")
   })
 
+  it("applies 3-month goal rollover by default and lets user toggle it off per category", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_budget_plan_v1:local")
+    renderAt("/dashboard")
+
+    const cardsRow = document.querySelector('[data-cat-id="cat-cards"]') as HTMLElement
+    expect(within(cardsRow).getByText(/\+HK\$ 750 3M rollover/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
+    const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
+    const rollBtn = within(dialog).getByRole("button", { name: "Cycle Card Collecting rollover window" })
+    expect(rollBtn).toHaveTextContent("Roll 3M")
+    // Cycle 3M -> 6M -> Off
+    await user.click(rollBtn)
+    expect(rollBtn).toHaveTextContent("Roll 6M")
+    await user.click(rollBtn)
+    expect(rollBtn).toHaveTextContent("Roll Off")
+
+    await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
+    expect(within(document.querySelector('[data-cat-id="cat-cards"]') as HTMLElement).queryByText(/rollover/)).not.toBeInTheDocument()
+  })
+
   it("requires holding 2s on a category card before dragging and reordering in edit mode", async () => {
     const user = userEvent.setup()
     window.localStorage.removeItem("cashboard_cat_order_v1")
