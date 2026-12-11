@@ -5,12 +5,14 @@ import { CategoryIcon } from "@/os/BrandMark.tsx"
 import {
   buildProjectionSummary,
   computeMaxFlexPool,
+  DEFAULT_ROLLOVER_MONTHS,
   distributeMaxPool,
   floorTo100,
   normalizeBudgetPlan,
   recentCategoryAvgMap,
   regularFloorByCategory,
   resolveCategoryBudget,
+  resolveRolloverMonths,
   roundTo100,
   scaleLimitsToFit,
 } from "@/os/budget-plan.ts"
@@ -27,9 +29,17 @@ type RowDraft = {
   goal: string
   limit: string
   fixedEstimate: string
+  rolloverMonths: number
 }
 
 const STEP_HKD = 100
+const ROLLOVER_OPTIONS = [3, 6, 0, 1] as const
+
+function nextRolloverWindow(current: number): number {
+  const idx = ROLLOVER_OPTIONS.indexOf(current as (typeof ROLLOVER_OPTIONS)[number])
+  if (idx < 0) return DEFAULT_ROLLOVER_MONTHS
+  return ROLLOVER_OPTIONS[(idx + 1) % ROLLOVER_OPTIONS.length] ?? DEFAULT_ROLLOVER_MONTHS
+}
 
 function parseOptionalInput(raw: string): number | null {
   const trimmed = raw.trim()
@@ -107,6 +117,8 @@ export function CategoryBudgetModal({
         limit: resolved.limit !== null ? String(resolved.limit) : "",
         fixedEstimate:
           resolved.fixedEstimate !== null ? String(resolved.fixedEstimate) : "",
+        rolloverMonths:
+          resolved.mode === "budget" ? resolveRolloverMonths(resolved) : DEFAULT_ROLLOVER_MONTHS,
       }
     }
     return initial
@@ -148,6 +160,9 @@ export function CategoryBudgetModal({
         goal: row.mode === "budget" ? g : null,
         limit: row.mode === "budget" ? (g !== null && l !== null && l < g ? g : l) : null,
         fixedEstimate: row.mode === "fixed" ? f : null,
+        ...(row.mode === "budget" && row.rolloverMonths !== DEFAULT_ROLLOVER_MONTHS
+          ? { rolloverMonths: row.rolloverMonths }
+          : {}),
       }
     }
     return normalizeBudgetPlan({
@@ -383,6 +398,9 @@ export function CategoryBudgetModal({
               : snappedLimit
             : null,
         fixedEstimate: cat.mode === "fixed" && cat.fixedEstimate !== null ? roundTo100(cat.fixedEstimate) : null,
+        ...(cat.mode === "budget" && cat.rolloverMonths !== undefined
+          ? { rolloverMonths: cat.rolloverMonths }
+          : {}),
       }
     }
     const snappedPlan = normalizeBudgetPlan({
@@ -731,6 +749,28 @@ export function CategoryBudgetModal({
                       </div>
 
                       <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label={`Cycle ${cat.name} rollover window`}
+                          title={
+                            row.rolloverMonths > 0
+                              ? `Roll over unused goal up to ${row.rolloverMonths} months (click to change)`
+                              : "Rollover off (click to enable)"
+                          }
+                          className={cn(
+                            "shrink-0 cursor-pointer rounded-md border px-2 py-1 font-mono text-[10px] transition-colors",
+                            row.rolloverMonths > 0
+                              ? "border-accent-green/35 bg-accent-green/10 text-accent-green hover:bg-accent-green/20"
+                              : "border-subtle bg-elevated text-[#64748b] hover:border-strong hover:text-white"
+                          )}
+                          onClick={() =>
+                            updateRow(key, {
+                              rolloverMonths: nextRolloverWindow(row.rolloverMonths),
+                            })
+                          }
+                        >
+                          {row.rolloverMonths > 0 ? `Roll ${row.rolloverMonths}M` : "Roll Off"}
+                        </button>
                         <button
                           type="button"
                           aria-pressed={isLocked}

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router"
 import { Check, Eye, EyeOff, SquarePen, Target } from "lucide-react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import {
+  computeCategoryRollover,
   evaluateCategoryStatus,
   recentCategoryAvgMap,
   regularFloorByCategory,
@@ -129,17 +130,25 @@ export function CategoryBreakdown() {
   )
 
   const items: PieItem[] = useMemo(() => {
+    const activeMonthKey = month?.key ?? os.todayISO.slice(0, 7)
     if (isExpense) {
       return cats.map((cat) => {
         const key = canonicalCategory(cat.categoryKey)
         const meta = categoryMeta(key)
         const budget = resolveCategoryBudget(key, os.budgetPlan)
+        const rollover = computeCategoryRollover({
+          categoryId: cat.id,
+          budget,
+          history,
+          monthKey: activeMonthKey,
+        })
         const evaluation = evaluateCategoryStatus({
           categoryKey: key,
           spent: cat.spent,
           monthlyAvg: cat.monthlyAvg,
           recentAvg: recentAvgByKey[key] ?? cat.monthlyAvg,
           regularFloor: regFloors[key] ?? 0,
+          rollover,
           budget,
         })
         return {
@@ -154,8 +163,8 @@ export function CategoryBreakdown() {
         }
       })
     }
-    return monthCategoryIncome(os.transactions, month?.key ?? "2026-11")
-  }, [cats, isExpense, month?.key, os.budgetPlan, os.transactions, recentAvgByKey, regFloors])
+    return monthCategoryIncome(os.transactions, activeMonthKey)
+  }, [cats, history, isExpense, month?.key, os.budgetPlan, os.todayISO, os.transactions, recentAvgByKey, regFloors])
 
   const visibleItems = useMemo(
     () => items.filter((item) => !hidden.has(item.id)),
@@ -770,15 +779,21 @@ export function CategoryBreakdown() {
                     <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b] tabular-nums">
                       <span
                         className={cn(
+                          "truncate",
                           isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-[#64748b]"
                         )}
                       >
                         {subLeftText}
+                        {ev && ev.rollover > 0 ? (
+                          <span className="ml-1.5 text-accent-green">
+                            (+{formatHkdInt(ev.rollover)} {ev.rolloverMonths}M rollover)
+                          </span>
+                        ) : null}
                       </span>
                       {!editing && !isFixed && !ev?.isConfigured ? (
                         <button
                           type="button"
-                          className="cursor-pointer text-accent-orange hover:underline"
+                          className="shrink-0 cursor-pointer text-accent-orange hover:underline"
                           onClick={(e) => {
                             e.stopPropagation()
                             os.setBudgetModal({ focusCategoryKey: item.categoryKey })

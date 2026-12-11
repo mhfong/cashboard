@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   autoFillFlexCategories,
   buildProjectionSummary,
+  computeCategoryRollover,
   computeMaxFlexPool,
   createEmptyBudgetPlan,
   distributeMaxPool,
@@ -217,5 +218,39 @@ describe("budget-plan", () => {
     // Current cash is not double-counted with full month salary
     expect(cashSummary.points[0]!.goalValue).toBeLessThanOrEqual(68400)
     expect(cashSummary.points[6]!.goalValue).toBeGreaterThan(68400)
+  })
+
+  it("rolls over unused goal across a 3-month default window and respects rolloverMonths=0", () => {
+    const budget = { mode: "budget" as const, goal: 2000, limit: 2500, fixedEstimate: null }
+    // Aug: 2000 - 1200 = +800; Sep: 2800 - 2150 = +650; Oct: 2650 - 1900 = +750
+    const rollover3m = computeCategoryRollover({
+      categoryId: "cat-cards",
+      budget,
+      history: CAT_MONTHLY_HISTORY,
+      monthKey: "2026-11",
+    })
+    expect(rollover3m).toBe(750)
+
+    const ev = evaluateCategoryStatus({
+      categoryKey: "Card Collecting",
+      spent: 2300,
+      monthlyAvg: 1800,
+      rollover: rollover3m,
+      budget,
+    })
+    expect(ev.rollover).toBe(750)
+    expect(ev.rolloverMonths).toBe(3)
+    expect(ev.baseGoal).toBe(2000)
+    expect(ev.goal).toBe(2750)
+    expect(ev.limit).toBe(3250)
+    expect(ev.status).toBe("ok")
+
+    const rolloverOff = computeCategoryRollover({
+      categoryId: "cat-cards",
+      budget: { ...budget, rolloverMonths: 0 },
+      history: CAT_MONTHLY_HISTORY,
+      monthKey: "2026-11",
+    })
+    expect(rolloverOff).toBe(0)
   })
 })
