@@ -147,9 +147,21 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("CHK + SAV")).not.toBeInTheDocument()
 
     const sidebar = mix.closest("aside") as HTMLElement
-    expect(sidebar).toHaveClass("lg:sticky", "lg:top-0", "lg:self-start")
+    expect(sidebar).toHaveClass("lg:sticky", "lg:top-0", "lg:self-start", "lg:w-[68px]")
+    expect(sidebar).toHaveAttribute("data-sidebar-expanded", "false")
     expect(sidebar.parentElement).toHaveClass("overflow-x-clip")
     expect(sidebar.parentElement).not.toHaveClass("overflow-x-hidden")
+
+    const expandBtn = within(sidebar).getByRole("button", { name: "Expand sidebar" })
+    expect(expandBtn).toHaveAttribute("aria-expanded", "false")
+    await user.click(expandBtn)
+    expect(sidebar).toHaveClass("lg:w-[240px]")
+    expect(sidebar).toHaveAttribute("data-sidebar-expanded", "true")
+    const minimizeBtn = within(sidebar).getByRole("button", { name: "Minimize sidebar" })
+    expect(minimizeBtn).toHaveAttribute("aria-expanded", "true")
+    await user.click(minimizeBtn)
+    expect(sidebar).toHaveClass("lg:w-[68px]")
+    expect(sidebar).toHaveAttribute("data-sidebar-expanded", "false")
 
     await user.hover(within(mix).getByTestId("net-balance-bar"))
     const tip = screen.getByRole("tooltip")

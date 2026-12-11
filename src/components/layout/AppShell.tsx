@@ -25,6 +25,7 @@ export function AppShell() {
     signOut,
   } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [sidebarExpanded, setSidebarExpanded] = useState(false)
 
   useEffect(() => {
     function isEditableTarget(target: EventTarget | null): boolean {
@@ -67,6 +68,8 @@ export function AppShell() {
         />
       ) : null}
       <Sidebar
+        expanded={sidebarExpanded}
+        onToggleExpand={() => setSidebarExpanded((prev) => !prev)}
         className={menuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         onNavigate={() => {
           resetPageFilters()
