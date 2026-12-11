@@ -13,7 +13,7 @@ function canStartPull(target: EventTarget | null): boolean {
   if (scrollTop > 0) return false
 
   let el = target instanceof Element ? target : null
-  if (el?.closest('[role="dialog"], [aria-modal="true"], input, textarea, select')) {
+  if (el?.closest('[role="dialog"], [aria-modal="true"], input, textarea, select, [data-cat-holding="true"], [data-cat-dragging="true"]')) {
     return false
   }
   while (el && el !== document.body) {
