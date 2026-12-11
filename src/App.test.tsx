@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HashRouter, MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
@@ -98,16 +98,21 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
     expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
 
-    // Touch/pointer drag on the grip handle reorders categories on mobile devices
-    const foodGrip = screen.getByRole("button", { name: "Drag to reorder Food" })
+    // Touch/pointer hold 2s on the category card reorders categories on mobile devices
+    const foodCard = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
     const cardsRow = document.querySelector('[data-cat-id="cat-cards"]') as HTMLElement
     const origElementFromPoint = document.elementFromPoint
     document.elementFromPoint = () => cardsRow
+    vi.useFakeTimers()
     try {
-      fireEvent.pointerDown(foodGrip, { pointerType: "touch", clientX: 20, clientY: 20 })
+      fireEvent.pointerDown(foodCard, { button: 0, pointerType: "touch", clientX: 20, clientY: 20 })
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
       fireEvent.pointerMove(window, { pointerType: "touch", clientX: 20, clientY: 90 })
       fireEvent.pointerUp(window, { pointerType: "touch", clientX: 20, clientY: 90 })
     } finally {
+      vi.useRealTimers()
       document.elementFromPoint = origElementFromPoint
     }
     const orderedIds = Array.from(document.querySelectorAll("[data-cat-id]")).map((el) => el.getAttribute("data-cat-id"))
@@ -1376,5 +1381,55 @@ describe("CashBoard shell", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
     const projSection = screen.getByRole("region", { name: "Savings and Expense Projection" })
     expect(within(projSection).getByText(/Min floor: HK\$ 21,650\/mo/)).toBeInTheDocument()
+  })
+
+  it("requires holding 2s on a category card before dragging and reordering in edit mode", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_cat_order_v1")
+    renderAt("/dashboard")
+
+    await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
+
+    const foodCard = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
+    const travelCard = document.querySelector('[data-cat-id="cat-travel"]') as HTMLElement
+    expect(foodCard).toBeInTheDocument()
+    expect(travelCard).toBeInTheDocument()
+
+    vi.useFakeTimers()
+    try {
+      // Short press (< 2s) does not arm drag
+      fireEvent.pointerDown(foodCard, { button: 0, clientX: 10, clientY: 10 })
+      expect(foodCard).toHaveAttribute("data-cat-holding", "true")
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(foodCard).not.toHaveAttribute("data-cat-dragging", "true")
+      fireEvent.pointerUp(window)
+      expect(foodCard).not.toHaveAttribute("data-cat-holding")
+
+      // Hold full 2000ms -> arms drag, then move over Travel and release to reorder
+      const origElementFromPoint = document.elementFromPoint
+      document.elementFromPoint = vi.fn(() => travelCard)
+      try {
+        fireEvent.pointerDown(foodCard, { button: 0, clientX: 10, clientY: 10 })
+        act(() => {
+          vi.advanceTimersByTime(2000)
+        })
+        expect(foodCard).toHaveAttribute("data-cat-dragging", "true")
+
+        fireEvent.pointerMove(window, { clientX: 10, clientY: 120 })
+        expect(travelCard).toHaveClass("cat-drag-over")
+
+        fireEvent.pointerUp(window)
+        const orderedIds = [...document.querySelectorAll("[data-cat-id]")].map((el) =>
+          el.getAttribute("data-cat-id")
+        )
+        expect(orderedIds.indexOf("cat-food")).toBeGreaterThan(orderedIds.indexOf("cat-cards"))
+      } finally {
+        document.elementFromPoint = origElementFromPoint
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

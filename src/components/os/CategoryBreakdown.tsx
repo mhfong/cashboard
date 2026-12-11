@@ -61,6 +61,7 @@ export function CategoryBreakdown() {
   const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
   const [tooltip, setTooltip] = useState<{ x: number; y: number; item: PieItem } | null>(null)
   const [editing, setEditing] = useState(false)
+  const [holdId, setHoldId] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const suppressClick = useRef(false)
@@ -68,14 +69,42 @@ export function CategoryBreakdown() {
 
   useEffect(() => () => touchCleanupRef.current?.(), [])
 
-  function startTouchDrag(sourceId: string) {
+  function startHoldDrag(sourceId: string, startX: number, startY: number) {
     touchCleanupRef.current?.()
-    suppressClick.current = true
-    setDragId(sourceId)
+    setHoldId(sourceId)
+    let armed = false
     let latestOverId: string | null = null
 
-    const onMove = (event: PointerEvent) => {
-      const targetEl = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-cat-id]")
+    const holdTimer = window.setTimeout(() => {
+      armed = true
+      suppressClick.current = true
+      setHoldId(null)
+      setDragId(sourceId)
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(15)
+      }
+    }, 2000)
+
+    const pointFromEvent = (event: PointerEvent | TouchEvent) => {
+      if ("touches" in event) {
+        const touch = event.touches[0] ?? event.changedTouches[0]
+        return touch ? { x: touch.clientX, y: touch.clientY } : null
+      }
+      return { x: event.clientX, y: event.clientY }
+    }
+
+    const onMove = (event: PointerEvent | TouchEvent) => {
+      const pt = pointFromEvent(event)
+      if (!pt) return
+      if (!armed) {
+        if (Math.hypot(pt.x - startX, pt.y - startY) > 8) {
+          cleanup()
+          setHoldId(null)
+        }
+        return
+      }
+      if (event.cancelable) event.preventDefault()
+      const targetEl = document.elementFromPoint(pt.x, pt.y)?.closest<HTMLElement>("[data-cat-id]")
       const targetId = targetEl?.dataset.catId ?? null
       const nextOver = targetId && targetId !== sourceId ? targetId : null
       if (nextOver !== latestOverId) {
@@ -85,25 +114,39 @@ export function CategoryBreakdown() {
     }
 
     const cleanup = () => {
+      window.clearTimeout(holdTimer)
       window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("touchmove", onMove)
       window.removeEventListener("pointerup", onEnd)
       window.removeEventListener("pointercancel", onEnd)
+      window.removeEventListener("touchend", onEnd)
+      window.removeEventListener("touchcancel", onEnd)
       touchCleanupRef.current = null
     }
 
-    const onEnd = (event: PointerEvent) => {
+    const onEnd = (event: PointerEvent | TouchEvent) => {
       cleanup()
-      if (event.type === "pointerup" && latestOverId && latestOverId !== sourceId) {
-        os.reorderCats(sourceId, latestOverId)
+      setHoldId(null)
+      if (armed) {
+        if (
+          (event.type === "pointerup" || event.type === "touchend") &&
+          latestOverId &&
+          latestOverId !== sourceId
+        ) {
+          os.reorderCats(sourceId, latestOverId)
+        }
+        setDragId(null)
+        setOverId(null)
+        window.setTimeout(() => { suppressClick.current = false }, 80)
       }
-      setDragId(null)
-      setOverId(null)
-      window.setTimeout(() => { suppressClick.current = false }, 40)
     }
 
     window.addEventListener("pointermove", onMove)
+    window.addEventListener("touchmove", onMove, { passive: false })
     window.addEventListener("pointerup", onEnd)
     window.addEventListener("pointercancel", onEnd)
+    window.addEventListener("touchend", onEnd)
+    window.addEventListener("touchcancel", onEnd)
     touchCleanupRef.current = cleanup
   }
 
@@ -607,6 +650,8 @@ export function CategoryBreakdown() {
                 <div
                   key={item.id}
                   data-cat-id={item.id}
+                  data-cat-holding={holdId === item.id ? "true" : undefined}
+                  data-cat-dragging={dragId === item.id ? "true" : undefined}
                   draggable={editing && isExpense}
                   style={{ ["--cat-color" as string]: item.color }}
                   className={cn(
@@ -615,11 +660,20 @@ export function CategoryBreakdown() {
                     isHovered && "is-hovered",
                     isSelected && "is-selected",
                     isHidden && "is-hidden-cat",
+                    holdId === item.id && "cat-holding",
                     dragId === item.id && "cat-dragging",
                     overId === item.id && "cat-drag-over"
                   )}
                   onMouseEnter={() => os.setPieHoveredId(item.id)}
                   onMouseLeave={() => { if (os.pieHoveredId === item.id) os.setPieHoveredId(null) }}
+                  onContextMenu={(event) => {
+                    if (editing && isExpense) event.preventDefault()
+                  }}
+                  onPointerDown={(event) => {
+                    if (!editing || !isExpense || event.button !== 0) return
+                    if ((event.target as HTMLElement).closest("button")) return
+                    startHoldDrag(item.id, event.clientX, event.clientY)
+                  }}
                   onClick={() => {
                     if (suppressClick.current) return
                     if (editing) {
@@ -633,6 +687,8 @@ export function CategoryBreakdown() {
                       event.preventDefault()
                       return
                     }
+                    touchCleanupRef.current?.()
+                    setHoldId(null)
                     setDragId(item.id)
                     suppressClick.current = true
                     event.dataTransfer.effectAllowed = "move"
@@ -660,18 +716,9 @@ export function CategoryBreakdown() {
                     <div className="flex min-w-0 items-center gap-2">
                       {editing && isExpense ? (
                         <span
-                          role="button"
-                          tabIndex={-1}
-                          aria-label={`Drag to reorder ${item.name}`}
-                          title="Drag to reorder"
-                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8] active:cursor-grabbing"
-                          onClick={(event) => event.stopPropagation()}
-                          onPointerDown={(event) => {
-                            if (event.pointerType === "mouse") return
-                            event.preventDefault()
-                            event.stopPropagation()
-                            startTouchDrag(item.id)
-                          }}
+                          aria-hidden="true"
+                          title="Hold 2s to drag and reorder"
+                          className="cat-grip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8]"
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
                             <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
@@ -807,7 +854,7 @@ export function CategoryBreakdown() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
             <span className="text-[#64748b]">
-              Toggle visibility · drag cards to reorder · at least one stays visible
+              Toggle visibility · hold 2s to drag &amp; reorder · at least one stays visible
             </span>
           ) : (
             <span />
