@@ -56,6 +56,7 @@ export function ComboChart({
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<HTMLDivElement>(null)
   const [plotWidth, setPlotWidth] = useState(0)
+  const [containerWidth, setContainerWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const axis = useMemo(() => {
     const peak = Math.max(
@@ -73,6 +74,8 @@ export function ComboChart({
     const sync = () => {
       const next = Math.round(el.getBoundingClientRect().width)
       if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
+      const cNext = Math.round(containerRef.current?.getBoundingClientRect().width ?? 0)
+      if (cNext > 0) setContainerWidth((prev) => (prev === cNext ? prev : cNext))
     }
     sync()
     if (typeof ResizeObserver === "undefined") {
@@ -152,7 +155,27 @@ export function ComboChart({
     if (label) onSelectMonth?.(label)
   }
 
-  const hovered = hover ? layout.incPts[hover.idx] : null
+  const selectedIdx = useMemo(() => {
+    if (!layout.incPts.length) return -1
+    if (selectedLabel) {
+      const match = layout.incPts.findIndex((pt) => pt.d.label === selectedLabel)
+      if (match >= 0) return match
+    }
+    return Math.max(0, Math.min(layout.incPts.length - 1, histCount - 1))
+  }, [histCount, layout.incPts, selectedLabel])
+
+  const hovered = hover ? layout.incPts[hover.idx] : (selectedIdx >= 0 ? layout.incPts[selectedIdx] : null)
+  const bubbleLeftPx = useMemo(() => {
+    if (hover) return hover.leftPx
+    if (!hovered || plotWidth <= 0) return 12
+    const containerW = containerWidth || plotWidth
+    const plotOffset = Math.max(0, containerW - plotWidth)
+    const ptScreenX = plotOffset + (hovered.x / PLOT_W) * plotWidth
+    if (hovered.x > PLOT_W * 0.55) {
+      return Math.max(12, ptScreenX - 230)
+    }
+    return Math.min(Math.max(12, containerW - 220), ptScreenX + 14)
+  }, [containerWidth, hover, hovered, plotWidth])
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
@@ -398,10 +421,10 @@ export function ComboChart({
             </div>
           </div>
         </div>
-        {hovered && hover ? (
+        {hovered ? (
           <div
             className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
-            style={{ top: 8, left: hover.leftPx }}
+            style={{ top: 8, left: bubbleLeftPx }}
           >
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
               <span>{comboMonthTitle(hovered.d.label)}</span>

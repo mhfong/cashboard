@@ -81,9 +81,10 @@ describe("CashBoard shell", () => {
   it("syncs the pie month when a combo month bar is selected", async () => {
     const user = userEvent.setup()
     renderAt("/dashboard")
-    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+    const catSection = screen.getByRole("heading", { name: /Category Breakdown/i }).closest("section")!
+    expect(within(catSection).getByText("Nov 2026")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
-    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+    expect(within(catSection).getByText("Oct 2026")).toBeInTheDocument()
   })
 
   it("edits which categories appear in the pie chart", async () => {
@@ -96,7 +97,7 @@ describe("CashBoard shell", () => {
     await user.click(screen.getByRole("button", { name: "Edit pie categories" }))
     expect(document.querySelector('[data-cat-id="cat-loan"]')).toHaveClass("is-hidden-cat")
     expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
-    expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
+    expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveClass("is-editing-reorder")
 
     // Touch/pointer hold 2s on the category card reorders categories on mobile devices
     const foodCard = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
@@ -375,13 +376,14 @@ describe("CashBoard shell", () => {
       })
     )
     await user.click(screen.getByRole("button", { name: "Show expenses for Oct 2026" }))
-    expect(screen.getByText("Oct 2026")).toBeInTheDocument()
+    const catSection = screen.getByRole("heading", { name: /Category Breakdown/i }).closest("section")!
+    expect(within(catSection).getByText("Oct 2026")).toBeInTheDocument()
     await user.click(
       within(screen.getByRole("navigation", { name: "Main Navigation" })).getByRole("link", {
         name: "Dashboard",
       })
     )
-    expect(screen.getByText("Nov 2026")).toBeInTheDocument()
+    expect(within(screen.getByRole("heading", { name: /Category Breakdown/i }).closest("section")!).getByText("Nov 2026")).toBeInTheDocument()
   })
 
   it("shows the dummy transaction list without paging", async () => {
@@ -552,7 +554,8 @@ describe("CashBoard shell", () => {
     const comingSection = within(timeline).getByLabelText("Coming Events")
     expect(within(comingSection).getByText("HSBC Red statement payment due")).toBeInTheDocument()
     expect(within(comingSection).getByText("Monthly income credited")).toBeInTheDocument()
-    expect(within(comingSection).getByText("Family Allowance (FPS)")).toBeInTheDocument()
+    expect(within(comingSection).getByText("Family Allowance")).toBeInTheDocument()
+    expect(within(comingSection).queryByText(/\(FPS\)/)).not.toBeInTheDocument()
 
     // Edit and remove the scheduled regular expense
     await user.click(within(timeline).getByRole("button", { name: "Schedule Expense" }))

@@ -596,30 +596,9 @@ export function TransactionsPage() {
                 ) : null}
               </div>
             </div>
-            <div className="relative w-full sm:w-56">
-              <svg className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <input
-                type="search"
-                aria-label="Search transactions"
-                placeholder="Search description or category..."
-                value={os.txSearch}
-                onChange={(e) => {
-                  const nextSearch = e.target.value
-                  os.setTxSearch(nextSearch)
-                  if (nextSearch.trim()) {
-                    if (os.txRange !== "ALL") os.setTxRange("ALL")
-                    if (os.txDateStart || os.txDateEnd) {
-                      os.setTxDateStart("")
-                      os.setTxDateEnd("")
-                    }
-                  }
-                }}
-                className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-3 pl-8 text-xs text-white placeholder-[#64748b] focus:border-strong focus:outline-none"
-              />
-            </div>
           </div>
           {os.txReturnContext ? (
-            <button type="button" className="order-2 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1.5 font-mono text-xs text-accent-orange lg:order-3" onClick={() => { os.resetTxFilters(); navigate("/dashboard") }}>
+            <button type="button" className="order-2 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1.5 font-mono text-xs text-accent-orange lg:order-3" onClick={() => { os.prepareReturnToDashboard(); os.resetTxFilters(); navigate("/dashboard") }}>
               Back to Dashboard
             </button>
           ) : null}
@@ -706,12 +685,43 @@ export function TransactionsPage() {
                         ? "border border-subtle bg-canvas hover:border-strong hover:bg-elevated"
                         : "border border-subtle/50 bg-canvas/50 opacity-45 hover:bg-elevated/70 hover:opacity-90"
                   )}
-                  onClick={() => os.setTxCategory(os.txCategory === cat ? "All" : cat)}
+                  onClick={() => {
+                    const nextCategory = os.txCategory === cat ? "All" : cat
+                    os.setTxCategory(nextCategory)
+                    if (nextCategory !== "All") {
+                      if (os.txRange !== "ALL") os.setTxRange("ALL")
+                      if (os.txDateStart || os.txDateEnd) {
+                        os.setTxDateStart("")
+                        os.setTxDateEnd("")
+                      }
+                    }
+                  }}
                 >
                   <CategoryIcon name={cat} className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 </button>
               )
             })}
+          </div>
+          <div className="relative w-full sm:max-w-sm">
+            <svg className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+            <input
+              type="search"
+              aria-label="Search transactions"
+              placeholder="Search description or category..."
+              value={os.txSearch}
+              onChange={(e) => {
+                const nextSearch = e.target.value
+                os.setTxSearch(nextSearch)
+                if (nextSearch.trim()) {
+                  if (os.txRange !== "ALL") os.setTxRange("ALL")
+                  if (os.txDateStart || os.txDateEnd) {
+                    os.setTxDateStart("")
+                    os.setTxDateEnd("")
+                  }
+                }
+              }}
+              className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-3 pl-8 text-[11px] text-white placeholder-[#64748b] placeholder:text-[11px] focus:border-strong focus:outline-none"
+            />
           </div>
         </div>
 

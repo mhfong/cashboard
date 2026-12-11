@@ -19,6 +19,7 @@ export function AppShell() {
     txModal,
     txDrawerId,
     resetPageFilters,
+    consumeReturnScroll,
     undoLast,
     redoLast,
     viewEpoch,
@@ -54,8 +55,16 @@ export function AppShell() {
   }, [redoLast, setBudgetModal, setCardModal, setTxDrawerId, setTxModal, undoLast])
 
   useEffect(() => {
+    const restore = pathname === "/dashboard" ? consumeReturnScroll() : null
+    if (restore) {
+      window.scrollTo({ top: restore.scrollY, left: restore.scrollX })
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: restore.scrollY, left: restore.scrollX })
+      })
+      return
+    }
     window.scrollTo({ top: 0, left: 0 })
-  }, [pathname])
+  }, [consumeReturnScroll, pathname])
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-canvas text-[#e2e8f0]">
