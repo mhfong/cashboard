@@ -918,7 +918,7 @@ describe("CashBoard shell", () => {
     const kpiSection = await screen.findByLabelText("KPI Cards")
     expect(within(kpiSection).getByText("Total Debt")).toBeInTheDocument()
     expect(within(kpiSection).getByText("HK$ 51,300")).toBeInTheDocument()
-    expect(within(kpiSection).getByTitle("Unpaid Loan: HK$ 18,000")).toHaveTextContent("(HK$ 18,000)")
+    expect(within(kpiSection).getByText("Loan HK$ 18,000")).toBeInTheDocument()
     expect(within(kpiSection).getByText("HK$ 86,400")).toBeInTheDocument()
     const calendar = document.getElementById("financial-calendar-section")
     expect(calendar).toBeTruthy()
@@ -1333,11 +1333,10 @@ describe("CashBoard shell", () => {
     await user.click(within(projSection).getByRole("button", { name: /Projection basis/ }))
     expect(within(projSection).getByText("12M Cash Forecast")).toBeInTheDocument()
 
-    // Toggle +3M Forecast in ComboChart
+    // ComboChart always shows the Forecast indicator without a toggle button
     const comboSection = screen.getByRole("heading", { name: "Monthly Income vs. Expense" }).closest("section") as HTMLElement
-    const forecastBtn = within(comboSection).getByRole("button", { name: "+3M Forecast" })
-    await user.click(forecastBtn)
-    expect(forecastBtn).toHaveAttribute("aria-pressed", "true")
+    expect(within(comboSection).queryByRole("button", { name: /\+2M Forecast/i })).not.toBeInTheDocument()
+    expect(within(comboSection).getByText("Forecast")).toBeInTheDocument()
   })
 
   it("allocates exact HK$ max caps from a Min Monthly Saving floor and locks other categories when pool is used up", async () => {

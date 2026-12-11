@@ -24,8 +24,7 @@ export function ComboChart({
   goalExpense,
   limitExpense,
   forecastPoints,
-  showForecast,
-  onToggleForecast,
+  showForecast = true,
 }: {
   series: MonthlyPoint[]
   range: ComboRange
@@ -41,32 +40,45 @@ export function ComboChart({
   limitExpense?: number
   forecastPoints?: MonthlyPoint[]
   showForecast?: boolean
-  onToggleForecast?: () => void
 }) {
   const histData = comboSeries(series, range, todayISO)
   const futureData = useMemo(
     () => (showForecast && forecastPoints?.length ? forecastPoints : []),
     [forecastPoints, showForecast]
   )
-  const data = useMemo(
-    () => [...histData, ...futureData],
+  const currentOverlay = useMemo(
+    () =>
+      futureData.length > 0 &&
+      histData.length > 0 &&
+      futureData[0]?.label === histData[histData.length - 1]?.label
+        ? futureData[0]
+        : null,
     [futureData, histData]
+  )
+  const trailingForecast = useMemo(
+    () => (currentOverlay ? futureData.slice(1) : futureData),
+    [currentOverlay, futureData]
+  )
+  const data = useMemo(
+    () => [...histData, ...trailingForecast],
+    [histData, trailingForecast]
   )
   const histCount = histData.length
   const containerRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<HTMLDivElement>(null)
   const [plotWidth, setPlotWidth] = useState(0)
-  const [containerWidth, setContainerWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const axis = useMemo(() => {
     const peak = Math.max(
       0,
       limitExpense ?? 0,
       goalExpense ?? 0,
+      currentOverlay?.income ?? 0,
+      currentOverlay?.expense ?? 0,
       ...data.map((point) => Math.max(point.income, point.expense))
     )
     return comboAxis(peak)
-  }, [data, goalExpense, limitExpense])
+  }, [currentOverlay, data, goalExpense, limitExpense])
 
   useEffect(() => {
     const el = plotRef.current
@@ -74,8 +86,6 @@ export function ComboChart({
     const sync = () => {
       const next = Math.round(el.getBoundingClientRect().width)
       if (next > 0) setPlotWidth((prev) => (prev === next ? prev : next))
-      const cNext = Math.round(containerRef.current?.getBoundingClientRect().width ?? 0)
-      if (cNext > 0) setContainerWidth((prev) => (prev === cNext ? prev : cNext))
     }
     sync()
     if (typeof ResizeObserver === "undefined") {
@@ -117,17 +127,41 @@ export function ComboChart({
       }
     })
     const histLinePts = incPts.slice(0, histCount)
-    const futureLinePts = histCount > 0 ? incPts.slice(Math.max(0, histCount - 1)) : incPts
+    let currentOverlayPt: (typeof incPts)[number] | null = null
+    if (currentOverlay && histCount > 0) {
+      const lastHist = incPts[histCount - 1]!
+      const expH = Math.max(2, (currentOverlay.expense / axis.maxVal) * plotH)
+      const expY = CHART_BOTTOM - expH
+      const incY = CHART_BOTTOM - (currentOverlay.income / axis.maxVal) * plotH
+      currentOverlayPt = {
+        x: lastHist.x,
+        y: +incY.toFixed(1),
+        expH: +expH.toFixed(1),
+        expY: +expY.toFixed(1),
+        barW: +barW.toFixed(1),
+        isForecast: true,
+        d: currentOverlay,
+      }
+    }
+    const futureLinePts = currentOverlayPt
+      ? [
+          ...(histCount >= 2 ? [incPts[histCount - 2]!] : []),
+          currentOverlayPt,
+          ...incPts.slice(histCount),
+        ]
+      : histCount > 0
+        ? incPts.slice(Math.max(0, histCount - 1))
+        : incPts
     const curve = smoothCurvePath(histLinePts)
     const forecastCurve = futureData.length > 0 ? smoothCurvePath(futureLinePts) : ""
     const area = histLinePts.length
       ? `${curve} L ${histLinePts[histLinePts.length - 1]?.x} ${CHART_BOTTOM} L ${histLinePts[0]?.x} ${CHART_BOTTOM} Z`
       : ""
-    const forecastDividerX = futureData.length > 0 && histCount > 0 ? +(slotW * histCount).toFixed(1) : null
+    const forecastDividerX = trailingForecast.length > 0 && histCount > 0 ? +(slotW * histCount).toFixed(1) : null
     const goalY = goalExpense && goalExpense > 0 ? +(CHART_BOTTOM - (goalExpense / axis.maxVal) * plotH).toFixed(1) : null
     const limitY = limitExpense && limitExpense > 0 ? +(CHART_BOTTOM - (limitExpense / axis.maxVal) * plotH).toFixed(1) : null
-    return { plotW, plotH, incPts, curve, forecastCurve, area, barW, forecastDividerX, goalY, limitY }
-  }, [axis.maxVal, data, futureData.length, goalExpense, histCount, limitExpense])
+    return { plotW, plotH, incPts, currentOverlayPt, curve, forecastCurve, area, barW, forecastDividerX, goalY, limitY }
+  }, [axis.maxVal, currentOverlay, data, futureData.length, goalExpense, histCount, limitExpense, trailingForecast.length])
 
   function indexAt(clientX: number) {
     const container = containerRef.current
@@ -155,27 +189,7 @@ export function ComboChart({
     if (label) onSelectMonth?.(label)
   }
 
-  const selectedIdx = useMemo(() => {
-    if (!layout.incPts.length) return -1
-    if (selectedLabel) {
-      const match = layout.incPts.findIndex((pt) => pt.d.label === selectedLabel)
-      if (match >= 0) return match
-    }
-    return Math.max(0, Math.min(layout.incPts.length - 1, histCount - 1))
-  }, [histCount, layout.incPts, selectedLabel])
-
-  const hovered = hover ? layout.incPts[hover.idx] : (selectedIdx >= 0 ? layout.incPts[selectedIdx] : null)
-  const bubbleLeftPx = useMemo(() => {
-    if (hover) return hover.leftPx
-    if (!hovered || plotWidth <= 0) return 12
-    const containerW = containerWidth || plotWidth
-    const plotOffset = Math.max(0, containerW - plotWidth)
-    const ptScreenX = plotOffset + (hovered.x / PLOT_W) * plotWidth
-    if (hovered.x > PLOT_W * 0.55) {
-      return Math.max(12, ptScreenX - 230)
-    }
-    return Math.min(Math.max(12, containerW - 220), ptScreenX + 14)
-  }, [containerWidth, hover, hovered, plotWidth])
+  const hovered = hover ? layout.incPts[hover.idx] : null
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
@@ -183,7 +197,28 @@ export function ComboChart({
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">Monthly Income vs. Expense</h2>
-          <p className="mt-0.5 text-xs text-[#64748b]">Coral Red monthly expense bars paired with Mint Green income curve</p>
+          {layout.goalY !== null || (layout.limitY !== null && layout.limitY !== layout.goalY) || (showForecast && futureData.length > 0) ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8]">
+              {layout.goalY !== null && goalExpense ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 border-t-[1.5px] border-dashed border-[#e59960]" />
+                  <span>Goal {formatHkdInt(goalExpense)}</span>
+                </span>
+              ) : null}
+              {layout.limitY !== null && layout.limitY !== layout.goalY && limitExpense ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 border-t-[1.5px] border-dashed border-[#f07178]" />
+                  <span>Limit {formatHkdInt(limitExpense)}</span>
+                </span>
+              ) : null}
+              {showForecast && futureData.length > 0 ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3.5 border-t-[1.5px] border-dashed border-accent-green/80" />
+                  <span>Forecast</span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CycleToggle
@@ -210,21 +245,6 @@ export function ComboChart({
           >
             <span className="h-0.5 w-3 bg-accent-green" />Income
           </button>
-          {onToggleForecast ? (
-            <button
-              type="button"
-              aria-pressed={Boolean(showForecast)}
-              className={cn(
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-xs font-medium transition-colors",
-                showForecast
-                  ? "border-accent-orange/60 bg-accent-orange/15 text-accent-orange"
-                  : "border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:text-white"
-              )}
-              onClick={onToggleForecast}
-            >
-              <span>+3M Forecast</span>
-            </button>
-          ) : null}
         </div>
       </div>
       <div ref={containerRef} className="relative mt-4 w-full select-none">
@@ -326,12 +346,26 @@ export function ComboChart({
                     strokeDasharray="3 3"
                   />
                 ) : null}
+                {showBars && layout.currentOverlayPt ? (
+                  <rect
+                    key={`fc-overlay-${layout.currentOverlayPt.d.label}-bar`}
+                    x={layout.currentOverlayPt.x - layout.currentOverlayPt.barW / 2}
+                    y={layout.currentOverlayPt.expY}
+                    width={layout.currentOverlayPt.barW}
+                    height={layout.currentOverlayPt.expH}
+                    rx="4"
+                    fill="rgba(240, 113, 120, 0.14)"
+                    stroke="#f07178"
+                    strokeWidth={1}
+                    strokeDasharray="3 3"
+                  />
+                ) : null}
                 {showBars
                   ? layout.incPts.map((pt, idx) => {
-                      const selected = selectedLabel === pt.d.label
+                      const selected = !pt.isForecast && selectedLabel === pt.d.label
                       return (
                         <rect
-                          key={`${pt.d.label}-bar`}
+                          key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-bar`}
                           className="combo-bar-anim"
                           x={pt.x - pt.barW / 2}
                           y={pt.expY}
@@ -354,9 +388,21 @@ export function ComboChart({
                     {layout.forecastCurve ? (
                       <path d={layout.forecastCurve} fill="none" stroke="#68d391" strokeOpacity="0.7" strokeWidth="2.2" strokeDasharray="4 4" strokeLinecap="round" />
                     ) : null}
+                    {layout.currentOverlayPt ? (
+                      <circle
+                        key={`fc-overlay-${layout.currentOverlayPt.d.label}-dot`}
+                        cx={layout.currentOverlayPt.x}
+                        cy={layout.currentOverlayPt.y}
+                        r="3.2"
+                        fill="#16181d"
+                        stroke="#68d391"
+                        strokeOpacity={0.75}
+                        strokeWidth="2"
+                      />
+                    ) : null}
                     {layout.incPts.map((pt) => (
                       <circle
-                        key={`${pt.d.label}-dot`}
+                        key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-dot`}
                         cx={pt.x}
                         cy={pt.y}
                         r={pt.isForecast ? "3.2" : "3.8"}
@@ -400,7 +446,7 @@ export function ComboChart({
             <div className="relative mt-1.5 h-5 w-full">
               {layout.incPts.map((pt, idx) => (
                 <button
-                  key={`${pt.d.label}-lbl`}
+                  key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-lbl`}
                   type="button"
                   disabled={pt.isForecast}
                   aria-label={pt.isForecast ? `Forecast ${comboMonthTitle(pt.d.label)}` : `Show expenses for ${comboMonthTitle(pt.d.label)}`}
@@ -421,10 +467,10 @@ export function ComboChart({
             </div>
           </div>
         </div>
-        {hovered ? (
+        {hovered && hover ? (
           <div
             className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
-            style={{ top: 8, left: bubbleLeftPx }}
+            style={{ top: 8, left: hover.leftPx }}
           >
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
               <span>{comboMonthTitle(hovered.d.label)}</span>
@@ -445,6 +491,18 @@ export function ComboChart({
                 <span className="text-[#94a3b8]">Net Surplus</span>
                 <span className="font-semibold text-white">{formatComboNet(net)}</span>
               </div>
+              {!hovered.isForecast && currentOverlay && hovered.d.label === currentOverlay.label ? (
+                <div className="mt-1 space-y-1 border-t border-subtle pt-1.5 text-[10px]">
+                  <div className="flex items-center justify-between gap-2 text-accent-orange">
+                    <span>Forecast EOM</span>
+                    <span>{formatComboNet(currentOverlay.income - currentOverlay.expense)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#94a3b8]">
+                    <span>Inc {formatHkdInt(currentOverlay.income)}</span>
+                    <span>Exp {formatHkdInt(currentOverlay.expense)}</span>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

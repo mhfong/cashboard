@@ -34,12 +34,12 @@ export function DashboardPage() {
 
   const forecastPoints: MonthlyPoint[] = useMemo(
     () =>
-      proj.points.slice(1, 4).map((pt) => ({
+      proj.points.slice(0, 3).map((pt) => ({
         label: pt.label,
-        income: proj.projectedMonthlyIncome,
-        expense: proj.totalGoalExpense,
+        income: pt.isCurrentMonth ? proj.eomPaceIncome : proj.projectedMonthlyIncome,
+        expense: pt.isCurrentMonth ? proj.eomPaceExpense : proj.totalGoalExpense,
       })),
-    [proj.points, proj.projectedMonthlyIncome, proj.totalGoalExpense]
+    [proj.eomPaceExpense, proj.eomPaceIncome, proj.points, proj.projectedMonthlyIncome, proj.totalGoalExpense]
   )
 
   function selectPieMonth(label: string) {
@@ -60,7 +60,7 @@ export function DashboardPage() {
           const meta = KPI_META[id]
           const delta =
             id === "monthly-saving"
-              ? pctDelta(os.kpis.monthlySaving, proj.projectedMonthlySavingGoal)
+              ? pctDelta(os.kpis.monthlySaving, proj.projectedMonthlySavingLimit)
               : id === "monthly-expense"
                 ? pctDelta(curMonthExp, os.kpis.monthlyExpense)
                 : kpiDeltas[id]
@@ -88,31 +88,43 @@ export function DashboardPage() {
               <div className="mt-3 sm:mt-4">
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                   <CountUp value={value} className={cn("font-mono text-lg font-semibold leading-none tracking-tight tabular-nums sm:text-2xl lg:text-[26px]", meta.valueClass ?? "text-white")} />
-                  {id === "monthly-loan" ? (
-                    <span
-                      className="font-mono text-[11px] font-medium text-[#94a3b8] tabular-nums sm:text-xs"
-                      title={`Unpaid Loan: ${formatHkdInt(os.kpis.totalLoan)}`}
-                    >
-                      ({formatHkdInt(os.kpis.totalLoan)})
-                    </span>
-                  ) : null}
                 </div>
                 <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
-                      {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
-                    </span>
-                    <span className="truncate text-[#64748b]">{deltaLabel}</span>
-                  </div>
                   {id === "monthly-saving" ? (
-                    <span className="truncate font-mono text-[10px] text-accent-green/90 tabular-nums">
-                      Min Goal {proj.projectedMonthlySavingLimit >= 0 ? "+" : ""}{formatHkdInt(proj.projectedMonthlySavingLimit)}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-mono text-[10px] text-accent-green/90 tabular-nums">
+                        Goal {formatHkdInt(proj.projectedMonthlySavingLimit)}
+                      </span>
+                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
+                        {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
+                      </span>
+                    </div>
                   ) : id === "monthly-expense" ? (
-                    <span className="truncate font-mono text-[10px] text-[#94a3b8] tabular-nums">
-                      MTD {formatHkdInt(curMonthExp)}
-                    </span>
-                  ) : null}
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-mono text-[10px] text-accent-red/90 tabular-nums">
+                        MTD {formatHkdInt(curMonthExp)}
+                      </span>
+                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.pct <= 0 ? "badge-green" : "badge-red")}>
+                        {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
+                      </span>
+                    </div>
+                  ) : id === "monthly-loan" ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-mono text-[10px] text-accent-red/90 tabular-nums">
+                        Loan {formatHkdInt(os.kpis.totalLoan)}
+                      </span>
+                      <span className="badge-red shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]">
+                        {os.kpis.totalDebt > 0 ? Math.round((os.kpis.totalLoan / os.kpis.totalDebt) * 1000) / 10 : 0}%
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
+                        {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
+                      </span>
+                      <span className="truncate text-[#64748b]">{deltaLabel}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -134,8 +146,6 @@ export function DashboardPage() {
         goalExpense={proj.totalGoalExpense}
         limitExpense={proj.totalLimitExpense}
         forecastPoints={forecastPoints}
-        showForecast={os.showComboForecast}
-        onToggleForecast={() => os.setShowComboForecast((v) => !v)}
       />
       <CategoryBreakdown />
       <SavingsProjection />

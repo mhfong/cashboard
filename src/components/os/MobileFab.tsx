@@ -64,9 +64,7 @@ export function MobileFab() {
           title="Back to top"
           className={cn(
             "fixed z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95",
-            onTx
-              ? "right-[23px] bottom-[144px] lg:right-[27px] lg:bottom-[86px]"
-              : "right-[23px] bottom-[82px] lg:right-6 lg:bottom-6"
+            onTx ? "right-[23px] bottom-[144px]" : "right-[23px] bottom-[82px]"
           )}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
@@ -78,7 +76,7 @@ export function MobileFab() {
           type="button"
           aria-label="Add New Transaction"
           title="Add New Transaction"
-          className={cn("tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full lg:right-6 lg:bottom-6", open && "fab-menu-open-hide")}
+          className={cn("tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full", open && "fab-menu-open-hide")}
           onClick={() => {
             const firstCard = creditCards[0]?.name ? canonicalPaymentMethod(creditCards[0].name) : ""
             setTxModal({
@@ -100,10 +98,10 @@ export function MobileFab() {
         </button>
       ) : null}
       <div
-        className={cn("fab-backdrop fixed inset-0 z-40 lg:hidden", open && "is-open")}
+        className={cn("fab-backdrop fixed inset-0 z-40", open && "is-open")}
         onClick={() => setOpen(false)}
       />
-      <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none lg:hidden", open && "is-open")} aria-label="Quick Page Navigation">
+      <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none", open && "is-open")} aria-label="Quick Page Navigation">
         <span className={cn("fab-ripple absolute inset-0 rounded-full", ripple && "animate")} />
         {ITEMS.map((item) => {
           const badgeCount = badgeByRoute[item.to] ?? 0

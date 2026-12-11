@@ -415,7 +415,6 @@ function useOsState() {
   const budgetWriteGenRef = useRef(0)
   const budgetSyncInFlightRef = useRef(0)
   const [budgetModal, setBudgetModal] = useState<{ focusCategoryKey?: string } | null>(null)
-  const [showComboForecast, setShowComboForecast] = useState(false)
   const [txModal, setTxModal] = useState<TxDraft | null>(null)
   const [cardModal, setCardModal] = useState<CardDraft | null>(null)
   const [txDrawerId, setTxDrawerId] = useState<string | null>(null)
@@ -1876,8 +1875,6 @@ function useOsState() {
     setShowComboBars,
     showComboLine,
     setShowComboLine,
-    showComboForecast,
-    setShowComboForecast,
     health,
     pieView,
     setPieView,
