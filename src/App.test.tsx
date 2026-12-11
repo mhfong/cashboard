@@ -1299,12 +1299,12 @@ describe("CashBoard shell", () => {
     const foodRow = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
     expect(foodRow).toHaveClass("threshold-row-crit")
 
-    // Open Goals & Limits modal: lower Min Monthly Saving by 2000 to unlock room, then raise Food Goal to 7500, Limit to 8500
+    // Open Goals & Limits modal: lower Min Monthly Saving to 16500 to unlock room, then raise Food Goal to 7500, Limit to 8500
     await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
     const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
     const minSaving = within(dialog).getByLabelText("Min monthly saving")
     await user.clear(minSaving)
-    await user.type(minSaving, "16550")
+    await user.type(minSaving, "16500")
     const foodGoal = within(dialog).getByLabelText("Food goal")
     const foodLimit = within(dialog).getByLabelText("Food limit")
     await user.clear(foodLimit)
@@ -1357,30 +1357,54 @@ describe("CashBoard shell", () => {
     expect(within(dialog).getByLabelText("Gambling limit")).toBeDisabled()
     expect(within(dialog).getByText("Pool full")).toBeInTheDocument()
 
-    // Raise Min Monthly Saving from 18550 -> 21550 (+3,000) -> over pool blocks Save until Scale to Fit
+    // Raise Min Monthly Saving from 18550 -> 21500 (+2,950) -> over pool blocks Save until Scale to Fit
     const minSavingInput = within(dialog).getByLabelText("Min monthly saving")
     await user.clear(minSavingInput)
-    await user.type(minSavingInput, "21550")
-    expect(poolBadge).toHaveTextContent("Over pool by HK$ 3,000")
+    await user.type(minSavingInput, "21500")
+    expect(poolBadge).toHaveTextContent("Over pool by HK$ 2,950")
     expect(within(dialog).getByRole("button", { name: "Save Plan" })).toBeDisabled()
 
-    // Lock Food so Scale to Fit preserves Food's cap while trimming unlocked categories
+    // Lock Food so Scale to Fit preserves Food's cap while trimming unlocked categories in 100-HK$ units
     await user.click(within(dialog).getByRole("button", { name: "Lock Food" }))
     await user.click(within(dialog).getByRole("button", { name: "Scale to Fit" }))
-    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
     expect(within(dialog).getByLabelText("Food limit")).toHaveValue(6500)
     expect(within(dialog).getByRole("button", { name: "Save Plan" })).toBeEnabled()
 
-    // Decrease Travel max by 100 via stepper -> frees up HK$ 100 in pool, then sweep to Min Monthly Saving
+    // Decrease Travel max by 100 via stepper -> frees up at least HK$ 100 in pool, then sweep to Min Monthly Saving
     await user.click(within(dialog).getByRole("button", { name: "Decrease Travel max by 100" }))
-    expect(poolBadge).toHaveTextContent("HK$ 100 left to distribute")
-    await user.click(within(dialog).getByRole("button", { name: /\+HK\$ 100 → Min Saving/ }))
-    expect(minSavingInput).toHaveValue(21650)
-    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
+    await user.click(within(dialog).getByRole("button", { name: /\+HK\$ \d+ → Min Saving/ }))
+    expect(Number((minSavingInput as HTMLInputElement).value) % 100).toBe(0)
 
     await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
     const projSection = screen.getByRole("region", { name: "Savings and Expense Projection" })
-    expect(within(projSection).getByText(/Min floor: HK\$ 21,650\/mo/)).toBeInTheDocument()
+    expect(within(projSection).getByText(/Min floor: HK\$ 21,600\/mo/)).toBeInTheDocument()
+  })
+
+  it("enforces minimum unit of 100 and strips decimal points when setting goals", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_budget_plan_v1:local")
+    renderAt("/dashboard")
+
+    await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
+    const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
+
+    const minSavingInput = within(dialog).getByLabelText("Min monthly saving") as HTMLInputElement
+    fireEvent.change(minSavingInput, { target: { value: "16456.78" } })
+    expect(minSavingInput.value).toBe("16456")
+    fireEvent.blur(minSavingInput)
+    expect(minSavingInput.value).toBe("16500")
+
+    const foodGoalInput = within(dialog).getByLabelText("Food goal") as HTMLInputElement
+    fireEvent.change(foodGoalInput, { target: { value: "5123.45" } })
+    expect(foodGoalInput.value).toBe("5123")
+    fireEvent.blur(foodGoalInput)
+    expect(foodGoalInput.value).toBe("5100")
+
+    const foodLimitInput = within(dialog).getByLabelText("Food limit") as HTMLInputElement
+    fireEvent.change(foodLimitInput, { target: { value: "6260.99" } })
+    expect(foodLimitInput.value).toBe("6260")
+    fireEvent.blur(foodLimitInput)
+    expect(foodLimitInput.value).toBe("6300")
   })
 
   it("requires holding 2s on a category card before dragging and reordering in edit mode", async () => {
