@@ -24,8 +24,8 @@ import type { RegularExpense, RegularExpenseCategory } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
-const TL_LABEL_DESKTOP = 140
-const TL_LABEL_MOBILE = 92
+const TL_LABEL_DESKTOP = 104
+const TL_LABEL_MOBILE = 76
 const TL_COL_EVENT_MOBILE = 68
 const TL_COL_EMPTY_MOBILE = 20
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -372,7 +372,7 @@ export function CreditTimeline() {
           date: iso,
           kind: item.category,
           badge: item.category === "Home" ? "badge-purple" : "badge-red",
-          title: `${item.description} (${item.source})`,
+          title: item.description,
           amount: formatHkdDec(-item.amount),
           amountClass: "text-accent-red",
           priority: 1,
@@ -411,11 +411,21 @@ export function CreditTimeline() {
   }, [creditCards, hideAmounts, incomeDates, regularDateEntries, tlEnd, todayISO])
   const comingEventCount = comingEventGroups.reduce((sum, group) => sum + group.items.length, 0)
 
+  const prevRecenterRef = useRef(os.tlRecenter)
+
   useEffect(() => {
     const vp = canvasRef.current
     if (!vp) return
     const visiblePlotW = Math.max(0, vp.clientWidth - labelW)
-    vp.scrollLeft = Math.max(0, todayOffset - visiblePlotW / 2)
+    const targetLeft = Math.max(0, todayOffset - visiblePlotW / 2)
+    if (prevRecenterRef.current !== os.tlRecenter) {
+      prevRecenterRef.current = os.tlRecenter
+      if (typeof vp.scrollTo === "function") {
+        vp.scrollTo({ left: targetLeft, behavior: "smooth" })
+        return
+      }
+    }
+    vp.scrollLeft = targetLeft
   }, [labelW, os.tlRecenter, todayOffset])
 
   return (

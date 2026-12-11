@@ -62,7 +62,6 @@ export function CategoryBreakdown() {
   const [tmSize, setTmSize] = useState({ w: 320, h: 360 })
   const [tooltip, setTooltip] = useState<{ x: number; y: number; item: PieItem } | null>(null)
   const [editing, setEditing] = useState(false)
-  const [holdId, setHoldId] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const suppressClick = useRef(false)
@@ -70,42 +69,24 @@ export function CategoryBreakdown() {
 
   useEffect(() => () => touchCleanupRef.current?.(), [])
 
-  function startHoldDrag(sourceId: string, startX: number, startY: number) {
+  function startPointerDrag(sourceId: string, startX: number, startY: number, immediate = false) {
     touchCleanupRef.current?.()
-    setHoldId(sourceId)
-    let armed = false
+    let started = immediate
     let latestOverId: string | null = null
 
-    const holdTimer = window.setTimeout(() => {
-      armed = true
+    if (started) {
       suppressClick.current = true
-      setHoldId(null)
       setDragId(sourceId)
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate(15)
-      }
-    }, 2000)
-
-    const pointFromEvent = (event: PointerEvent | TouchEvent) => {
-      if ("touches" in event) {
-        const touch = event.touches[0] ?? event.changedTouches[0]
-        return touch ? { x: touch.clientX, y: touch.clientY } : null
-      }
-      return { x: event.clientX, y: event.clientY }
     }
 
-    const onMove = (event: PointerEvent | TouchEvent) => {
-      const pt = pointFromEvent(event)
-      if (!pt) return
-      if (!armed) {
-        if (Math.hypot(pt.x - startX, pt.y - startY) > 8) {
-          cleanup()
-          setHoldId(null)
-        }
-        return
+    const onMove = (event: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return
+        started = true
+        suppressClick.current = true
+        setDragId(sourceId)
       }
-      if (event.cancelable) event.preventDefault()
-      const targetEl = document.elementFromPoint(pt.x, pt.y)?.closest<HTMLElement>("[data-cat-id]")
+      const targetEl = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-cat-id]")
       const targetId = targetEl?.dataset.catId ?? null
       const nextOver = targetId && targetId !== sourceId ? targetId : null
       if (nextOver !== latestOverId) {
@@ -115,39 +96,27 @@ export function CategoryBreakdown() {
     }
 
     const cleanup = () => {
-      window.clearTimeout(holdTimer)
       window.removeEventListener("pointermove", onMove)
-      window.removeEventListener("touchmove", onMove)
       window.removeEventListener("pointerup", onEnd)
       window.removeEventListener("pointercancel", onEnd)
-      window.removeEventListener("touchend", onEnd)
-      window.removeEventListener("touchcancel", onEnd)
       touchCleanupRef.current = null
     }
 
-    const onEnd = (event: PointerEvent | TouchEvent) => {
+    const onEnd = (event: PointerEvent) => {
       cleanup()
-      setHoldId(null)
-      if (armed) {
-        if (
-          (event.type === "pointerup" || event.type === "touchend") &&
-          latestOverId &&
-          latestOverId !== sourceId
-        ) {
-          os.reorderCats(sourceId, latestOverId)
-        }
-        setDragId(null)
-        setOverId(null)
-        window.setTimeout(() => { suppressClick.current = false }, 80)
+      if (started && event.type === "pointerup" && latestOverId && latestOverId !== sourceId) {
+        os.reorderCats(sourceId, latestOverId)
+      }
+      setDragId(null)
+      setOverId(null)
+      if (started) {
+        window.setTimeout(() => { suppressClick.current = false }, 40)
       }
     }
 
     window.addEventListener("pointermove", onMove)
-    window.addEventListener("touchmove", onMove, { passive: false })
     window.addEventListener("pointerup", onEnd)
     window.addEventListener("pointercancel", onEnd)
-    window.addEventListener("touchend", onEnd)
-    window.addEventListener("touchcancel", onEnd)
     touchCleanupRef.current = cleanup
   }
 
@@ -299,7 +268,9 @@ export function CategoryBreakdown() {
 
   const hasExtraHidden = os.pieHiddenIds.some((id) => !(DEFAULT_PIE_HIDDEN_IDS as readonly string[]).includes(id))
   const proj = os.projection
-  const isCurrentMonth = month?.key === os.todayISO.slice(0, 7)
+  const currentMonthKey = os.todayISO.slice(0, 7)
+  const currentMonthIndex = history.findIndex((item) => item.key === currentMonthKey)
+  const isCurrentMonth = month?.key === currentMonthKey
 
   return (
     <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
@@ -341,6 +312,18 @@ export function CategoryBreakdown() {
             <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
             <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
           </div>
+          <button
+            type="button"
+            aria-label="Go to current month"
+            title="Back to current month"
+            disabled={currentMonthIndex < 0}
+            className="inline-flex shrink-0 cursor-pointer items-center rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-medium text-accent-amber transition-colors hover:border-strong hover:bg-elevated disabled:opacity-40"
+            onClick={() => {
+              if (currentMonthIndex >= 0) os.setCatMonthIndex(currentMonthIndex)
+            }}
+          >
+            Now
+          </button>
           {isExpense ? (
             <button
               type="button"
@@ -597,14 +580,6 @@ export function CategoryBreakdown() {
                 </div>
               ) : null}
             </div>
-            {isExpense ? (
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-subtle/50 pt-2 font-mono text-[10px] text-[#64748b]">
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-green"><span className="h-1.5 w-1.5 rounded-full bg-accent-green" />≤ Goal</span>
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-amber"><span className="h-1.5 w-1.5 rounded-full bg-accent-amber" />Goal–Limit</span>
-                <span className="flex items-center gap-1 whitespace-nowrap text-accent-red"><span className="h-1.5 w-1.5 rounded-full bg-accent-red" />&gt; Limit</span>
-                <span className="flex items-center gap-1 whitespace-nowrap text-[#94a3b8]"><span className="h-1.5 w-1.5 rounded-full bg-[#94a3b8]" />Fixed</span>
-              </div>
-            ) : null}
           </div>
         </div>
         <div className="lg:col-span-8">
@@ -659,29 +634,28 @@ export function CategoryBreakdown() {
                 <div
                   key={item.id}
                   data-cat-id={item.id}
-                  data-cat-holding={holdId === item.id ? "true" : undefined}
-                  data-cat-dragging={dragId === item.id ? "true" : undefined}
-                  draggable={editing && isExpense}
                   style={{ ["--cat-color" as string]: item.color }}
                   className={cn(
                     "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-2.5",
                     isCrit ? "border-accent-red/40 threshold-row-crit" : isWarn ? "border-accent-amber/40 threshold-row-warn" : "border-subtle",
+                    editing && isExpense && "is-editing-reorder",
                     isHovered && "is-hovered",
                     isSelected && "is-selected",
                     isHidden && "is-hidden-cat",
-                    holdId === item.id && "cat-holding",
                     dragId === item.id && "cat-dragging",
                     overId === item.id && "cat-drag-over"
                   )}
                   onMouseEnter={() => os.setPieHoveredId(item.id)}
                   onMouseLeave={() => { if (os.pieHoveredId === item.id) os.setPieHoveredId(null) }}
-                  onContextMenu={(event) => {
-                    if (editing && isExpense) event.preventDefault()
-                  }}
                   onPointerDown={(event) => {
                     if (!editing || !isExpense || event.button !== 0) return
-                    if ((event.target as HTMLElement).closest("button")) return
-                    startHoldDrag(item.id, event.clientX, event.clientY)
+                    const target = event.target as HTMLElement | null
+                    if (target?.closest("button")) return
+                    const isGrip = Boolean(target?.closest(".cat-grip"))
+                    if (isGrip || event.pointerType === "mouse") {
+                      if (isGrip) event.preventDefault()
+                      startPointerDrag(item.id, event.clientX, event.clientY, isGrip)
+                    }
                   }}
                   onClick={() => {
                     if (suppressClick.current) return
@@ -691,43 +665,17 @@ export function CategoryBreakdown() {
                     }
                     onCatClick(item)
                   }}
-                  onDragStart={(event) => {
-                    if (!editing || !isExpense) {
-                      event.preventDefault()
-                      return
-                    }
-                    touchCleanupRef.current?.()
-                    setHoldId(null)
-                    setDragId(item.id)
-                    suppressClick.current = true
-                    event.dataTransfer.effectAllowed = "move"
-                    event.dataTransfer.setData("text/plain", item.id)
-                  }}
-                  onDragEnd={() => {
-                    setDragId(null)
-                    setOverId(null)
-                    window.setTimeout(() => { suppressClick.current = false }, 40)
-                  }}
-                  onDragOver={(event) => {
-                    if (!editing || !dragId || dragId === item.id) return
-                    event.preventDefault()
-                    setOverId(item.id)
-                  }}
-                  onDragLeave={() => { if (overId === item.id) setOverId(null) }}
-                  onDrop={(event) => {
-                    if (!editing || !dragId || dragId === item.id) return
-                    event.preventDefault()
-                    setOverId(null)
-                    os.reorderCats(dragId, item.id)
-                  }}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       {editing && isExpense ? (
                         <span
-                          aria-hidden="true"
-                          title="Hold 2s to drag and reorder"
-                          className="cat-grip inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8]"
+                          role="button"
+                          tabIndex={-1}
+                          aria-label={`Drag to reorder ${item.name}`}
+                          title="Drag to reorder"
+                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8] active:cursor-grabbing"
+                          onClick={(event) => event.stopPropagation()}
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
                             <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
@@ -795,7 +743,6 @@ export function CategoryBreakdown() {
                             <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
                           ) : null}
                         </div>
-                        {!isExpense ? <div className="font-mono text-[10px] text-[#64748b] tabular-nums">{pctShare}% share</div> : null}
                       </div>
                     </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
@@ -854,9 +801,7 @@ export function CategoryBreakdown() {
                         >
                           Set goal
                         </button>
-                      ) : (
-                        <span className="shrink-0">{pctShare}% share</span>
-                      )}
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
