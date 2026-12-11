@@ -116,6 +116,7 @@ export const DEFAULT_BUDGET_PLAN: BudgetPlan = {
   },
   incomeMode: "auto",
   customMonthlyIncome: null,
+  minMonthlySaving: 18550,
   horizonMonths: 6,
   basis: "savings",
 }

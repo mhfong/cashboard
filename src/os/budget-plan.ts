@@ -26,6 +26,7 @@ export function createEmptyBudgetPlan(): BudgetPlan {
     categories: {},
     incomeMode: "auto",
     customMonthlyIncome: null,
+    minMonthlySaving: null,
     horizonMonths: 6,
     basis: "savings",
   }
@@ -84,6 +85,7 @@ export function normalizeBudgetPlan(raw: unknown): BudgetPlan {
 
   const incomeMode = rec.incomeMode === "custom" ? "custom" : "auto"
   const customMonthlyIncome = cleanNonNegativeAmount(rec.customMonthlyIncome)
+  const minMonthlySaving = cleanNonNegativeAmount(rec.minMonthlySaving)
   const horizonRaw = Number(rec.horizonMonths)
   const horizonMonths: ProjectionHorizon =
     horizonRaw === 3 || horizonRaw === 6 || horizonRaw === 12 ? horizonRaw : 6
@@ -93,6 +95,7 @@ export function normalizeBudgetPlan(raw: unknown): BudgetPlan {
     categories,
     incomeMode,
     customMonthlyIncome,
+    minMonthlySaving,
     horizonMonths,
     basis,
   }
@@ -349,6 +352,106 @@ export function estimateAvgBaselineExpense(
   return roundCents(fallbackMonthlyExpense)
 }
 
+export function computeMaxFlexPool(
+  freeCashflow: number,
+  minMonthlySaving: number | null
+): number {
+  const floor = minMonthlySaving !== null ? Math.max(0, minMonthlySaving) : 0
+  return Math.max(0, roundCents(freeCashflow - floor))
+}
+
+/**
+ * Distributes `pool` (exact HK$ dollars) across `categoryKeys`:
+ * - Locked categories keep their existing limit unchanged.
+ * - Unlocked categories share `max(0, pool - lockedSum)` proportionally to `weightsByKey`
+ *   (falling back to equal weights when all unlocked weights are zero), snapped cleanly to
+ *   whole $100 increments when possible with exact dollar remainder absorbed into the largest
+ *   unlocked share so totals match `pool` without drift.
+ */
+export function distributeMaxPool(input: {
+  categoryKeys: readonly string[]
+  pool: number
+  currentLimits: Readonly<Record<string, number>>
+  lockedKeys: ReadonlySet<string>
+  weightsByKey: Readonly<Record<string, number>>
+}): Record<string, number> {
+  const out: Record<string, number> = {}
+  const unlocked: string[] = []
+  let lockedSum = 0
+
+  for (const key of input.categoryKeys) {
+    const cur = Math.max(0, roundCents(Number(input.currentLimits[key]) || 0))
+    if (input.lockedKeys.has(key)) {
+      out[key] = cur
+      lockedSum = roundCents(lockedSum + cur)
+    } else {
+      unlocked.push(key)
+    }
+  }
+
+  if (!unlocked.length) return out
+
+  const available = Math.max(0, roundCents(input.pool - lockedSum))
+  if (available <= 0) {
+    for (const key of unlocked) out[key] = 0
+    return out
+  }
+
+  const rawWeights = unlocked.map((key) => Math.max(0, Number(input.weightsByKey[key]) || 0))
+  const sumWeights = rawWeights.reduce((acc, w) => acc + w, 0)
+  const weights = sumWeights > 0 ? rawWeights : unlocked.map(() => 1)
+  const totalW = weights.reduce((acc, w) => acc + w, 0)
+
+  const unit = available >= unlocked.length * 100 ? 100 : 1
+  const exactShares = weights.map((w) => (available * w) / totalW)
+  const floored = exactShares.map((val) => Math.floor(val / unit) * unit)
+  let remaining = roundCents(available - floored.reduce((acc, v) => acc + v, 0))
+
+  // Distribute remaining full units to categories with largest fractional remainder
+  const order = unlocked
+    .map((key, idx) => ({
+      key,
+      idx,
+      frac: exactShares[idx]! - floored[idx]!,
+      weight: weights[idx]!,
+    }))
+    .sort((a, b) => b.frac - a.frac || b.weight - a.weight)
+
+  let cursor = 0
+  while (remaining >= unit && order.length > 0) {
+    const pick = order[cursor % order.length]!
+    floored[pick.idx] = roundCents(floored[pick.idx]! + unit)
+    remaining = roundCents(remaining - unit)
+    cursor += 1
+  }
+
+  // Absorb any sub-unit exact dollars/cents into the highest-weighted unlocked category
+  if (remaining > 0 && order.length > 0) {
+    const top = [...order].sort((a, b) => b.weight - a.weight)[0]!
+    floored[top.idx] = roundCents(floored[top.idx]! + remaining)
+  }
+
+  unlocked.forEach((key, idx) => {
+    out[key] = Math.max(0, roundCents(floored[idx] ?? 0))
+  })
+  return out
+}
+
+export function scaleLimitsToFit(input: {
+  categoryKeys: readonly string[]
+  pool: number
+  currentLimits: Readonly<Record<string, number>>
+  lockedKeys: ReadonlySet<string>
+}): Record<string, number> {
+  return distributeMaxPool({
+    categoryKeys: input.categoryKeys,
+    pool: input.pool,
+    currentLimits: input.currentLimits,
+    lockedKeys: input.lockedKeys,
+    weightsByKey: input.currentLimits,
+  })
+}
+
 export type ProjectionPoint = {
   index: number
   monthKey: string
@@ -378,6 +481,10 @@ export type ProjectionSummary = {
   totalLimitExpense: number
   avgBaselineExpense: number
   freeCashflow: number
+  minMonthlySaving: number | null
+  maxFlexPool: number
+  unallocatedMaxPool: number
+  meetsMinSavingAtLimit: boolean
   projectedMonthlySavingGoal: number
   projectedMonthlySavingLimit: number
   projectedMonthlySavingAvg: number
@@ -441,7 +548,8 @@ export function buildProjectionSummary(input: {
   let totalFlexLimit = 0
   let eomPaceExpense = 0
   let spentMTDTotal = 0
-  let hasAnyCustomBudget = budgetPlan.incomeMode === "custom"
+  let hasAnyCustomBudget =
+    budgetPlan.incomeMode === "custom" || budgetPlan.minMonthlySaving !== null
 
   const leverCandidates: Array<ProjectionLever & { priority: number }> = []
 
@@ -534,8 +642,13 @@ export function buildProjectionSummary(input: {
   eomPaceExpense = roundCents(eomPaceExpense)
 
   const freeCashflow = roundCents(projectedMonthlyIncome - totalFixedExpense)
+  const minMonthlySaving = budgetPlan.minMonthlySaving
+  const maxFlexPool = computeMaxFlexPool(freeCashflow, minMonthlySaving)
+  const unallocatedMaxPool = roundCents(maxFlexPool - totalFlexLimit)
   const projectedMonthlySavingGoal = roundCents(projectedMonthlyIncome - totalGoalExpense)
   const projectedMonthlySavingLimit = roundCents(projectedMonthlyIncome - totalLimitExpense)
+  const meetsMinSavingAtLimit =
+    minMonthlySaving === null || projectedMonthlySavingLimit >= minMonthlySaving
   const projectedMonthlySavingAvg = roundCents(projectedMonthlyIncome - avgBaselineExpense)
   const savingRateGoalPct =
     projectedMonthlyIncome > 0
@@ -603,6 +716,10 @@ export function buildProjectionSummary(input: {
     totalLimitExpense,
     avgBaselineExpense,
     freeCashflow,
+    minMonthlySaving,
+    maxFlexPool,
+    unallocatedMaxPool,
+    meetsMinSavingAtLimit,
     projectedMonthlySavingGoal,
     projectedMonthlySavingLimit,
     projectedMonthlySavingAvg,

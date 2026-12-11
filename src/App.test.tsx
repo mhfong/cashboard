@@ -1278,15 +1278,18 @@ describe("CashBoard shell", () => {
     const foodRow = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
     expect(foodRow).toHaveClass("threshold-row-crit")
 
-    // Open Goals & Limits modal and raise Food Goal to 7500, Limit to 8500
+    // Open Goals & Limits modal: lower Min Monthly Saving by 2000 to unlock room, then raise Food Goal to 7500, Limit to 8500
     await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
     const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
+    const minSaving = within(dialog).getByLabelText("Min monthly saving")
+    await user.clear(minSaving)
+    await user.type(minSaving, "16550")
     const foodGoal = within(dialog).getByLabelText("Food goal")
     const foodLimit = within(dialog).getByLabelText("Food limit")
-    await user.clear(foodGoal)
-    await user.type(foodGoal, "7500")
     await user.clear(foodLimit)
     await user.type(foodLimit, "8500")
+    await user.clear(foodGoal)
+    await user.type(foodGoal, "7500")
     await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
 
     expect(screen.getByText("Goals & Limits Saved")).toBeInTheDocument()
@@ -1304,5 +1307,58 @@ describe("CashBoard shell", () => {
     const forecastBtn = within(comboSection).getByRole("button", { name: "+3M Forecast" })
     await user.click(forecastBtn)
     expect(forecastBtn).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("allocates exact HK$ max caps from a Min Monthly Saving floor and locks other categories when pool is used up", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_budget_plan_v1:local")
+    renderAt("/dashboard")
+
+    await user.click(screen.getByRole("button", { name: "Configure expense goals and limits" }))
+    const dialog = screen.getByRole("dialog", { name: "Expense Goals, Limits & Projection Plan" })
+
+    // Default dummy plan starts perfectly balanced at HK$ 18,550 min monthly saving (HK$ 0 left)
+    const poolBadge = within(dialog).getByTestId("pool-remaining-badge")
+    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
+
+    // When max pool is completely used, other categories cannot add anymore via stepper, slider, or typing
+    expect(within(dialog).getByRole("button", { name: "Increase Travel max by 100" })).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText("Travel limit"), { target: { value: "4000" } })
+    expect(within(dialog).getByLabelText("Travel limit")).toHaveValue(3500)
+    expect(within(dialog).getByText(/Max pool used/)).toBeInTheDocument()
+
+    // Zero out Gambling (500 -> 0) and give that 500 to Travel (3500 -> 4000): Gambling is now locked out at 0 (Pool full)
+    fireEvent.change(within(dialog).getByLabelText("Gambling max slider"), { target: { value: "0" } })
+    expect(poolBadge).toHaveTextContent("HK$ 500 left to distribute")
+    fireEvent.change(within(dialog).getByLabelText("Travel max slider"), { target: { value: "4000" } })
+    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
+    expect(within(dialog).getByLabelText("Gambling max slider")).toBeDisabled()
+    expect(within(dialog).getByLabelText("Gambling limit")).toBeDisabled()
+    expect(within(dialog).getByText("Pool full")).toBeInTheDocument()
+
+    // Raise Min Monthly Saving from 18550 -> 21550 (+3,000) -> over pool blocks Save until Scale to Fit
+    const minSavingInput = within(dialog).getByLabelText("Min monthly saving")
+    await user.clear(minSavingInput)
+    await user.type(minSavingInput, "21550")
+    expect(poolBadge).toHaveTextContent("Over pool by HK$ 3,000")
+    expect(within(dialog).getByRole("button", { name: "Save Plan" })).toBeDisabled()
+
+    // Lock Food so Scale to Fit preserves Food's cap while trimming unlocked categories
+    await user.click(within(dialog).getByRole("button", { name: "Lock Food" }))
+    await user.click(within(dialog).getByRole("button", { name: "Scale to Fit" }))
+    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
+    expect(within(dialog).getByLabelText("Food limit")).toHaveValue(6500)
+    expect(within(dialog).getByRole("button", { name: "Save Plan" })).toBeEnabled()
+
+    // Decrease Travel max by 100 via stepper -> frees up HK$ 100 in pool, then sweep to Min Monthly Saving
+    await user.click(within(dialog).getByRole("button", { name: "Decrease Travel max by 100" }))
+    expect(poolBadge).toHaveTextContent("HK$ 100 left to distribute")
+    await user.click(within(dialog).getByRole("button", { name: /\+HK\$ 100 → Min Saving/ }))
+    expect(minSavingInput).toHaveValue(21650)
+    expect(poolBadge).toHaveTextContent("Balanced · HK$ 0 left")
+
+    await user.click(within(dialog).getByRole("button", { name: "Save Plan" }))
+    const projSection = screen.getByRole("region", { name: "Savings and Expense Projection" })
+    expect(within(projSection).getByText(/Min floor: HK\$ 21,650\/mo/)).toBeInTheDocument()
   })
 })
