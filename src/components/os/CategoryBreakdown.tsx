@@ -64,6 +64,48 @@ export function CategoryBreakdown() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const suppressClick = useRef(false)
+  const touchCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => touchCleanupRef.current?.(), [])
+
+  function startTouchDrag(sourceId: string) {
+    touchCleanupRef.current?.()
+    suppressClick.current = true
+    setDragId(sourceId)
+    let latestOverId: string | null = null
+
+    const onMove = (event: PointerEvent) => {
+      const targetEl = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-cat-id]")
+      const targetId = targetEl?.dataset.catId ?? null
+      const nextOver = targetId && targetId !== sourceId ? targetId : null
+      if (nextOver !== latestOverId) {
+        latestOverId = nextOver
+        setOverId(nextOver)
+      }
+    }
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onEnd)
+      window.removeEventListener("pointercancel", onEnd)
+      touchCleanupRef.current = null
+    }
+
+    const onEnd = (event: PointerEvent) => {
+      cleanup()
+      if (event.type === "pointerup" && latestOverId && latestOverId !== sourceId) {
+        os.reorderCats(sourceId, latestOverId)
+      }
+      setDragId(null)
+      setOverId(null)
+      window.setTimeout(() => { suppressClick.current = false }, 40)
+    }
+
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onEnd)
+    window.addEventListener("pointercancel", onEnd)
+    touchCleanupRef.current = cleanup
+  }
 
   const recentAvgByKey = useMemo(
     () => recentCategoryAvgMap(os.expenseCategories, history, os.todayISO, 3),
@@ -617,9 +659,24 @@ export function CategoryBreakdown() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       {editing && isExpense ? (
-                        <svg className="cat-grip h-3 w-3 shrink-0 text-[#64748b]" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-                          <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
-                        </svg>
+                        <span
+                          role="button"
+                          tabIndex={-1}
+                          aria-label={`Drag to reorder ${item.name}`}
+                          title="Drag to reorder"
+                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8] active:cursor-grabbing"
+                          onClick={(event) => event.stopPropagation()}
+                          onPointerDown={(event) => {
+                            if (event.pointerType === "mouse") return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            startTouchDrag(item.id)
+                          }}
+                        >
+                          <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+                            <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
+                          </svg>
+                        </span>
                       ) : null}
                       {editing ? (
                         <button
