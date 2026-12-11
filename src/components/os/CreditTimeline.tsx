@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { AlarmClockPlus, Trash2 } from "lucide-react"
 import { DescriptionSuggestInput } from "@/components/os/DescriptionSuggestInput.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
-import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdDec, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
+import { addDaysIso, addMonthsIso, daysBetweenIso, formatComboNet, formatHkdDec, formatHkdInt, formatTimelineCompactHkd, parseIsoDate } from "@/os/format.ts"
 import {
   TL_COL_EMPTY,
   TL_COL_EVENT,
@@ -304,7 +304,25 @@ export function CreditTimeline() {
   const todayOffset = (colOffsets[todayIdx] ?? 0) + Math.floor((colWidths[todayIdx] ?? 0) / 2)
   const todayLineLeft = labelW + todayOffset
 
-  const { creditCards, todayISO, hideAmounts } = os
+  const { creditCards, transactions, projection, todayISO, hideAmounts } = os
+  const monthlyIncomeAmt = useMemo(() => {
+    const curMonth = todayISO.slice(0, 7)
+    const salaryTxs = transactions.filter(
+      (tx) => canonicalCategory(tx.category).toLowerCase() === "salary" && (Number(tx.amount) || 0) > 0
+    )
+    let latestMonth = ""
+    for (const tx of salaryTxs) {
+      const m = tx.date.slice(0, 7)
+      if ((!curMonth || m <= curMonth) && m > latestMonth) latestMonth = m
+    }
+    if (latestMonth) {
+      return salaryTxs
+        .filter((tx) => tx.date.slice(0, 7) === latestMonth)
+        .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0)
+    }
+    return projection.projectedMonthlyIncome
+  }, [projection.projectedMonthlyIncome, todayISO, transactions])
+
   const comingEventGroups = useMemo(() => {
     void hideAmounts
     const events: {
@@ -356,7 +374,7 @@ export function CreditTimeline() {
         kind: "Income",
         badge: "badge-green",
         title: "Monthly income credited",
-        amount: null,
+        amount: monthlyIncomeAmt > 0 ? formatComboNet(monthlyIncomeAmt) : null,
         amountClass: "text-accent-green",
         priority: 2,
       })
@@ -408,7 +426,7 @@ export function CreditTimeline() {
       })
     }
     return [...grouped.values()]
-  }, [creditCards, hideAmounts, incomeDates, regularDateEntries, tlEnd, todayISO])
+  }, [creditCards, hideAmounts, incomeDates, monthlyIncomeAmt, regularDateEntries, tlEnd, todayISO])
   const comingEventCount = comingEventGroups.reduce((sum, group) => sum + group.items.length, 0)
 
   const prevRecenterRef = useRef(os.tlRecenter)

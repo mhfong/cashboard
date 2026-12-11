@@ -157,11 +157,10 @@ export function ComboChart({
     const area = histLinePts.length
       ? `${curve} L ${histLinePts[histLinePts.length - 1]?.x} ${CHART_BOTTOM} L ${histLinePts[0]?.x} ${CHART_BOTTOM} Z`
       : ""
-    const forecastDividerX = trailingForecast.length > 0 && histCount > 0 ? +(slotW * histCount).toFixed(1) : null
     const goalY = goalExpense && goalExpense > 0 ? +(CHART_BOTTOM - (goalExpense / axis.maxVal) * plotH).toFixed(1) : null
     const limitY = limitExpense && limitExpense > 0 ? +(CHART_BOTTOM - (limitExpense / axis.maxVal) * plotH).toFixed(1) : null
-    return { plotW, plotH, incPts, currentOverlayPt, curve, forecastCurve, area, barW, forecastDividerX, goalY, limitY }
-  }, [axis.maxVal, currentOverlay, data, futureData.length, goalExpense, histCount, limitExpense, trailingForecast.length])
+    return { plotW, plotH, incPts, currentOverlayPt, curve, forecastCurve, area, barW, goalY, limitY }
+  }, [axis.maxVal, currentOverlay, data, futureData.length, goalExpense, histCount, limitExpense])
 
   function indexAt(clientX: number) {
     const container = containerRef.current
@@ -332,18 +331,6 @@ export function ComboChart({
                     strokeOpacity="0.45"
                     strokeWidth="1.2"
                     strokeDasharray="3 4"
-                  />
-                ) : null}
-                {layout.forecastDividerX !== null ? (
-                  <line
-                    x1={layout.forecastDividerX}
-                    y1={CHART_TOP}
-                    x2={layout.forecastDividerX}
-                    y2={CHART_BOTTOM}
-                    stroke="#e59960"
-                    strokeOpacity="0.45"
-                    strokeWidth="1.2"
-                    strokeDasharray="3 3"
                   />
                 ) : null}
                 {showBars && layout.currentOverlayPt ? (

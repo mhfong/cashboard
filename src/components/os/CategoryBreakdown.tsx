@@ -767,16 +767,16 @@ export function CategoryBreakdown() {
                     ) : null}
                   </div>
                   {isExpense ? (
-                    <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b] tabular-nums">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono text-[10px] text-[#64748b] tabular-nums">
                       <span
                         className={cn(
-                          "truncate",
+                          "flex flex-wrap items-center gap-x-1.5 gap-y-0.5",
                           isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-[#64748b]"
                         )}
                       >
-                        {subLeftText}
+                        <span className="whitespace-nowrap">{subLeftText}</span>
                         {ev && ev.rollover > 0 ? (
-                          <span className="ml-1.5 text-accent-green">
+                          <span className="whitespace-nowrap text-accent-green">
                             (+{formatHkdInt(ev.rollover)} {ev.rolloverMonths}M rollover)
                           </span>
                         ) : null}
@@ -793,7 +793,7 @@ export function CategoryBreakdown() {
                           Set goal
                         </button>
                       ) : rightMetaLabel ? (
-                        <span className="shrink-0 whitespace-nowrap text-[#64748b]">{rightMetaLabel}</span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-[#64748b]">{rightMetaLabel}</span>
                       ) : null}
                     </div>
                   ) : item.monthlyAvg > 0 ? (
