@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HashRouter, MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
@@ -99,21 +99,16 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
     expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveClass("is-editing-reorder")
 
-    // Touch/pointer hold 2s on the category card reorders categories on mobile devices
-    const foodCard = document.querySelector('[data-cat-id="cat-food"]') as HTMLElement
+    // Touch/pointer drag on the grip handle reorders categories
+    const foodGrip = screen.getByRole("button", { name: "Drag to reorder Food" })
     const cardsRow = document.querySelector('[data-cat-id="cat-cards"]') as HTMLElement
     const origElementFromPoint = document.elementFromPoint
     document.elementFromPoint = () => cardsRow
-    vi.useFakeTimers()
     try {
-      fireEvent.pointerDown(foodCard, { button: 0, pointerType: "touch", clientX: 20, clientY: 20 })
-      act(() => {
-        vi.advanceTimersByTime(2000)
-      })
+      fireEvent.pointerDown(foodGrip, { button: 0, pointerType: "touch", clientX: 20, clientY: 20 })
       fireEvent.pointerMove(window, { pointerType: "touch", clientX: 20, clientY: 90 })
       fireEvent.pointerUp(window, { pointerType: "touch", clientX: 20, clientY: 90 })
     } finally {
-      vi.useRealTimers()
       document.elementFromPoint = origElementFromPoint
     }
     const orderedIds = Array.from(document.querySelectorAll("[data-cat-id]")).map((el) => el.getAttribute("data-cat-id"))
@@ -1422,7 +1417,7 @@ describe("CashBoard shell", () => {
     expect(foodLimitInput.value).toBe("6300")
   })
 
-  it("requires holding 2s on a category card before dragging and reordering in edit mode", async () => {
+  it("drags and reorders a category card after moving past the 6px threshold in edit mode", async () => {
     const user = userEvent.setup()
     window.localStorage.removeItem("cashboard_cat_order_v1")
     renderAt("/dashboard")
@@ -1434,41 +1429,28 @@ describe("CashBoard shell", () => {
     expect(foodCard).toBeInTheDocument()
     expect(travelCard).toBeInTheDocument()
 
-    vi.useFakeTimers()
+    // Small movement (< 6px) does not start drag
+    fireEvent.pointerDown(foodCard, { button: 0, pointerType: "mouse", clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 12, clientY: 12 })
+    expect(foodCard).not.toHaveClass("cat-dragging")
+    fireEvent.pointerUp(window)
+
+    // Drag >= 6px over Travel and release to reorder
+    const origElementFromPoint = document.elementFromPoint
+    document.elementFromPoint = vi.fn(() => travelCard)
     try {
-      // Short press (< 2s) does not arm drag
-      fireEvent.pointerDown(foodCard, { button: 0, clientX: 10, clientY: 10 })
-      expect(foodCard).toHaveAttribute("data-cat-holding", "true")
-      act(() => {
-        vi.advanceTimersByTime(1000)
-      })
-      expect(foodCard).not.toHaveAttribute("data-cat-dragging", "true")
+      fireEvent.pointerDown(foodCard, { button: 0, pointerType: "mouse", clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 10, clientY: 120 })
+      expect(foodCard).toHaveClass("cat-dragging")
+      expect(travelCard).toHaveClass("cat-drag-over")
+
       fireEvent.pointerUp(window)
-      expect(foodCard).not.toHaveAttribute("data-cat-holding")
-
-      // Hold full 2000ms -> arms drag, then move over Travel and release to reorder
-      const origElementFromPoint = document.elementFromPoint
-      document.elementFromPoint = vi.fn(() => travelCard)
-      try {
-        fireEvent.pointerDown(foodCard, { button: 0, clientX: 10, clientY: 10 })
-        act(() => {
-          vi.advanceTimersByTime(2000)
-        })
-        expect(foodCard).toHaveAttribute("data-cat-dragging", "true")
-
-        fireEvent.pointerMove(window, { clientX: 10, clientY: 120 })
-        expect(travelCard).toHaveClass("cat-drag-over")
-
-        fireEvent.pointerUp(window)
-        const orderedIds = [...document.querySelectorAll("[data-cat-id]")].map((el) =>
-          el.getAttribute("data-cat-id")
-        )
-        expect(orderedIds.indexOf("cat-food")).toBeGreaterThan(orderedIds.indexOf("cat-cards"))
-      } finally {
-        document.elementFromPoint = origElementFromPoint
-      }
+      const orderedIds = [...document.querySelectorAll("[data-cat-id]")].map((el) =>
+        el.getAttribute("data-cat-id")
+      )
+      expect(orderedIds.indexOf("cat-food")).toBeGreaterThan(orderedIds.indexOf("cat-cards"))
     } finally {
-      vi.useRealTimers()
+      document.elementFromPoint = origElementFromPoint
     }
   })
 })
