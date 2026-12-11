@@ -8,7 +8,7 @@ import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { SavingsProjection } from "@/components/os/SavingsProjection.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
-import { computeKpiDeltas } from "@/os/logic.ts"
+import { computeKpiDeltas, currentMonthExpense, pctDelta } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
 import type { KpiId, KpiValues, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -27,6 +27,10 @@ export function DashboardPage() {
   const selectedComboLabel = yearMonthToComboLabel(os.catMonthlyHistory[os.catMonthIndex]?.key ?? "")
   const kpiDeltas = computeKpiDeltas(os.kpis, os.transactions, os.todayISO)
   const proj = os.projection
+  const curMonthExp = useMemo(
+    () => currentMonthExpense(os.transactions, os.todayISO),
+    [os.transactions, os.todayISO]
+  )
 
   const forecastPoints: MonthlyPoint[] = useMemo(
     () =>
@@ -54,7 +58,18 @@ export function DashboardPage() {
       <section className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 lg:grid-cols-3" aria-label="KPI Cards">
         {os.kpiOrder.map((id, index) => {
           const meta = KPI_META[id]
-          const delta = kpiDeltas[id]
+          const delta =
+            id === "monthly-saving"
+              ? pctDelta(os.kpis.monthlySaving, proj.projectedMonthlySavingGoal)
+              : id === "monthly-expense"
+                ? pctDelta(curMonthExp, os.kpis.monthlyExpense)
+                : kpiDeltas[id]
+          const deltaLabel =
+            id === "monthly-saving"
+              ? "vs goal"
+              : id === "monthly-expense"
+                ? "vs avg"
+                : "30d"
           const value = os.kpis[meta.valueKey]
           return (
             <div
@@ -87,15 +102,15 @@ export function DashboardPage() {
                     <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
                       {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
                     </span>
-                    <span className="truncate text-[#64748b]">30d</span>
+                    <span className="truncate text-[#64748b]">{deltaLabel}</span>
                   </div>
                   {id === "monthly-saving" ? (
                     <span className="truncate font-mono text-[10px] text-accent-green/90 tabular-nums">
-                      Plan {proj.projectedMonthlySavingGoal >= 0 ? "+" : ""}{formatHkdInt(proj.projectedMonthlySavingGoal)}
+                      Min Goal {proj.projectedMonthlySavingLimit >= 0 ? "+" : ""}{formatHkdInt(proj.projectedMonthlySavingLimit)}
                     </span>
                   ) : id === "monthly-expense" ? (
                     <span className="truncate font-mono text-[10px] text-[#94a3b8] tabular-nums">
-                      Target {formatHkdInt(proj.totalGoalExpense)}
+                      MTD {formatHkdInt(curMonthExp)}
                     </span>
                   ) : null}
                 </div>

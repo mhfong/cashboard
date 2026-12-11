@@ -367,7 +367,7 @@ export function computeKpis(
 
 export type KpiDelta = { pct: number; up: boolean }
 
-function pctDelta(current: number, previous: number): KpiDelta {
+export function pctDelta(current: number, previous: number): KpiDelta {
   if (previous === 0) {
     if (current === 0) return { pct: 0, up: true }
     return { pct: current > 0 ? 100 : -100, up: current >= 0 }
@@ -375,6 +375,24 @@ function pctDelta(current: number, previous: number): KpiDelta {
   const raw = ((current - previous) / Math.abs(previous)) * 100
   const pct = Math.round(raw * 10) / 10
   return { pct: Object.is(pct, -0) ? 0 : pct, up: pct >= 0 }
+}
+
+export function currentMonthExpense(
+  transactions: Pick<Transaction, "date" | "category" | "amount" | "excludeFromChart">[],
+  todayISO: string
+): number {
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  if (!/^\d{4}-\d{2}$/.test(curYM)) return 0
+  let total = 0
+  for (const tx of transactions) {
+    if (String(tx.date ?? "").slice(0, 7) !== curYM) continue
+    const amt = Number(tx.amount) || 0
+    if (amt >= 0) continue
+    const cat = canonicalCategory(tx.category)
+    if (tx.excludeFromChart || isExcludedKpiCategory(cat)) continue
+    total += Math.abs(amt)
+  }
+  return total
 }
 
 /**

@@ -247,8 +247,8 @@ function readKpiOrder(): KpiId[] {
   }
 }
 
-function readCatOrder(): ExpenseCategory[] {
-  const base = EXPENSE_CATEGORIES.map((cat) => ({ ...cat }))
+function applyCatOrder(categories: ExpenseCategory[]): ExpenseCategory[] {
+  const base = categories.map((cat) => ({ ...cat }))
   try {
     const saved = JSON.parse(localStorage.getItem(CAT_ORDER_KEY) || "[]") as string[]
     if (Array.isArray(saved) && saved.length) {
@@ -262,6 +262,10 @@ function readCatOrder(): ExpenseCategory[] {
     // preview-only
   }
   return base
+}
+
+function readCatOrder(): ExpenseCategory[] {
+  return applyCatOrder(EXPENSE_CATEGORIES)
 }
 
 function readPieHiddenIds(): string[] {
@@ -367,6 +371,18 @@ function useOsState() {
   const [txDateStart, setTxDateStart] = useState("")
   const [txDateEnd, setTxDateEnd] = useState("")
   const [txReturnContext, setTxReturnContext] = useState<string | null>(null)
+  const savedReturnStateRef = useRef<{
+    scrollX: number
+    scrollY: number
+    comboRange: ComboRange
+    showComboBars: boolean
+    showComboLine: boolean
+    pieView: PieView
+    pieShape: PieShape
+    catMonthIndex: number
+    pieSelectedId: string | null
+  } | null>(null)
+  const pendingReturnScrollRef = useRef<{ scrollX: number; scrollY: number } | null>(null)
   const [ibPerfRange, setIbPerfRange] = useState<IbPerfRange>("YTD")
   const [ibPosMarket, setIbPosMarket] = useState<IbMarket>("All")
   const [ibPosSearch, setIbPosSearch] = useState("")
@@ -685,7 +701,7 @@ function useOsState() {
     const charts = chartsFromTransactions(ledger.transactions)
     setMonthlySeries(charts.monthlySeries)
     setCatMonthlyHistory(charts.catHistory)
-    setExpenseCategories(charts.categories)
+    setExpenseCategories(applyCatOrder(charts.categories))
     setCatMonthIndex(Math.max(0, charts.catHistory.length - 1))
     return ensured.added
   }, [publishAccounts])
@@ -1135,7 +1151,7 @@ function useOsState() {
       setTransactions(nextTransactions, { adjustBalances: false })
       setMonthlySeries(parsed.monthlySeries)
       setCatMonthlyHistory(parsed.catHistory)
-      setExpenseCategories(parsed.categories)
+      setExpenseCategories(applyCatOrder(parsed.categories))
       setCatMonthIndex(Math.max(0, parsed.catHistory.length - 1))
     } catch {
       // Keep dummy data when the gitignored local file is absent.
@@ -1733,6 +1749,18 @@ function useOsState() {
 
   const drillToCategory = useCallback(
     (item: CatDrillItem, month: MonthHistory, flow: TxFlow = "All") => {
+      savedReturnStateRef.current = {
+        scrollX: typeof window !== "undefined" ? window.scrollX || 0 : 0,
+        scrollY: typeof window !== "undefined" ? window.scrollY || 0 : 0,
+        comboRange,
+        showComboBars,
+        showComboLine,
+        pieView,
+        pieShape,
+        catMonthIndex,
+        pieSelectedId: item.id,
+      }
+      pendingReturnScrollRef.current = null
       const parts = String(month.key || "2026-11").split("-")
       const year = Number.parseInt(parts[0] ?? "2026", 10) || 2026
       const monthIdx = (Number.parseInt(parts[1] ?? "11", 10) || 11) - 1
@@ -1753,8 +1781,28 @@ function useOsState() {
         item.badge ?? "badge-cyan"
       )
     },
-    [toast]
+    [catMonthIndex, comboRange, pieShape, pieView, showComboBars, showComboLine, toast]
   )
+
+  const prepareReturnToDashboard = useCallback(() => {
+    const saved = savedReturnStateRef.current
+    if (!saved) return
+    setComboRange(saved.comboRange)
+    setShowComboBars(saved.showComboBars)
+    setShowComboLine(saved.showComboLine)
+    setPieView(saved.pieView)
+    setPieShape(saved.pieShape)
+    setCatMonthIndex(saved.catMonthIndex)
+    setPieSelectedId(saved.pieSelectedId)
+    pendingReturnScrollRef.current = { scrollX: saved.scrollX, scrollY: saved.scrollY }
+    savedReturnStateRef.current = null
+  }, [])
+
+  const consumeReturnScroll = useCallback(() => {
+    const next = pendingReturnScrollRef.current
+    pendingReturnScrollRef.current = null
+    return next
+  }, [])
 
   const resetTxFilters = useCallback(() => {
     setTxRange("MTD")
@@ -1784,6 +1832,8 @@ function useOsState() {
       setSelectedCalDay(today.day)
     }
     resetTxFilters()
+    savedReturnStateRef.current = null
+    pendingReturnScrollRef.current = null
     setIbPerfRange("YTD")
     setIbPosMarket("All")
     setIbPosSearch("")
@@ -1878,6 +1928,8 @@ function useOsState() {
     setTxDateEnd,
     txReturnContext,
     setTxReturnContext,
+    prepareReturnToDashboard,
+    consumeReturnScroll,
     ibPerfRange,
     setIbPerfRange,
     ibPosMarket,
