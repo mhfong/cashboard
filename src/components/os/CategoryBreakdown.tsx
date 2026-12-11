@@ -574,7 +574,7 @@ export function CategoryBreakdown() {
           </div>
         </div>
         <div className="lg:col-span-8">
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {items.map((item) => {
               const isHidden = hidden.has(item.id)
               if (!editing && isHidden) return null
@@ -627,7 +627,7 @@ export function CategoryBreakdown() {
                   data-cat-id={item.id}
                   style={{ ["--cat-color" as string]: item.color }}
                   className={cn(
-                    "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-2.5",
+                    "pie-leg-row cursor-pointer rounded-xl border bg-canvas/85 p-3",
                     isCrit ? "border-accent-red/40 threshold-row-crit" : isWarn ? "border-accent-amber/40 threshold-row-warn" : "border-subtle",
                     editing && isExpense && "is-editing-reorder",
                     isHovered && "is-hovered",
@@ -697,57 +697,48 @@ export function CategoryBreakdown() {
                       <span className={cn("cat-icon-badge flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", item.badge)}>
                         <CategoryIcon name={item.categoryKey} className="h-3.5 w-3.5" />
                       </span>
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span className={cn("text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
-                          {isExpense ? (
-                            isFixed ? (
-                              <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] font-medium text-[#94a3b8]">
-                                Fixed
-                              </span>
-                            ) : (
-                              <>
-                                {ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
-                                  <span className={cn(
-                                    "shrink-0 font-mono text-[11px] font-bold tabular-nums",
-                                    isCrit ? "text-accent-red drop-shadow-[0_0_8px_rgba(240,113,120,0.65)]" : isWarn ? "text-accent-amber" : item.value > 0 ? "text-accent-green" : "text-[#64748b]"
-                                  )}>{ev.ratioPct}%</span>
-                                ) : null}
-                                {isCrit ? (
-                                  <span title="Over limit" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
-                                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                                  </span>
-                                ) : isWarn ? (
-                                  <span title="Over goal (within limit)" className="inline-flex shrink-0 items-center justify-center text-accent-amber">
-                                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
-                                  </span>
-                                ) : null}
-                              </>
-                            )
-                          ) : (
-                            <span className={cn(
-                              "shrink-0 font-mono text-[11px] font-bold tabular-nums",
-                              incomeRatio >= 100 ? "text-accent-green" : incomeRatio >= 80 ? "text-accent-amber" : "text-[#64748b]"
-                            )}>{incomeRatio}%</span>
-                          )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className={cn("truncate text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
+                          {isExpense && isFixed ? (
+                            <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] font-medium text-[#94a3b8]">
+                              Fixed
+                            </span>
+                          ) : isExpense && isCrit ? (
+                            <span title="Over limit" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
+                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                            </span>
+                          ) : isExpense && isWarn ? (
+                            <span title="Over goal (within limit)" className="inline-flex shrink-0 items-center justify-center text-accent-amber">
+                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                            </span>
+                          ) : null}
                           {!editing ? (
                             <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
                           ) : null}
                         </div>
                       </div>
                     </div>
-                    <div className="shrink-0 text-right font-mono tabular-nums">
-                      <div className="whitespace-nowrap text-xs font-semibold text-white">
-                        {formatHkdInt(item.value)}
-                      </div>
+                    <div className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
                       {isExpense ? (
-                        <div className="whitespace-nowrap text-[10px] text-[#64748b]">{rightMetaLabel}</div>
-                      ) : item.monthlyAvg > 0 ? (
-                        <div className="whitespace-nowrap text-[10px] text-[#64748b]">Avg {formatHkdInt(item.monthlyAvg)}</div>
-                      ) : null}
+                        !isFixed && ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
+                          <span className={cn(
+                            "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                            isCrit ? "badge-red" : isWarn ? "badge-amber" : item.value > 0 ? "badge-green" : "bg-elevated text-[#64748b]"
+                          )}>{ev.ratioPct}%</span>
+                        ) : null
+                      ) : (
+                        <span className={cn(
+                          "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                          incomeRatio >= 100 ? "badge-green" : incomeRatio >= 80 ? "badge-amber" : "bg-elevated text-[#64748b]"
+                        )}>{incomeRatio}%</span>
+                      )}
+                      <span className="whitespace-nowrap text-xs font-semibold text-white">
+                        {formatHkdInt(item.value)}
+                      </span>
                     </div>
                   </div>
-                  <div className="relative mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                  <div className="relative mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
                     <div
                       className={cn(
                         "h-full rounded-full transition-all duration-300",
@@ -767,9 +758,10 @@ export function CategoryBreakdown() {
                     ) : null}
                   </div>
                   {isExpense ? (
-                    <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b] tabular-nums">
+                    <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[10px] text-[#64748b] tabular-nums">
                       <span
                         className={cn(
+                          "truncate",
                           isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-[#64748b]"
                         )}
                       >
@@ -778,7 +770,7 @@ export function CategoryBreakdown() {
                       {!editing && !isFixed && !ev?.isConfigured ? (
                         <button
                           type="button"
-                          className="cursor-pointer text-accent-orange hover:underline"
+                          className="shrink-0 cursor-pointer text-accent-orange hover:underline"
                           onClick={(e) => {
                             e.stopPropagation()
                             os.setBudgetModal({ focusCategoryKey: item.categoryKey })
@@ -786,7 +778,13 @@ export function CategoryBreakdown() {
                         >
                           Set goal
                         </button>
+                      ) : rightMetaLabel ? (
+                        <span className="shrink-0 whitespace-nowrap text-[#64748b]">{rightMetaLabel}</span>
                       ) : null}
+                    </div>
+                  ) : item.monthlyAvg > 0 ? (
+                    <div className="mt-2 flex items-center justify-end font-mono text-[10px] text-[#64748b] tabular-nums">
+                      <span>Avg {formatHkdInt(item.monthlyAvg)}</span>
                     </div>
                   ) : null}
                 </div>
@@ -799,7 +797,7 @@ export function CategoryBreakdown() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
             <span className="text-[#64748b]">
-              Toggle visibility · hold 2s to drag &amp; reorder · at least one stays visible
+              Toggle visibility · drag cards to reorder · at least one stays visible
             </span>
           ) : (
             <span />
