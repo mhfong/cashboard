@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react"
 import { createPortal } from "react-dom"
 import { Lock, Minus, Plus, RotateCcw, Scale, ShieldCheck, Sparkles, Target, Unlock } from "lucide-react"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
@@ -6,10 +6,12 @@ import {
   buildProjectionSummary,
   computeMaxFlexPool,
   distributeMaxPool,
+  floorTo100,
   normalizeBudgetPlan,
   recentCategoryAvgMap,
   regularFloorByCategory,
   resolveCategoryBudget,
+  roundTo100,
   scaleLimitsToFit,
 } from "@/os/budget-plan.ts"
 import { roundCents } from "@/os/cash-pools.ts"
@@ -34,14 +36,27 @@ function parseOptionalInput(raw: string): number | null {
   if (!trimmed) return null
   const num = Number(trimmed)
   if (!Number.isFinite(num) || num < 0) return null
-  return roundCents(num)
+  return Math.trunc(num)
+}
+
+function sanitizeWholeInput(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ""
+  const beforeDot = trimmed.split(/[.,]/)[0] ?? ""
+  return beforeDot.replace(/[^0-9]/g, "")
+}
+
+function blockDecimalKey(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key === "." || e.key === "," || e.key === "e" || e.key === "E" || e.key === "-" || e.key === "+") {
+    e.preventDefault()
+  }
 }
 
 function defaultGoalForLimit(key: string, limit: number): number {
   if (key === "Gambling") return 0
   if (limit <= 0) return 0
-  const scaled = Math.round((limit * 0.85) / 100) * 100
-  return Math.min(limit, Math.max(0, scaled))
+  const scaled = roundTo100(limit * 0.85)
+  return Math.min(roundTo100(limit), Math.max(0, scaled))
 }
 
 export function CategoryBudgetModal({
@@ -193,8 +208,9 @@ export function CategoryBudgetModal({
   }
 
   const freeCashflow = Math.max(0, preview.freeCashflow)
-  const minSavingSliderMax = Math.max(freeCashflow, parsedMinSaving ?? 0, 1000)
-  const minSavingSliderVal = parsedMinSaving ?? Math.max(0, roundCents(freeCashflow - preview.totalFlexLimit))
+  const minSavingSliderMax = Math.max(floorTo100(freeCashflow), roundTo100(parsedMinSaving ?? 0), 1000)
+  const minSavingSliderVal =
+    parsedMinSaving ?? Math.max(0, roundTo100(freeCashflow - preview.totalFlexLimit))
   const minSavingPct =
     preview.projectedMonthlyIncome > 0
       ? Math.round((minSavingSliderVal / preview.projectedMonthlyIncome) * 1000) / 10
@@ -205,12 +221,13 @@ export function CategoryBudgetModal({
     budgetKeys.reduce((sum, key) => sum + (currentLimitsMap[key] ?? 0), 0)
   )
   const remainingPool = roundCents(maxFlexPool - allocatedMaxSum)
+  const sweepableRemaining = floorTo100(Math.max(0, remainingPool))
   const minSavingActive = parsedMinSaving !== null
   const isOverPool = remainingPool < 0
   const isBalanced = remainingPool === 0
   const isPoolExhausted = remainingPool <= 0
   const maxCategoryValue = Math.max(0, ...budgetKeys.map((k) => currentLimitsMap[k] ?? 0))
-  const sharedSliderMax = Math.max(maxFlexPool, maxCategoryValue, 1000)
+  const sharedSliderMax = Math.max(floorTo100(maxFlexPool), roundTo100(maxCategoryValue), 1000)
   const stackedTotal = Math.max(maxFlexPool, allocatedMaxSum, 1)
 
   function updateRow(key: string, patch: Partial<RowDraft>) {
@@ -226,7 +243,7 @@ export function CategoryBudgetModal({
 
   function setCategoryMax(key: string, nextVal: number) {
     setPoolBlockedKey(null)
-    const clean = Math.max(0, roundCents(nextVal))
+    const clean = roundTo100(Math.max(0, nextVal))
     setRows((prev) => {
       const cur = prev[key] ?? { mode: "budget", goal: "", limit: "", fixedEstimate: "" }
       const curGoal = parseOptionalInput(cur.goal)
@@ -244,17 +261,18 @@ export function CategoryBudgetModal({
   }
 
   function handleLimitInputChange(key: string, rawValue: string, maxReachable: number) {
-    if (!rawValue.trim()) {
+    const cleaned = sanitizeWholeInput(rawValue)
+    if (!cleaned) {
       updateRow(key, { limit: "" })
       return
     }
-    const parsed = parseOptionalInput(rawValue)
+    const parsed = parseOptionalInput(cleaned)
     if (parsed !== null && parsed > maxReachable) {
-      setCategoryMax(key, maxReachable)
+      setCategoryMax(key, floorTo100(maxReachable))
       setPoolBlockedKey(key)
       return
     }
-    updateRow(key, { limit: rawValue })
+    updateRow(key, { limit: cleaned })
   }
 
   function toggleLock(key: string) {
@@ -285,12 +303,12 @@ export function CategoryBudgetModal({
         if (lockedKeys.has(key)) continue
         const row = next[key]
         if (!row || row.mode !== "budget") continue
-        const nextLimit = distributed[key] ?? 0
+        const nextLimit = roundTo100(distributed[key] ?? 0)
         const curGoal = parseOptionalInput(row.goal)
         const nextGoal =
           curGoal === null || curGoal > nextLimit
             ? defaultGoalForLimit(key, nextLimit)
-            : curGoal
+            : roundTo100(curGoal)
         next[key] = {
           ...row,
           limit: String(nextLimit),
@@ -315,7 +333,7 @@ export function CategoryBudgetModal({
         if (lockedKeys.has(key)) continue
         const row = next[key]
         if (!row || row.mode !== "budget") continue
-        const nextLimit = scaled[key] ?? 0
+        const nextLimit = roundTo100(scaled[key] ?? 0)
         const curGoal = parseOptionalInput(row.goal)
         const nextGoal =
           curGoal !== null && curGoal > nextLimit ? String(nextLimit) : row.goal
@@ -330,9 +348,9 @@ export function CategoryBudgetModal({
   }
 
   function handleSweepToMinSaving() {
-    if (remainingPool <= 0) return
+    if (sweepableRemaining <= 0) return
     setPoolBlockedKey(null)
-    const nextMin = roundCents((parsedMinSaving ?? 0) + remainingPool)
+    const nextMin = roundTo100((parsedMinSaving ?? 0) + sweepableRemaining)
     setMinSavingInput(String(nextMin))
   }
 
@@ -351,8 +369,32 @@ export function CategoryBudgetModal({
 
   function handleSave() {
     if (hasErrors || isOverPool || !os.ensureEditable()) return
+    const snappedCats: BudgetPlan["categories"] = {}
+    for (const [key, cat] of Object.entries(draftPlan.categories)) {
+      const snappedGoal = cat.goal !== null ? roundTo100(cat.goal) : null
+      const snappedLimit = cat.limit !== null ? roundTo100(cat.limit) : null
+      snappedCats[key] = {
+        mode: cat.mode,
+        goal: cat.mode === "budget" ? snappedGoal : null,
+        limit:
+          cat.mode === "budget"
+            ? snappedGoal !== null && snappedLimit !== null && snappedLimit < snappedGoal
+              ? snappedGoal
+              : snappedLimit
+            : null,
+        fixedEstimate: cat.mode === "fixed" && cat.fixedEstimate !== null ? roundTo100(cat.fixedEstimate) : null,
+      }
+    }
+    const snappedPlan = normalizeBudgetPlan({
+      ...draftPlan,
+      categories: snappedCats,
+      customMonthlyIncome:
+        draftPlan.customMonthlyIncome !== null ? roundTo100(draftPlan.customMonthlyIncome) : null,
+      minMonthlySaving:
+        draftPlan.minMonthlySaving !== null ? roundTo100(draftPlan.minMonthlySaving) : null,
+    })
     const prevPlan = os.budgetPlan
-    os.setBudgetPlan(draftPlan)
+    os.setBudgetPlan(snappedPlan)
     os.toast(
       "Goals & Limits Saved",
       `Projected saving: ${formatHkdInt(preview.projectedMonthlySavingGoal)}/mo`,
@@ -411,7 +453,7 @@ export function CategoryBudgetModal({
                     if (incomeMode === "auto") {
                       setIncomeMode("custom")
                       if (!customIncome.trim()) {
-                        setCustomIncome(String(Math.round(preview.projectedMonthlyIncome)))
+                        setCustomIncome(String(roundTo100(preview.projectedMonthlyIncome)))
                       }
                     } else {
                       setIncomeMode("auto")
@@ -425,10 +467,16 @@ export function CategoryBudgetModal({
                 <input
                   aria-label="Custom monthly income"
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   step="100"
                   value={customIncome}
-                  onChange={(e) => setCustomIncome(e.target.value)}
+                  onKeyDown={blockDecimalKey}
+                  onChange={(e) => setCustomIncome(sanitizeWholeInput(e.target.value))}
+                  onBlur={() => {
+                    const v = parseOptionalInput(customIncome)
+                    if (v !== null) setCustomIncome(String(roundTo100(v)))
+                  }}
                   className="mt-1 w-full rounded-md border border-strong bg-surface px-2 py-1 font-mono text-xs font-semibold text-white focus:border-accent-orange focus:outline-none"
                 />
               ) : (
@@ -484,11 +532,17 @@ export function CategoryBudgetModal({
                 <input
                   aria-label="Min monthly saving"
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   step="100"
-                  placeholder={String(Math.round(minSavingSliderVal))}
+                  placeholder={String(roundTo100(minSavingSliderVal))}
                   value={minSavingInput}
-                  onChange={(e) => setMinSavingInput(e.target.value)}
+                  onKeyDown={blockDecimalKey}
+                  onChange={(e) => setMinSavingInput(sanitizeWholeInput(e.target.value))}
+                  onBlur={() => {
+                    const v = parseOptionalInput(minSavingInput)
+                    if (v !== null) setMinSavingInput(String(roundTo100(v)))
+                  }}
                   className="w-28 rounded-lg border border-strong bg-surface px-2.5 py-1.5 font-mono text-xs font-semibold text-accent-green tabular-nums focus:border-accent-green focus:outline-none"
                 />
               </div>
@@ -501,7 +555,7 @@ export function CategoryBudgetModal({
               max={minSavingSliderMax}
               step={STEP_HKD}
               value={Math.min(minSavingSliderMax, minSavingSliderVal)}
-              onChange={(e) => setMinSavingInput(e.target.value)}
+              onChange={(e) => setMinSavingInput(String(roundTo100(Number(e.target.value))))}
               className="budget-range-slider"
               style={
                 {
@@ -585,13 +639,13 @@ export function CategoryBudgetModal({
                       <span>Scale to Fit</span>
                     </button>
                   ) : null}
-                  {minSavingActive && remainingPool > 0 ? (
+                  {minSavingActive && sweepableRemaining > 0 ? (
                     <button
                       type="button"
                       className="inline-flex cursor-pointer items-center gap-1 rounded-md badge-green px-2 py-1 font-mono text-[10px] font-semibold transition-opacity hover:opacity-90"
                       onClick={handleSweepToMinSaving}
                     >
-                      <span>+{formatHkdInt(remainingPool)} → Min Saving</span>
+                      <span>+{formatHkdInt(sweepableRemaining)} → Min Saving</span>
                     </button>
                   ) : null}
                 </div>
@@ -632,11 +686,11 @@ export function CategoryBudgetModal({
                 const curMax = currentLimitsMap[key] ?? 0
                 const sharePct =
                   maxFlexPool > 0 ? Math.round((curMax / maxFlexPool) * 100) : 0
-                const maxReachable = Math.max(curMax, roundCents(curMax + Math.max(0, remainingPool)))
+                const maxReachable = Math.max(curMax, curMax + floorTo100(Math.max(0, remainingPool)))
                 const blockedAtZero = isPoolExhausted && curMax === 0
                 const fillPct = Math.min(100, (curMax / sharedSliderMax) * 100)
                 const availPct = Math.min(100, (maxReachable / sharedSliderMax) * 100)
-                const canStepUp = !isLocked && !isPoolExhausted
+                const canStepUp = !isLocked && remainingPool >= STEP_HKD
                 const canStepDown = !isLocked && curMax > 0
                 const showPoolBlockedHint = poolBlockedKey === key && isPoolExhausted
 
@@ -710,7 +764,13 @@ export function CategoryBudgetModal({
                         aria-label={`Decrease ${cat.name} max by 100`}
                         disabled={!canStepDown}
                         className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-[#cbd5e1] transition-colors hover:border-strong hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
-                        onClick={() => setCategoryMax(key, Math.max(0, curMax - STEP_HKD))}
+                        onClick={() => {
+                          const nextVal =
+                            curMax % STEP_HKD === 0
+                              ? Math.max(0, curMax - STEP_HKD)
+                              : floorTo100(curMax)
+                          setCategoryMax(key, nextVal)
+                        }}
                       >
                         <Minus className="h-3 w-3" />
                       </button>
@@ -723,9 +783,9 @@ export function CategoryBudgetModal({
                         disabled={isLocked || blockedAtZero}
                         value={Math.min(sharedSliderMax, curMax)}
                         onChange={(e) => {
-                          const raw = Number(e.target.value)
+                          const raw = roundTo100(Number(e.target.value))
                           if (raw > maxReachable) {
-                            setCategoryMax(key, maxReachable)
+                            setCategoryMax(key, floorTo100(maxReachable))
                             setPoolBlockedKey(key)
                             return
                           }
@@ -751,9 +811,12 @@ export function CategoryBudgetModal({
                         disabled={!canStepUp}
                         className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-[#cbd5e1] transition-colors hover:border-strong hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
                         onClick={() => {
-                          const add = Math.min(STEP_HKD, Math.max(0, remainingPool))
-                          if (add <= 0) return
-                          setCategoryMax(key, curMax + add)
+                          if (remainingPool < STEP_HKD) return
+                          const nextVal =
+                            curMax % STEP_HKD === 0
+                              ? curMax + STEP_HKD
+                              : Math.ceil(curMax / STEP_HKD) * STEP_HKD
+                          setCategoryMax(key, Math.min(floorTo100(maxReachable), nextVal))
                         }}
                       >
                         <Plus className="h-3 w-3" />
@@ -768,13 +831,21 @@ export function CategoryBudgetModal({
                           ref={isFocused ? focusInputRef : undefined}
                           aria-label={`${cat.name} limit`}
                           type="number"
+                          inputMode="numeric"
                           min="0"
                           max={maxReachable}
                           step="100"
                           disabled={isLocked || blockedAtZero}
                           placeholder={blockedAtZero ? "Pool full" : "0"}
                           value={row.limit}
+                          onKeyDown={blockDecimalKey}
                           onChange={(e) => handleLimitInputChange(key, e.target.value, maxReachable)}
+                          onBlur={() => {
+                            const v = parseOptionalInput(row.limit)
+                            if (v !== null) {
+                              setCategoryMax(key, Math.min(floorTo100(maxReachable), roundTo100(v)))
+                            }
+                          }}
                           className={cn(
                             "w-full rounded-lg border bg-surface px-2.5 py-1.5 font-mono text-xs font-semibold text-white placeholder-[#475569] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                             err
@@ -788,13 +859,24 @@ export function CategoryBudgetModal({
                         <input
                           aria-label={`${cat.name} goal`}
                           type="number"
+                          inputMode="numeric"
                           min="0"
                           max={curMax}
                           step="100"
                           disabled={blockedAtZero}
-                          placeholder={curMax > 0 ? `≤ ${Math.round(curMax)}` : "0"}
+                          placeholder={curMax > 0 ? `≤ ${roundTo100(curMax)}` : "0"}
                           value={row.goal}
-                          onChange={(e) => updateRow(key, { goal: e.target.value })}
+                          onKeyDown={blockDecimalKey}
+                          onChange={(e) => updateRow(key, { goal: sanitizeWholeInput(e.target.value) })}
+                          onBlur={() => {
+                            const v = parseOptionalInput(row.goal)
+                            if (v !== null) {
+                              const snapped = roundTo100(v)
+                              updateRow(key, {
+                                goal: String(curMax > 0 ? Math.min(roundTo100(curMax), snapped) : snapped),
+                              })
+                            }
+                          }}
                           className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#475569] focus:border-accent-green focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                         />
                       </label>
@@ -865,11 +947,17 @@ export function CategoryBudgetModal({
                           <input
                             aria-label={`${cat.name} fixed estimate`}
                             type="number"
+                            inputMode="numeric"
                             min="0"
                             step="100"
-                            placeholder={`Auto (${Math.round(autoHint)})`}
+                            placeholder={`Auto (${roundTo100(autoHint)})`}
                             value={row.fixedEstimate}
-                            onChange={(e) => updateRow(key, { fixedEstimate: e.target.value })}
+                            onKeyDown={blockDecimalKey}
+                            onChange={(e) => updateRow(key, { fixedEstimate: sanitizeWholeInput(e.target.value) })}
+                            onBlur={() => {
+                              const v = parseOptionalInput(row.fixedEstimate)
+                              if (v !== null) updateRow(key, { fixedEstimate: String(roundTo100(v)) })
+                            }}
                             className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#475569] focus:border-strong focus:outline-none"
                           />
                         </label>

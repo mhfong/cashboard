@@ -158,15 +158,18 @@ describe("budget-plan", () => {
     // Food stays 3000 -> remaining 4000 split evenly 2000 / 2000
     expect(scaled).toEqual({ Food: 3000, Travel: 2000, Entertainment: 2000 })
 
-    // Odd dollar pool still sums to exact pool amount
+    // Odd dollar pool distributes strictly in 100-HK$ units without sub-100 or decimal remainders
     const oddPool = distributeMaxPool({
       categoryKeys: ["Food", "Travel", "Others"],
-      pool: 12350,
+      pool: 12350.75,
       currentLimits: { Food: 0, Travel: 0, Others: 0 },
       lockedKeys: new Set(),
       weightsByKey: { Food: 6000, Travel: 3000, Others: 1000 },
     })
-    expect(oddPool.Food! + oddPool.Travel! + oddPool.Others!).toBe(12350)
+    expect(oddPool.Food! % 100).toBe(0)
+    expect(oddPool.Travel! % 100).toBe(0)
+    expect(oddPool.Others! % 100).toBe(0)
+    expect(oddPool.Food! + oddPool.Travel! + oddPool.Others!).toBe(12300)
   })
 
   it("builds multi-scenario savings & cash projections without double counting current month", () => {

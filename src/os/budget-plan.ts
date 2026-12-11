@@ -249,9 +249,14 @@ export function evaluateCategoryStatus(input: {
   }
 }
 
-function roundTo100(value: number): number {
-  if (value <= 0) return 0
+export function roundTo100(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0
   return Math.round(value / 100) * 100
+}
+
+export function floorTo100(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.floor(value / 100) * 100
 }
 
 export function recentCategoryAvgMap(
@@ -402,12 +407,14 @@ export function distributeMaxPool(input: {
   const weights = sumWeights > 0 ? rawWeights : unlocked.map(() => 1)
   const totalW = weights.reduce((acc, w) => acc + w, 0)
 
-  const unit = available >= unlocked.length * 100 ? 100 : 1
+  const unit = 100
   const exactShares = weights.map((w) => (available * w) / totalW)
   const floored = exactShares.map((val) => Math.floor(val / unit) * unit)
-  let remaining = roundCents(available - floored.reduce((acc, v) => acc + v, 0))
+  let remainingUnits = Math.floor(
+    Math.max(0, available - floored.reduce((acc, v) => acc + v, 0)) / unit
+  )
 
-  // Distribute remaining full units to categories with largest fractional remainder
+  // Distribute remaining full 100-HK$ units to categories with largest fractional remainder
   const order = unlocked
     .map((key, idx) => ({
       key,
@@ -418,21 +425,15 @@ export function distributeMaxPool(input: {
     .sort((a, b) => b.frac - a.frac || b.weight - a.weight)
 
   let cursor = 0
-  while (remaining >= unit && order.length > 0) {
+  while (remainingUnits > 0 && order.length > 0) {
     const pick = order[cursor % order.length]!
-    floored[pick.idx] = roundCents(floored[pick.idx]! + unit)
-    remaining = roundCents(remaining - unit)
+    floored[pick.idx] = (floored[pick.idx] ?? 0) + unit
+    remainingUnits -= 1
     cursor += 1
   }
 
-  // Absorb any sub-unit exact dollars/cents into the highest-weighted unlocked category
-  if (remaining > 0 && order.length > 0) {
-    const top = [...order].sort((a, b) => b.weight - a.weight)[0]!
-    floored[top.idx] = roundCents(floored[top.idx]! + remaining)
-  }
-
   unlocked.forEach((key, idx) => {
-    out[key] = Math.max(0, roundCents(floored[idx] ?? 0))
+    out[key] = Math.max(0, floored[idx] ?? 0)
   })
   return out
 }
