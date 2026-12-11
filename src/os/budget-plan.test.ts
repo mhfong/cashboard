@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest"
 import {
   autoFillFlexCategories,
   buildProjectionSummary,
+  computeMaxFlexPool,
   createEmptyBudgetPlan,
+  distributeMaxPool,
   evaluateCategoryStatus,
   normalizeBudgetPlan,
+  scaleLimitsToFit,
 } from "@/os/budget-plan.ts"
 import {
   CAT_MONTHLY_HISTORY,
@@ -94,12 +97,13 @@ describe("budget-plan", () => {
     expect(zeroZeroCrit.status).toBe("crit")
   })
 
-  it("normalizes invalid limits below goal and unknown fields", () => {
+  it("normalizes invalid limits below goal, minMonthlySaving, and unknown fields", () => {
     const plan = normalizeBudgetPlan({
       categories: {
         Food: { mode: "budget", goal: 6000, limit: 4000 },
         Loan: { mode: "budget", goal: 1000, limit: 2000 },
       },
+      minMonthlySaving: 20000,
       horizonMonths: 99,
       basis: "invalid",
     })
@@ -110,6 +114,7 @@ describe("budget-plan", () => {
       fixedEstimate: null,
     })
     expect(plan.categories.Loan).toBeUndefined()
+    expect(plan.minMonthlySaving).toBe(20000)
     expect(plan.horizonMonths).toBe(6)
     expect(plan.basis).toBe("savings")
   })
@@ -128,6 +133,40 @@ describe("budget-plan", () => {
     expect(filled.categories.Gambling?.goal).toBe(0)
     expect(filled.categories.Home).toBeUndefined()
     expect(filled.categories.Transport).toBeUndefined()
+  })
+
+  it("distributes and scales exact HK$ max pool while respecting locked categories", () => {
+    expect(computeMaxFlexPool(36850, 18550)).toBe(18300)
+    expect(computeMaxFlexPool(10000, 15000)).toBe(0)
+
+    const distributed = distributeMaxPool({
+      categoryKeys: ["Food", "Travel", "Entertainment"],
+      pool: 10000,
+      currentLimits: { Food: 4000, Travel: 1000, Entertainment: 1000 },
+      lockedKeys: new Set(["Food"]),
+      weightsByKey: { Food: 6000, Travel: 2000, Entertainment: 1000 },
+    })
+    // Food locked at 4000 -> remaining 6000 split 2:1 between Travel (4000) and Entertainment (2000)
+    expect(distributed).toEqual({ Food: 4000, Travel: 4000, Entertainment: 2000 })
+
+    const scaled = scaleLimitsToFit({
+      categoryKeys: ["Food", "Travel", "Entertainment"],
+      pool: 7000,
+      currentLimits: { Food: 3000, Travel: 4000, Entertainment: 4000 },
+      lockedKeys: new Set(["Food"]),
+    })
+    // Food stays 3000 -> remaining 4000 split evenly 2000 / 2000
+    expect(scaled).toEqual({ Food: 3000, Travel: 2000, Entertainment: 2000 })
+
+    // Odd dollar pool still sums to exact pool amount
+    const oddPool = distributeMaxPool({
+      categoryKeys: ["Food", "Travel", "Others"],
+      pool: 12350,
+      currentLimits: { Food: 0, Travel: 0, Others: 0 },
+      lockedKeys: new Set(),
+      weightsByKey: { Food: 6000, Travel: 3000, Others: 1000 },
+    })
+    expect(oddPool.Food! + oddPool.Travel! + oddPool.Others!).toBe(12350)
   })
 
   it("builds multi-scenario savings & cash projections without double counting current month", () => {
@@ -152,6 +191,10 @@ describe("budget-plan", () => {
     expect(summary.totalLimitExpense).toBe(37150)
     // Completed 3M avg income (Aug26 55900, Sep26 54800, Oct26 56400) = 55700
     expect(summary.projectedMonthlyIncome).toBe(55700)
+    expect(summary.minMonthlySaving).toBe(18550)
+    expect(summary.maxFlexPool).toBe(18300)
+    expect(summary.unallocatedMaxPool).toBe(0)
+    expect(summary.meetsMinSavingAtLimit).toBe(true)
     expect(summary.points).toHaveLength(7)
     expect(summary.points[0]?.monthKey).toBe("2026-11")
     expect(summary.points[6]?.monthKey).toBe("2027-05")

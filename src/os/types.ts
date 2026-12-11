@@ -253,6 +253,7 @@ export type BudgetPlan = {
   categories: Record<string, CategoryBudget>
   incomeMode: IncomeAssumptionMode
   customMonthlyIncome: number | null
+  minMonthlySaving: number | null
   horizonMonths: ProjectionHorizon
   basis: ProjectionBasis
 }

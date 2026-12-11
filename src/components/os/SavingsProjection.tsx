@@ -230,8 +230,23 @@ export function SavingsProjection() {
           >
             {formatSignedHkdInt(proj.projectedMonthlySavingGoal)}
           </div>
-          <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
-            Limit worst: {formatSignedHkdInt(proj.projectedMonthlySavingLimit)}/mo
+          <div
+            className={cn(
+              "mt-1 font-mono text-[10px] tabular-nums",
+              proj.minMonthlySaving !== null && !proj.meetsMinSavingAtLimit
+                ? "text-accent-red"
+                : "text-[#64748b]"
+            )}
+          >
+            {proj.minMonthlySaving !== null ? (
+              proj.meetsMinSavingAtLimit ? (
+                <>Min floor: {formatHkdInt(proj.minMonthlySaving)}/mo · Limit: {formatSignedHkdInt(proj.projectedMonthlySavingLimit)}</>
+              ) : (
+                <>Limit {formatSignedHkdInt(proj.projectedMonthlySavingLimit)} &lt; Min {formatHkdInt(proj.minMonthlySaving)}/mo</>
+              )
+            ) : (
+              <>Limit worst: {formatSignedHkdInt(proj.projectedMonthlySavingLimit)}/mo</>
+            )}
           </div>
         </div>
 

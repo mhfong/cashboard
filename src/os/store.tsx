@@ -1034,6 +1034,7 @@ function useOsState() {
           } else if (
             Object.keys(localBudgetPlan.categories).length > 0 ||
             localBudgetPlan.incomeMode !== "auto" ||
+            localBudgetPlan.minMonthlySaving !== null ||
             localBudgetPlan.horizonMonths !== 6 ||
             localBudgetPlan.basis !== "savings"
           ) {

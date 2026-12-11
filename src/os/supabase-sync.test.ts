@@ -408,6 +408,7 @@ describe("loadLedger pagination", () => {
       },
       incomeMode: "auto" as const,
       customMonthlyIncome: null,
+      minMonthlySaving: 18500,
       horizonMonths: 6 as const,
       basis: "savings" as const,
     }
