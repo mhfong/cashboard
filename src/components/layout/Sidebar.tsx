@@ -39,10 +39,14 @@ function NavGlyph({ to }: { to: string }) {
 export function Sidebar({
   onNavigate,
   onLogout,
+  expanded = false,
+  onToggleExpand,
   className,
 }: {
   onNavigate?: () => void
   onLogout?: () => void
+  expanded?: boolean
+  onToggleExpand?: () => void
   className?: string
 }) {
   const { kpis, displayName, initials, supabaseEnabled } = useOs()
@@ -75,27 +79,68 @@ export function Sidebar({
 
   return (
     <aside
+      data-sidebar-expanded={expanded ? "true" : "false"}
       className={cn(
-        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-transform duration-200 lg:sticky lg:top-0 lg:self-start lg:translate-x-0 lg:overflow-y-auto",
+        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:self-start lg:translate-x-0 lg:overflow-y-auto",
+        expanded ? "lg:w-[240px]" : "lg:w-[68px]",
         className
       )}
     >
       <div>
-        <div className="border-b border-subtle p-4">
-          <NavLink to="/dashboard" onClick={onNavigate} className="flex items-center gap-2.5">
+        <div
+          className={cn(
+            "flex items-center justify-between gap-2 border-b border-subtle p-4",
+            !expanded && "lg:flex-col lg:px-2 lg:py-3"
+          )}
+        >
+          <NavLink
+            to="/dashboard"
+            onClick={onNavigate}
+            title={!expanded ? "CashBoard" : undefined}
+            className="flex min-w-0 items-center gap-2.5"
+          >
             <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg">
               <BrandMark />
             </div>
-            <div className="min-w-0">
+            <div className={cn("min-w-0", !expanded && "lg:sr-only")}>
               <div className="flex items-center gap-1.5">
                 <span className="text-[15px] font-semibold tracking-tight text-white">CashBoard</span>
               </div>
               <div className="font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Personal Finance OS</div>
             </div>
           </NavLink>
+          {onToggleExpand ? (
+            <button
+              type="button"
+              aria-label={expanded ? "Minimize sidebar" : "Expand sidebar"}
+              aria-expanded={expanded}
+              title={expanded ? "Minimize sidebar" : "Expand sidebar"}
+              onClick={onToggleExpand}
+              className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-surface text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated hover:text-white lg:inline-flex"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {expanded ? (
+                  <>
+                    <polyline points="11 17 6 12 11 7" />
+                    <polyline points="18 17 13 12 18 7" />
+                  </>
+                ) : (
+                  <>
+                    <polyline points="13 17 18 12 13 7" />
+                    <polyline points="6 17 11 12 6 7" />
+                  </>
+                )}
+              </svg>
+            </button>
+          ) : null}
         </div>
-        <nav className="space-y-1 p-3 text-[13px] font-medium" aria-label="Main Navigation">
-          <div className="px-2.5 py-1 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Navigation</div>
+        <nav
+          className={cn("space-y-1 p-3 text-[13px] font-medium", !expanded && "lg:px-2")}
+          aria-label="Main Navigation"
+        >
+          <div className={cn("px-2.5 py-1 font-mono text-[10px] tracking-wider text-[#64748b] uppercase", !expanded && "lg:sr-only")}>
+            Navigation
+          </div>
           {NAV_ITEMS.map((item) => {
             const bgCls = TONE_CLASS[item.tone].split(" ")[1]
             return (
@@ -103,9 +148,11 @@ export function Sidebar({
                 key={item.to}
                 to={item.to}
                 onClick={onNavigate}
+                title={!expanded ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
                     "relative flex items-center rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] transition-colors hover:bg-surface hover:text-white",
+                    !expanded && "lg:justify-center lg:px-0",
                     isActive && "border-strong bg-elevated text-white"
                   )
                 }
@@ -115,7 +162,7 @@ export function Sidebar({
                     <span className={cn("absolute top-2 bottom-2 left-0 w-[3px] rounded-r", bgCls, !isActive && "hidden")} />
                     <span className="flex items-center gap-2.5">
                       <NavGlyph to={item.to} />
-                      <span>{item.label}</span>
+                      <span className={cn(!expanded && "lg:sr-only")}>{item.label}</span>
                     </span>
                   </>
                 )}
@@ -124,9 +171,13 @@ export function Sidebar({
           })}
         </nav>
       </div>
-      <div className="space-y-3 border-t border-subtle p-3.5">
-        <div className="space-y-2 rounded-xl border border-subtle bg-surface p-2.5" aria-label="Net Balance mix">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+      <div className={cn("space-y-3 border-t border-subtle p-3.5", !expanded && "lg:px-2 lg:py-3")}>
+        <div
+          className={cn("space-y-2 rounded-xl border border-subtle bg-surface p-2.5", !expanded && "lg:space-y-0 lg:p-2")}
+          aria-label="Net Balance mix"
+          title={!expanded ? `Net Balance: ${formatHkdInt(kpis.netBalance)}` : undefined}
+        >
+          <div className={cn("flex items-center justify-between gap-2 text-[11px]", !expanded && "lg:sr-only")}>
             <span className="font-medium text-[#94a3b8]">Net Balance</span>
             <span className="font-mono font-semibold tabular-nums text-white">
               {formatHkdInt(kpis.netBalance)}
@@ -198,7 +249,7 @@ export function Sidebar({
                 document.body
               )
             : null}
-          <div className="flex items-center justify-between font-mono text-[10px] text-[#64748b]">
+          <div className={cn("flex items-center justify-between font-mono text-[10px] text-[#64748b]", !expanded && "lg:sr-only")}>
             <span className="flex items-center gap-1" title={`Cash: ${formatHkdInt(kpis.totalCash)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-accent-green" />
               Cash
@@ -213,10 +264,15 @@ export function Sidebar({
             </span>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2 px-1">
-          <NavLink to="/settings" onClick={onNavigate} className="group flex min-w-0 items-center gap-2.5">
+        <div className={cn("flex items-center justify-between gap-2 px-1", !expanded && "lg:flex-col lg:px-0")}>
+          <NavLink
+            to="/settings"
+            onClick={onNavigate}
+            title={!expanded ? displayName : undefined}
+            className="group flex min-w-0 items-center gap-2.5"
+          >
             <GradientAvatar initials={initials} />
-            <div className="min-w-0 leading-tight">
+            <div className={cn("min-w-0 leading-tight", !expanded && "lg:sr-only")}>
               <div className="truncate text-xs font-semibold text-white transition-colors group-hover:text-accent-orange">{displayName}</div>
               <div className="truncate font-mono text-[10px] text-[#64748b]">{supabaseEnabled ? "Signed in" : "Preview"}</div>
             </div>
@@ -224,10 +280,27 @@ export function Sidebar({
           <button
             type="button"
             title="Log out to /login"
-            className="shrink-0 cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated hover:text-accent-red"
+            aria-label="Log out"
+            className={cn(
+              "shrink-0 cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated hover:text-accent-red",
+              !expanded && "lg:flex lg:h-8 lg:w-8 lg:items-center lg:justify-center lg:p-0"
+            )}
             onClick={onLogout}
           >
-            Log out
+            <svg
+              className={cn("hidden h-3.5 w-3.5", !expanded && "lg:block")}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span className={cn(!expanded && "lg:sr-only")}>Log out</span>
           </button>
         </div>
       </div>
