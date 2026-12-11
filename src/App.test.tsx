@@ -94,6 +94,22 @@ describe("CashBoard shell", () => {
     expect(document.querySelector('[data-cat-id="cat-loan"]')).toHaveClass("is-hidden-cat")
     expect(screen.getByRole("button", { name: "Show Loan in pie chart" })).toBeInTheDocument()
     expect(document.querySelector('[data-cat-id="cat-food"]')).toHaveAttribute("draggable", "true")
+
+    // Touch/pointer drag on the grip handle reorders categories on mobile devices
+    const foodGrip = screen.getByRole("button", { name: "Drag to reorder Food" })
+    const cardsRow = document.querySelector('[data-cat-id="cat-cards"]') as HTMLElement
+    const origElementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => cardsRow
+    try {
+      fireEvent.pointerDown(foodGrip, { pointerType: "touch", clientX: 20, clientY: 20 })
+      fireEvent.pointerMove(window, { pointerType: "touch", clientX: 20, clientY: 90 })
+      fireEvent.pointerUp(window, { pointerType: "touch", clientX: 20, clientY: 90 })
+    } finally {
+      document.elementFromPoint = origElementFromPoint
+    }
+    const orderedIds = Array.from(document.querySelectorAll("[data-cat-id]")).map((el) => el.getAttribute("data-cat-id"))
+    expect(orderedIds.indexOf("cat-food")).toBeGreaterThan(orderedIds.indexOf("cat-cards"))
+
     await user.click(screen.getByRole("button", { name: "Hide Food from pie chart" }))
     expect(screen.getByRole("button", { name: "Show Food in pie chart" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Reset excluded" }))
