@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import type { CreditCard } from "@/os/types.ts"
+import { reconcilePaidCardCycles } from "@/os/logic.ts"
 import { CREDIT_CARDS, TODAY_ISO } from "@/os/dummy.ts"
 import { addDaysIso, addMonthsIso } from "@/os/format.ts"
 import {
@@ -121,5 +123,23 @@ describe("timeline cycle dates", () => {
     ])
     expect(map.get("2026-12-10")?.[0]?.description).toBe("Netflix")
     expect(map.get("2026-12-29")?.[0]?.category).toBe("Home")
+  })
+})
+
+describe("reconcilePaidCardCycles", () => {
+  const base = {
+    id: "c1", name: "HSBC Red", statementDay: 12, dueDay: 7, statementDate: "2026-12-12",
+    dueDate: "2027-01-07", paidThisCycle: true, lastPaidDate: "2026-11-20",
+  } as unknown as CreditCard
+  it("resets flag after next cut passed", () => {
+    const r = reconcilePaidCardCycles([base], "2026-12-12")
+    expect(r.changed).toBe(true)
+    expect(r.cards[0].paidThisCycle).toBe(false)
+    expect(r.cards[0].dueDate).toBe("2027-01-07")
+  })
+  it("keeps flag before the cut", () => {
+    const r = reconcilePaidCardCycles([base], "2026-12-05")
+    expect(r.changed).toBe(false)
+    expect(r.cards[0]).toBe(base)
   })
 })
