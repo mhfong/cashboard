@@ -27,6 +27,7 @@ import {
 import { computeInitials, setAmountsHidden } from "@/os/format.ts"
 import { parseEntertainmentRemapFile } from "@/os/category-remap.ts"
 import { chartsFromTransactions, parseLedgerCsv } from "@/os/ledger-import.ts"
+import { reconcilePaidCardCycles } from "@/os/logic.ts"
 import { applyCardDeltaForTxIds, applyTransactionBalanceDelta } from "@/os/balance-delta.ts"
 import {
   applyCashPoolDeltas,
@@ -1008,7 +1009,13 @@ function useOsState() {
         ])
         if (cancelled) return
         loadedFor = userId
-        const addedCashPools = adoptLedger(ledger)
+        const reconciled = reconcilePaidCardCycles(ledger.creditCards, hongKongTodayIso())
+        const addedCashPools = adoptLedger(
+          reconciled.changed ? { ...ledger, creditCards: reconciled.cards } : ledger
+        )
+        if (reconciled.changed) {
+          void persistCreditCards(nextSession.user.id, ledger.creditCards, reconciled.cards, ledger.accounts).catch(() => {})
+        }
         setRemotePendingItems(inbox)
         actionHistoryRef.current = history
         setActionHistory(history)

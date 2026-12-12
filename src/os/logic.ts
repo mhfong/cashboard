@@ -173,6 +173,29 @@ export function resolveCardCycleDates(
   }
 }
 
+/**
+ * Clears stale `paidThisCycle` flags once the calendar advances past the next
+ * statement cut date, preventing `resolveCardCycleDates` from double-advancing
+ * `statementDate` and `dueDate` by an extra month.
+ */
+export function reconcilePaidCardCycles(
+  cards: readonly CreditCard[],
+  todayISO: string
+): { cards: CreditCard[]; changed: boolean } {
+  let changed = false
+  const next = cards.map((card) => {
+    if (!card.paidThisCycle || !card.lastPaidDate) return card
+    const sDay = clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1)
+    const dDay = clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15)
+    const cutAtPay = resolveCardCycleDates(sDay, dDay, false, card.lastPaidDate).statementDate
+    const cutNow = resolveCardCycleDates(sDay, dDay, false, todayISO)
+    if (cutNow.statementDate <= cutAtPay) return card
+    changed = true
+    return { ...card, paidThisCycle: false, statementDate: cutNow.statementDate, dueDate: cutNow.dueDate }
+  })
+  return { cards: changed ? next : [...cards], changed }
+}
+
 export const TIMELINE_RANGE_DAYS = 60
 export const TL_COL_EVENT = 86
 export const TL_COL_EMPTY = 28
