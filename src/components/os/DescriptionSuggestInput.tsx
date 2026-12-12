@@ -6,14 +6,14 @@ import type { Transaction } from "@/os/types.ts"
 
 type PopoverPosition = {
   left: number
+  top: number
   width: number
   maxHeight: number
-  top?: number
-  bottom?: number
 }
 
 const VIEWPORT_MARGIN = 12
 const POPOVER_GAP = 6
+const MIN_BELOW_SPACE = 140
 
 /** Description input with a live portal preview of existing descriptions and occurrence counts. */
 export function DescriptionSuggestInput({
@@ -48,47 +48,63 @@ export function DescriptionSuggestInput({
   const updatePosition = useCallback(() => {
     const input = inputRef.current
     if (!input) return
-    const vw = window.innerWidth || 1024
-    const vh = window.innerHeight || 768
+    const vv = window.visualViewport
+    const vw = vv?.width || window.innerWidth || 1024
+    const vh = vv?.height || window.innerHeight || 768
+    const vvTop = vv?.offsetTop ?? 0
+    const vvLeft = vv?.offsetLeft ?? 0
     const rect = input.getBoundingClientRect()
     const hasRect = rect.width > 0 || rect.height > 0
     const width = hasRect ? Math.min(vw - VIEWPORT_MARGIN * 2, Math.max(rect.width, 240)) : 320
     const left = hasRect
-      ? Math.min(Math.max(VIEWPORT_MARGIN, rect.left), Math.max(VIEWPORT_MARGIN, vw - width - VIEWPORT_MARGIN))
-      : VIEWPORT_MARGIN
-    const spaceBelow = hasRect ? Math.max(0, vh - rect.bottom - POPOVER_GAP - VIEWPORT_MARGIN) : vh - VIEWPORT_MARGIN * 2
-    const spaceAbove = hasRect ? Math.max(0, rect.top - POPOVER_GAP - VIEWPORT_MARGIN) : vh - VIEWPORT_MARGIN * 2
+      ? Math.min(
+          Math.max(vvLeft + VIEWPORT_MARGIN, rect.left),
+          Math.max(vvLeft + VIEWPORT_MARGIN, vvLeft + vw - width - VIEWPORT_MARGIN)
+        )
+      : vvLeft + VIEWPORT_MARGIN
+    const spaceBelow = hasRect
+      ? Math.max(0, vvTop + vh - rect.bottom - POPOVER_GAP - VIEWPORT_MARGIN)
+      : vh - VIEWPORT_MARGIN * 2
+    const spaceAbove = hasRect
+      ? Math.max(0, rect.top - vvTop - POPOVER_GAP - VIEWPORT_MARGIN)
+      : vh - VIEWPORT_MARGIN * 2
     const naturalHeight = menuRef.current?.scrollHeight || suggestions.length * 32 + 12
-    const openTop = spaceBelow < naturalHeight && spaceAbove > spaceBelow
-    const maxHeight = Math.max(120, Math.floor(openTop ? spaceAbove : spaceBelow))
+    const openTop =
+      hasRect &&
+      spaceBelow < naturalHeight &&
+      spaceBelow < MIN_BELOW_SPACE &&
+      spaceAbove > spaceBelow
+    const maxHeight = Math.max(100, Math.floor(openTop ? spaceAbove : spaceBelow))
+    const menuHeight = Math.min(naturalHeight, maxHeight)
+    const top = hasRect
+      ? openTop
+        ? Math.max(vvTop + VIEWPORT_MARGIN, rect.top - POPOVER_GAP - menuHeight)
+        : Math.max(vvTop + VIEWPORT_MARGIN, rect.bottom + POPOVER_GAP)
+      : vvTop + VIEWPORT_MARGIN
 
-    setPos(
-      openTop
-        ? {
-            left,
-            width,
-            maxHeight,
-            bottom: hasRect ? Math.max(VIEWPORT_MARGIN, vh - rect.top + POPOVER_GAP) : VIEWPORT_MARGIN,
-          }
-        : {
-            left,
-            width,
-            maxHeight,
-            top: hasRect ? Math.max(VIEWPORT_MARGIN, rect.bottom + POPOVER_GAP) : VIEWPORT_MARGIN,
-          }
-    )
+    setPos({
+      left,
+      top,
+      width,
+      maxHeight,
+    })
   }, [suggestions.length])
 
   useLayoutEffect(() => {
     if (!showMenu) return
     updatePosition()
     const raf = window.requestAnimationFrame(updatePosition)
+    const vv = window.visualViewport
     window.addEventListener("scroll", updatePosition, true)
     window.addEventListener("resize", updatePosition)
+    vv?.addEventListener("resize", updatePosition)
+    vv?.addEventListener("scroll", updatePosition)
     return () => {
       window.cancelAnimationFrame(raf)
       window.removeEventListener("scroll", updatePosition, true)
       window.removeEventListener("resize", updatePosition)
+      vv?.removeEventListener("resize", updatePosition)
+      vv?.removeEventListener("scroll", updatePosition)
     }
   }, [showMenu, updatePosition])
 
@@ -135,7 +151,6 @@ export function DescriptionSuggestInput({
           ? {
               left: pos.left,
               top: pos.top,
-              bottom: pos.bottom,
               width: pos.width,
               maxHeight: pos.maxHeight,
             }
