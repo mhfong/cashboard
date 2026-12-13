@@ -13,6 +13,7 @@ import {
   getCardPostSpent,
   getCardStatementDue,
   nextTxId,
+  reconcilePaidCardCycles,
   resolveCardCycleDates,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
@@ -141,7 +142,7 @@ export function BillingPage() {
           const statementDay = clampDayOfMonth(Number(d.statementDay), c.statementDay ?? dayOfMonthFromIso(c.statementDate, 1))
           const dueDay = clampDayOfMonth(Number(d.dueDay), c.dueDay ?? dayOfMonthFromIso(c.dueDate, 15))
           const { statementDate, dueDate } = resolveCardCycleDates(statementDay, dueDay, c.paidThisCycle, os.todayISO)
-          return {
+          const updated: CreditCard = {
             ...c,
             name,
             creditLimit: Math.max(500, Number(d.creditLimit) || c.creditLimit),
@@ -154,6 +155,13 @@ export function BillingPage() {
             statementDate,
             dueDate,
           }
+          const editedAmounts =
+            Math.abs(updated.statementBalance - getCardStatementDue(c)) > 0.01 ||
+            Math.abs(updated.postStatementSpent - getCardPostSpent(c)) > 0.01
+          if (statementDate !== c.statementDate && !editedAmounts) {
+            return reconcilePaidCardCycles([updated], os.todayISO, { transactions: os.transactions }).cards[0] ?? updated
+          }
+          return updated
         })
       )
       os.afterPersist(pending, () => {

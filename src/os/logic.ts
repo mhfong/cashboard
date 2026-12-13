@@ -2,6 +2,7 @@ import { CATEGORY_META, CAT_MONTHLY_HISTORY } from "@/os/dummy.ts"
 import { addDaysIso, addMonthsIso, daysBetweenIso, formatHkdInt, toIsoDate } from "@/os/format.ts"
 import { canonicalPaymentMethod, isCreditCardPaymentMethod } from "@/os/payment-methods.ts"
 import { isSupabaseConfigured, newRecordId } from "@/os/supabase.ts"
+import type { ActionHistoryEntry } from "@/os/action-history.ts"
 import type {
   Bill,
   ComboRange,
@@ -173,25 +174,104 @@ export function resolveCardCycleDates(
   }
 }
 
+export type ReconcileCardOptions = {
+  transactions?: readonly Transaction[]
+  actionHistory?: readonly ActionHistoryEntry[]
+}
+
+function roundCents(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function latestPaidDateForCard(card: CreditCard, actionHistory?: readonly ActionHistoryEntry[]): string {
+  let latest = /^\d{4}-\d{2}-\d{2}$/.test(String(card.lastPaidDate ?? "").slice(0, 10))
+    ? String(card.lastPaidDate).slice(0, 10)
+    : ""
+  if (!actionHistory?.length) return latest
+  for (const entry of actionHistory) {
+    if (entry.status !== "applied" || entry.action.type !== "card-pay") continue
+    if (entry.action.nextCard.id !== card.id) continue
+    const candidate = String(entry.action.nextCard.lastPaidDate ?? entry.createdAt ?? "").slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(candidate) && candidate > latest) {
+      latest = candidate
+    }
+  }
+  return latest
+}
+
 /**
  * Clears stale `paidThisCycle` flags once the calendar advances past the next
- * statement cut date, preventing `resolveCardCycleDates` from double-advancing
- * `statementDate` and `dueDate` by an extra month.
+ * statement cut date, and re-buckets `statementBalance` / `postStatementSpent`
+ * when pending transactions account for the card's full balance but drifted
+ * across a changed `statementDate`.
  */
 export function reconcilePaidCardCycles(
   cards: readonly CreditCard[],
-  todayISO: string
+  todayISO: string,
+  options: ReconcileCardOptions = {}
 ): { cards: CreditCard[]; changed: boolean } {
+  const { transactions, actionHistory } = options
   let changed = false
   const next = cards.map((card) => {
-    if (!card.paidThisCycle || !card.lastPaidDate) return card
-    const sDay = clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1)
-    const dDay = clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15)
-    const cutAtPay = resolveCardCycleDates(sDay, dDay, false, card.lastPaidDate).statementDate
-    const cutNow = resolveCardCycleDates(sDay, dDay, false, todayISO)
-    if (cutNow.statementDate <= cutAtPay) return card
-    changed = true
-    return { ...card, paidThisCycle: false, statementDate: cutNow.statementDate, dueDate: cutNow.dueDate }
+    let current = card
+    let cardChanged = false
+
+    const paidDate = latestPaidDateForCard(card, actionHistory)
+    if (card.paidThisCycle && paidDate) {
+      const sDay = clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1)
+      const dDay = clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15)
+      const cutAtPay = resolveCardCycleDates(sDay, dDay, false, paidDate).statementDate
+      const cutNow = resolveCardCycleDates(sDay, dDay, false, todayISO)
+      if (cutNow.statementDate > cutAtPay) {
+        current = {
+          ...current,
+          paidThisCycle: false,
+          statementDate: cutNow.statementDate,
+          dueDate: cutNow.dueDate,
+        }
+        cardChanged = true
+      }
+    }
+
+    if (transactions?.length) {
+      const cutDate = current.statementDate.trim()
+      const cardKey = canonicalPaymentMethod(current.name).toLowerCase()
+      let beforeOwed = 0
+      let afterOwed = 0
+      for (const tx of transactions) {
+        if (String(tx.status ?? "").trim().toLowerCase() !== "pending") continue
+        const sameCard =
+          (current.accountId && tx.accountId && tx.accountId === current.accountId) ||
+          canonicalPaymentMethod(tx.source).toLowerCase() === cardKey
+        if (!sameCard) continue
+        const owed = -(Number(tx.amount) || 0)
+        if (!cutDate || tx.date <= cutDate) beforeOwed += owed
+        else afterOwed += owed
+      }
+      beforeOwed = roundCents(beforeOwed)
+      afterOwed = roundCents(afterOwed)
+      const txTotal = roundCents(beforeOwed + afterOwed)
+      const cardStmt = Number(current.statementBalance) || 0
+      const cardPost = Number(current.postStatementSpent) || 0
+      const cardTotal = roundCents(cardStmt + cardPost)
+      if (
+        beforeOwed >= 0 &&
+        afterOwed >= 0 &&
+        Math.abs(cardTotal - txTotal) <= 0.01 &&
+        (Math.abs(cardStmt - beforeOwed) > 0.01 || Math.abs(cardPost - afterOwed) > 0.01)
+      ) {
+        current = {
+          ...current,
+          statementBalance: beforeOwed,
+          postStatementSpent: afterOwed,
+          unpaidBalance: txTotal,
+        }
+        cardChanged = true
+      }
+    }
+
+    if (cardChanged) changed = true
+    return current
   })
   return { cards: changed ? next : [...cards], changed }
 }
