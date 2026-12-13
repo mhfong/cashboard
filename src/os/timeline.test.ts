@@ -142,4 +142,71 @@ describe("reconcilePaidCardCycles", () => {
     expect(r.changed).toBe(false)
     expect(r.cards[0]).toBe(base)
   })
+  it("resolves lastPaidDate from actionHistory when missing on Supabase-loaded card", () => {
+    const noLastPaid = { ...base, lastPaidDate: undefined }
+    const history = [
+      {
+        id: "ah-1",
+        label: "Statement Paid",
+        status: "applied" as const,
+        createdAt: "2026-11-20T10:00:00Z",
+        action: {
+          type: "card-pay" as const,
+          prevCard: noLastPaid,
+          nextCard: { ...noLastPaid, lastPaidDate: "2026-11-20" },
+          due: 1000,
+          settledTxIds: [],
+        },
+      },
+    ]
+    const afterCut = reconcilePaidCardCycles([noLastPaid], "2026-12-12", { actionHistory: history })
+    expect(afterCut.changed).toBe(true)
+    expect(afterCut.cards[0].paidThisCycle).toBe(false)
+    expect(afterCut.cards[0].dueDate).toBe("2027-01-07")
+
+    const beforeCut = reconcilePaidCardCycles([noLastPaid], "2026-12-05", { actionHistory: history })
+    expect(beforeCut.changed).toBe(false)
+  })
+  it("re-buckets statementBalance and postStatementSpent when pending txs match total but drifted across statementDate", () => {
+    const mox = {
+      id: "c-mox",
+      name: "MOX",
+      statementDay: 1,
+      dueDay: 26,
+      statementDate: "2026-12-01",
+      dueDate: "2026-12-26",
+      statementBalance: 39905.06,
+      postStatementSpent: 0,
+      unpaidBalance: 39905.06,
+      paidThisCycle: false,
+    } as unknown as CreditCard
+    const txs = [
+      { id: "t1", date: "2026-12-01", status: "Pending", amount: -389, source: "MOX" },
+      { id: "t2", date: "2026-12-11", status: "Pending", amount: -39516.06, source: "MOX" },
+    ] as unknown as import("@/os/types.ts").Transaction[]
+    const r = reconcilePaidCardCycles([mox], "2026-12-13", { transactions: txs })
+    expect(r.changed).toBe(true)
+    expect(r.cards[0].statementBalance).toBe(389)
+    expect(r.cards[0].postStatementSpent).toBe(39516.06)
+  })
+  it("does not overwrite manual statementBalance when total differs from pending txs", () => {
+    const manual = {
+      id: "c-manual",
+      name: "SC Mastercard",
+      statementDay: 12,
+      dueDay: 8,
+      statementDate: "2026-12-12",
+      dueDate: "2027-01-08",
+      statementBalance: 5000,
+      postStatementSpent: 100,
+      unpaidBalance: 5100,
+      paidThisCycle: false,
+    } as unknown as CreditCard
+    const txs = [
+      { id: "t1", date: "2026-12-13", status: "Pending", amount: -100, source: "SC Mastercard" },
+    ] as unknown as import("@/os/types.ts").Transaction[]
+    const r = reconcilePaidCardCycles([manual], "2026-12-13", { transactions: txs })
+    expect(r.changed).toBe(false)
+    expect(r.cards[0]).toBe(manual)
+  })
 })

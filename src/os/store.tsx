@@ -730,7 +730,14 @@ function useOsState() {
         try {
           const ledger = await loadLedger(userId)
           if (!mountedRef.current || writeGen.current !== gen + 1) return
-          applySnapshot(ledger)
+          const reconciled = reconcilePaidCardCycles(ledger.creditCards, hongKongTodayIso(), {
+            transactions: ledger.transactions,
+            actionHistory: actionHistoryRef.current,
+          })
+          applySnapshot(reconciled.changed ? { ...ledger, creditCards: reconciled.cards } : ledger)
+          if (reconciled.changed) {
+            void persistCreditCards(userId, ledger.creditCards, reconciled.cards, ledger.accounts).catch(() => {})
+          }
           persistReady.current = true
           ledgerReadyRef.current = true
           setLedgerReady(true)
@@ -994,7 +1001,10 @@ function useOsState() {
         ])
         if (cancelled) return
         loadedFor = userId
-        const reconciled = reconcilePaidCardCycles(ledger.creditCards, hongKongTodayIso())
+        const reconciled = reconcilePaidCardCycles(ledger.creditCards, hongKongTodayIso(), {
+          transactions: ledger.transactions,
+          actionHistory: history,
+        })
         const addedCashPools = adoptLedger(
           reconciled.changed ? { ...ledger, creditCards: reconciled.cards } : ledger
         )
