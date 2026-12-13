@@ -56,6 +56,7 @@ supabase/.branches/
 tmp/
 .gemini/
 .claude/
+.cursor/
 
 # Editor directories and files
 .vscode/*
