@@ -215,7 +215,7 @@ export function CreditTimeline() {
       const cardKey = canonicalPaymentMethod(c.name).toLowerCase()
       let paidDate = c.lastPaidDate ?? null
       let paidAmt = Math.max(0, Number(c.lastPaidAmount) || 0)
-      if ((!paidDate || paidAmt <= 0) && c.paidThisCycle) {
+      if (!paidDate || paidAmt <= 0) {
         const prevCut = addMonthsIso(cycle.statementDate, -1)
         const prevPrevCut = addMonthsIso(prevCut, -1)
         const prevDue = addMonthsIso(cycle.dueDate, -1)
@@ -267,6 +267,7 @@ export function CreditTimeline() {
       return {
         name: c.name,
         sub: `Cut ${cycle.statementDate.slice(5)}`,
+        lastStatementDate: cycle.statementDate ? addMonthsIso(cycle.statementDate, -1) : "",
         statementDate: cycle.statementDate,
         nextStatementDate: cycle.statementDate ? addMonthsIso(cycle.statementDate, 1) : "",
         events,
@@ -296,6 +297,19 @@ export function CreditTimeline() {
       emptyWidth: emptyW,
     })
   }, [emptyW, eventW, incomeDates, lanes, os.todayISO, regularDateEntries])
+
+  const paidByDate = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const lane of lanes) {
+      for (const ev of lane.events) {
+        if (ev.label !== "Paid") continue
+        const list = map.get(ev.date)
+        if (list) list.push(ev.fullTitle)
+        else map.set(ev.date, [ev.fullTitle])
+      }
+    }
+    return map
+  }, [lanes])
 
   const { start: tlStart, days: tlDays, widths: colWidths, offsets: colOffsets } = layout
   const tlEnd = addDaysIso(tlStart, Math.max(0, tlDays - 1))
@@ -463,6 +477,10 @@ export function CreditTimeline() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 font-mono text-[10px] text-[#94a3b8]">
             <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-3 rounded-[2px] border border-[#64748b]/50 bg-[#64748b]/25" />
+              <span>Past Statement</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-3 rounded-[2px] border border-[#f07178]/45 bg-[#f07178]/20" />
               <span>Before Statement</span>
             </span>
@@ -584,6 +602,8 @@ export function CreditTimeline() {
                 const dt = parseIsoDate(iso)
                 const isToday = i === todayIdx
                 const isIncome = incomeDateSet.has(iso)
+                const dayPaidTitles = paidByDate.get(iso) ?? []
+                const isPaidDay = dayPaidTitles.length > 0
                 const dayRegulars: RegularExpense[] = regularByDate.get(iso) ?? []
                 const hasHome = dayRegulars.some((item) => item.category === "Home")
                 const hasBill = dayRegulars.some((item) => item.category === "Bills")
@@ -593,6 +613,7 @@ export function CreditTimeline() {
                 const headerTags: { label: string; cls: string }[] = []
                 if (isToday) headerTags.push({ label: "Today", cls: "text-accent-amber" })
                 if (isIncome) headerTags.push({ label: "Income", cls: "text-accent-green" })
+                if (isPaidDay) headerTags.push({ label: "Paid", cls: "text-accent-green" })
                 if (hasHome) headerTags.push({ label: "Home", cls: "text-accent-red" })
                 if (hasBill) headerTags.push({ label: "Bill", cls: "text-accent-red" })
                 const headerTitles = [
@@ -609,7 +630,7 @@ export function CreditTimeline() {
                       isEventCol ? "text-[9px] sm:text-[10px]" : "px-0 text-[9px]",
                       isToday
                         ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
-                        : isIncome
+                        : isIncome || isPaidDay
                           ? "bg-[#68d391]/15 font-bold text-accent-green"
                           : dayRegulars.length > 0
                             ? "bg-[#f07178]/15 font-bold text-accent-red"
@@ -634,8 +655,10 @@ export function CreditTimeline() {
           </div>
           <div className="relative">
             {lanes.map((lane) => {
+              const lastStmtIdx = lane.lastStatementDate ? daysBetweenIso(tlStart, lane.lastStatementDate) : -1
               const stmtIdx = lane.statementDate ? daysBetweenIso(tlStart, lane.statementDate) : -1
               const nextStmtIdx = lane.nextStatementDate ? daysBetweenIso(tlStart, lane.nextStatementDate) : -1
+              const hasLastStmtCut = Boolean(lane.lastStatementDate)
               const hasStmtCut = Boolean(lane.statementDate)
               const hasNextStmtCut = Boolean(lane.nextStatementDate)
               return (
@@ -647,22 +670,27 @@ export function CreditTimeline() {
                   <div className="relative flex flex-1">
                     {Array.from({ length: tlDays }, (_, i) => {
                       const isTodayCell = i === todayIdx
-                      const isBeforeStmt = hasStmtCut && i <= stmtIdx
+                      const isPastStmt = hasLastStmtCut && i <= lastStmtIdx
+                      const isBeforeStmt = hasStmtCut && !isPastStmt && i <= stmtIdx
                       const isNextStmt = hasNextStmtCut && i > nextStmtIdx
                       const colW = colWidths[i] ?? 0
                       const baseBg = hasStmtCut
-                        ? isBeforeStmt
-                          ? "rgba(240,113,120,0.065)"
-                          : isNextStmt
-                            ? "rgba(104,211,145,0.075)"
-                            : "rgba(118,185,240,0.075)"
+                        ? isPastStmt
+                          ? "rgba(82,88,102,0.22)"
+                          : isBeforeStmt
+                            ? "rgba(240,113,120,0.065)"
+                            : isNextStmt
+                              ? "rgba(104,211,145,0.075)"
+                              : "rgba(118,185,240,0.075)"
                         : undefined
                       const boxShadow = hasStmtCut
-                        ? isBeforeStmt
-                          ? "inset 0 2px 0 rgba(240,113,120,0.24)"
-                          : isNextStmt
-                            ? "inset 0 2px 0 rgba(104,211,145,0.28)"
-                            : "inset 0 2px 0 rgba(118,185,240,0.28)"
+                        ? isPastStmt
+                          ? "inset 0 2px 0 rgba(100,116,139,0.28)"
+                          : isBeforeStmt
+                            ? "inset 0 2px 0 rgba(240,113,120,0.24)"
+                            : isNextStmt
+                              ? "inset 0 2px 0 rgba(104,211,145,0.28)"
+                              : "inset 0 2px 0 rgba(118,185,240,0.28)"
                         : undefined
                       const cellStyle = {
                         width: colW,
@@ -670,11 +698,13 @@ export function CreditTimeline() {
                         ...(boxShadow ? { boxShadow } : {}),
                       }
                       const cellTitle = hasStmtCut
-                        ? isBeforeStmt
-                          ? `Before Statement (Cut ${lane.statementDate})`
-                          : isNextStmt
-                            ? `Next Statement (From ${addDaysIso(lane.nextStatementDate, 1)})`
-                            : `After Statement (${addDaysIso(lane.statementDate, 1)} – ${lane.nextStatementDate})`
+                        ? isPastStmt
+                          ? `Past Statement (Up to ${lane.lastStatementDate})`
+                          : isBeforeStmt
+                            ? `Before Statement (${lane.lastStatementDate ? `${addDaysIso(lane.lastStatementDate, 1)} – ` : "Cut "}${lane.statementDate})`
+                            : isNextStmt
+                              ? `Next Statement (From ${addDaysIso(lane.nextStatementDate, 1)})`
+                              : `After Statement (${addDaysIso(lane.statementDate, 1)} – ${lane.nextStatementDate})`
                         : undefined
                       return (
                         <div
@@ -685,6 +715,13 @@ export function CreditTimeline() {
                         />
                       )
                     })}
+                    {hasLastStmtCut && lastStmtIdx >= 0 && lastStmtIdx < tlDays - 1 ? (
+                      <div
+                        title={`Last Statement Cut: ${lane.lastStatementDate}`}
+                        style={{ left: colOffsets[lastStmtIdx + 1] }}
+                        className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0 border-l-[1.5px] border-dashed border-[#64748b]/45"
+                      />
+                    ) : null}
                     {hasStmtCut && stmtIdx >= 0 && stmtIdx < tlDays - 1 ? (
                       <div
                         title={`Statement Cut: ${lane.statementDate}`}
@@ -751,6 +788,21 @@ export function CreditTimeline() {
                   title={`Monthly Income (${iso})`}
                   style={{ left: lineLeft }}
                   className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green shadow-[0_0_8px_rgba(104,211,145,0.65)]"
+                />
+              )
+            })}
+            {[...paidByDate.entries()].map(([iso, titles]) => {
+              if (incomeDateSet.has(iso)) return null
+              const idx = daysBetweenIso(tlStart, iso)
+              if (idx < 0 || idx >= tlDays) return null
+              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
+              return (
+                <div
+                  key={`paid-line-${iso}`}
+                  data-testid="timeline-paid-line"
+                  title={`Paid Due: ${titles.join(" · ")}`}
+                  style={{ left: lineLeft }}
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green/80 shadow-[0_0_8px_rgba(104,211,145,0.5)]"
                 />
               )
             })}
