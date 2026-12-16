@@ -1474,4 +1474,57 @@ describe("CashBoard shell", () => {
       document.elementFromPoint = origElementFromPoint
     }
   })
+
+  it("collapses 2+ same-day Transport expenses by default and expands on click, category filter, or search", async () => {
+    const user = userEvent.setup()
+    renderAt("/transactions")
+
+    // Add 2 same-day Transport expenses on TODAY_ISO (2026-11-23)
+    for (const ride of [
+      { desc: "MTR Ride A", amt: "4.90" },
+      { desc: "Bus Ride B", amt: "3.70" },
+    ]) {
+      await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+      await user.click(screen.getByRole("button", { name: /^Category:/ }))
+      await user.click(within(screen.getByRole("listbox", { name: "Category" })).getByRole("option", { name: "Transport" }))
+      await user.click(screen.getByRole("button", { name: /^Payment Method:/ }))
+      await user.click(within(screen.getByRole("listbox", { name: "Payment Method" })).getByRole("option", { name: "Octopus" }))
+      await user.type(screen.getByLabelText("Amount (HK$)"), ride.amt)
+      await user.type(screen.getByLabelText("Description"), ride.desc)
+      await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    }
+
+    const table = screen.getByRole("table")
+    // Collapsed by default: summary row shows 2 rides & combined total, individual rides hidden
+    expect(within(table).getByText("2 rides")).toBeInTheDocument()
+    expect(within(table).getByText("-HK$ 8.60")).toBeInTheDocument()
+    expect(within(table).queryByText("MTR Ride A")).not.toBeInTheDocument()
+    expect(within(table).queryByText("Bus Ride B")).not.toBeInTheDocument()
+
+    // Click toggle button to expand
+    const toggleBtn = within(table).getByRole("button", { name: "Toggle Transport group for 2026-11-23" })
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    await user.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+    expect(within(table).getByText("MTR Ride A")).toBeInTheDocument()
+    expect(within(table).getByText("Bus Ride B")).toBeInTheDocument()
+
+    // Collapse back
+    await user.click(toggleBtn)
+    expect(within(table).queryByText("MTR Ride A")).not.toBeInTheDocument()
+
+    // Selecting Transport category filter auto-expands the group
+    await user.click(within(screen.getByRole("group", { name: "Filter by category" })).getByRole("button", { name: "Transport" }))
+    expect(within(table).getByText("MTR Ride A")).toBeInTheDocument()
+    expect(within(table).getByText("Bus Ride B")).toBeInTheDocument()
+
+    // Clearing category filter returns to collapsed by default
+    await user.click(within(screen.getByRole("group", { name: "Filter by category" })).getByRole("button", { name: "Transport" }))
+    expect(within(table).queryByText("MTR Ride A")).not.toBeInTheDocument()
+
+    // Searching auto-expands matching rides
+    await user.type(screen.getByRole("searchbox", { name: "Search transactions" }), "Ride")
+    expect(within(table).getByText("MTR Ride A")).toBeInTheDocument()
+    expect(within(table).getByText("Bus Ride B")).toBeInTheDocument()
+  })
 })

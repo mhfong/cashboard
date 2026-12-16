@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { TX_PAGE_SIZE, orderTransactionsForList, sliceTransactionPage } from "@/os/tx-list.ts"
+import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, orderTransactionsForList, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 
 function fixtureTx(index: number, date: string): Transaction {
@@ -81,5 +81,38 @@ describe("transaction list paging", () => {
       "fixture-1", // 02:03
       "fixture-4", // 01:22
     ])
+  })
+})
+
+describe("groupDayRowsWithTransportFold", () => {
+  it("folds 2+ same-day Transport expenses at the newest Transport slot while keeping income ungrouped", () => {
+    const rows: Transaction[] = [
+      { id: "t1", date: "2026-12-16", description: "Dinner", category: "Food", status: "Paid", amount: -152, source: "Cash" },
+      { id: "t2", date: "2026-12-16", description: "MTR", category: "Transport", status: "Paid", amount: -4.9, source: "Octopus" },
+      { id: "t3", date: "2026-12-16", description: "Candy", category: "Food", status: "Paid", amount: -66, source: "Cash" },
+      { id: "t4", date: "2026-12-16", description: "Bus", category: "Transport", status: "Paid", amount: -3.7, source: "Octopus" },
+      { id: "t5", date: "2026-12-16", description: "Uber", category: "Transport", status: "Pending", amount: -80, source: "HSBC Red" },
+      { id: "t6", date: "2026-12-16", description: "Octopus Monthly Subsidy", category: "Transport", status: "Paid", amount: 116.9, source: "Octopus" },
+    ]
+    const entries = groupDayRowsWithTransportFold("2026-12-16", rows)
+    expect(entries.map((e) => e.kind)).toEqual(["tx", "transport-group", "tx", "tx"])
+    const group = entries[1]
+    expect(group.kind).toBe("transport-group")
+    if (group.kind === "transport-group") {
+      expect(group.rows.map((r) => r.id)).toEqual(["t2", "t4", "t5"])
+      expect(group.total).toBe(-88.6)
+      expect(group.sources).toEqual(["Octopus", "HSBC Red"])
+      expect(group.pendingCount).toBe(1)
+    }
+    expect(entries[3].kind === "tx" && entries[3].tx.id).toBe("t6")
+  })
+
+  it("does not fold when a day has only 1 Transport expense", () => {
+    const rows: Transaction[] = [
+      { id: "t1", date: "2026-12-16", description: "MTR", category: "Transport", status: "Paid", amount: -4.9, source: "Octopus" },
+      { id: "t2", date: "2026-12-16", description: "Octopus Monthly Subsidy", category: "Transport", status: "Paid", amount: 116.9, source: "Octopus" },
+    ]
+    const entries = groupDayRowsWithTransportFold("2026-12-16", rows)
+    expect(entries.map((e) => e.kind)).toEqual(["tx", "tx"])
   })
 })

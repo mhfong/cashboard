@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { FilterX } from "lucide-react"
+import { ChevronDown, FilterX } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
@@ -18,7 +18,7 @@ import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions
 import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
-import { TX_PAGE_SIZE, sliceTransactionPage } from "@/os/tx-list.ts"
+import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, sliceTransactionPage, type TransportDayGroup } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -65,6 +65,28 @@ function TxSourceStatus({ tx, sourceClass }: { tx: Transaction; sourceClass: str
   )
 }
 
+function TransportGroupSubtitle({ group, sourceClass }: { group: TransportDayGroup; sourceClass: string }) {
+  const srcLabel = group.sources.join(", ")
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className={cn("shrink-0 tabular-nums", sourceClass)}>{group.rows.length} rides</span>
+      {srcLabel ? (
+        <>
+          <span className={sourceClass}>·</span>
+          <span className={cn("truncate", sourceClass)}>{srcLabel}</span>
+        </>
+      ) : null}
+      {group.pendingCount > 0 ? (
+        <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold badge-amber">
+          {group.pendingCount === group.rows.length ? "Pending" : `${group.pendingCount} Pending`}
+        </span>
+      ) : (
+        <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold badge-green">Paid</span>
+      )}
+    </div>
+  )
+}
+
 function groupByDate(rows: Transaction[]) {
   const map = new Map<string, Transaction[]>()
   for (const tx of rows) {
@@ -88,6 +110,28 @@ export function TransactionsPage() {
   const [paging, setPaging] = useState({ key: filterKey, count: TX_PAGE_SIZE })
   if (paging.key !== filterKey) setPaging({ key: filterKey, count: TX_PAGE_SIZE })
   const visibleCount = paging.key === filterKey ? paging.count : TX_PAGE_SIZE
+  const autoExpandTransport =
+    canonicalCategory(os.txCategory) === "Transport" || Boolean(os.txSearch.trim())
+  const [transportToggleState, setTransportToggleState] = useState<{
+    key: string
+    overrides: Record<string, boolean>
+  }>({ key: filterKey, overrides: {} })
+  const transportOverrides =
+    transportToggleState.key === filterKey ? transportToggleState.overrides : {}
+  const isTransportExpanded = useCallback(
+    (date: string) => transportOverrides[date] ?? autoExpandTransport,
+    [transportOverrides, autoExpandTransport]
+  )
+  const toggleTransportGroup = useCallback(
+    (date: string) => {
+      setTransportToggleState((prev) => {
+        const current = prev.key === filterKey ? prev.overrides : {}
+        const expanded = current[date] ?? autoExpandTransport
+        return { key: filterKey, overrides: { ...current, [date]: !expanded } }
+      })
+    },
+    [filterKey, autoExpandTransport]
+  )
   const sentinelRef = useRef<HTMLDivElement>(null)
   const baseScoped = useMemo(
     () =>
@@ -735,6 +779,8 @@ export function TransactionsPage() {
             <div className="space-y-3 md:hidden">
               {grouped.map(([date, rows]) => {
                 const netAmt = rows.reduce((sum, tx) => sum + tx.amount, 0)
+                const entries = groupDayRowsWithTransportFold(date, rows)
+                const transportExpanded = isTransportExpanded(date)
                 return (
                   <div key={date} className="overflow-hidden rounded-xl border border-subtle bg-canvas">
                     <div className="flex items-center justify-between gap-2 border-b border-subtle bg-surface/80 px-3 py-2 font-mono text-[11px]">
@@ -745,36 +791,46 @@ export function TransactionsPage() {
                       <span className={cn("shrink-0 font-semibold tabular-nums", netAmt < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(netAmt)}</span>
                     </div>
                     <div className="divide-y divide-subtle/60">
-                      {rows.map((tx) => {
-                        const meta = categoryMeta(tx.category)
-                        return (
-                          <div
-                            key={tx.id}
-                            className="flex cursor-pointer items-start gap-2.5 p-3 hover:bg-elevated/40 active:bg-elevated/60"
-                            onClick={() => openEdit(tx)}
-                          >
-                            <span title={tx.category} className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", meta.badge)}>
-                              <CategoryIcon name={tx.category} className="h-4 w-4" />
-                            </span>
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="text-[13px] leading-snug font-medium break-words text-white">{tx.description}</div>
-                                <div className="-mt-0.5 -mr-1 flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                                  <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-red" onClick={() => deleteTx(tx.id)}>
-                                    <TrashIcon />
-                                  </button>
-                                  <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-blue" onClick={() => copyTx(tx)}>
-                                    <CopyIcon />
-                                  </button>
+                      {entries.map((entry) => {
+                        if (entry.kind === "transport-group") {
+                          const meta = categoryMeta("Transport")
+                          return (
+                            <div key={entry.id}>
+                              <button
+                                type="button"
+                                aria-expanded={transportExpanded}
+                                aria-label={`Toggle Transport group for ${date}`}
+                                className="flex w-full cursor-pointer items-start gap-2.5 bg-surface/25 p-3 text-left hover:bg-elevated/40 active:bg-elevated/60"
+                                onClick={() => toggleTransportGroup(date)}
+                              >
+                                <span title="Transport" className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", meta.badge)}>
+                                  <CategoryIcon name="Transport" className="h-4 w-4" />
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className="truncate text-[13px] leading-snug font-medium text-white">Transport</span>
+                                      <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-[#94a3b8] tabular-nums">{entry.rows.length}</span>
+                                    </div>
+                                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#64748b] transition-transform duration-150", transportExpanded && "rotate-180 text-white")} />
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[11px] text-[#64748b]" />
+                                    <span className="whitespace-nowrap font-mono text-xs font-semibold text-accent-red tabular-nums">{formatSignedHkdDec(entry.total)}</span>
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <TxSourceStatus tx={tx} sourceClass="font-mono text-[11px] text-[#64748b]" />
-                                <span className={cn("whitespace-nowrap font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
-                              </div>
+                              </button>
+                              {transportExpanded ? (
+                                <div className="divide-y divide-subtle/50 border-t border-subtle/50 bg-surface/35 pl-3">
+                                  {entry.rows.map((tx) => (
+                                    <MobileTxRow key={tx.id} tx={tx} nested onEdit={openEdit} onDelete={deleteTx} onCopy={copyTx} />
+                                  ))}
+                                </div>
+                              ) : null}
                             </div>
-                          </div>
-                        )
+                          )
+                        }
+                        return <MobileTxRow key={entry.tx.id} tx={entry.tx} onEdit={openEdit} onDelete={deleteTx} onCopy={copyTx} />
                       })}
                     </div>
                   </div>
@@ -785,7 +841,16 @@ export function TransactionsPage() {
               <table className="w-full border-collapse text-left">
                 <tbody className="text-xs">
                   {grouped.map(([date, rows]) => (
-                    <FragmentGroup key={date} date={date} rows={rows} onEdit={openEdit} onDelete={deleteTx} onCopy={copyTx} />
+                    <FragmentGroup
+                      key={date}
+                      date={date}
+                      rows={rows}
+                      transportExpanded={isTransportExpanded(date)}
+                      onToggleTransport={() => toggleTransportGroup(date)}
+                      onEdit={openEdit}
+                      onDelete={deleteTx}
+                      onCopy={copyTx}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -900,8 +965,118 @@ function TrashIcon() {
   )
 }
 
-function FragmentGroup({ date, rows, onEdit, onDelete, onCopy }: { date: string; rows: Transaction[]; onEdit: (tx: Transaction) => void; onDelete: (id: string) => void; onCopy: (tx: Transaction) => void }) {
+function MobileTxRow({
+  tx,
+  nested = false,
+  onEdit,
+  onDelete,
+  onCopy,
+}: {
+  tx: Transaction
+  nested?: boolean
+  onEdit: (tx: Transaction) => void
+  onDelete: (id: string) => void
+  onCopy: (tx: Transaction) => void
+}) {
+  const meta = categoryMeta(tx.category)
+  return (
+    <div
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 p-3 hover:bg-elevated/40 active:bg-elevated/60",
+        nested && "border-l-2 border-accent-cyan/40"
+      )}
+      onClick={() => onEdit(tx)}
+    >
+      <span title={tx.category} className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", meta.badge)}>
+        <CategoryIcon name={tx.category} className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="text-[13px] leading-snug font-medium break-words text-white">{tx.description}</div>
+          <div className="-mt-0.5 -mr-1 flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-red" onClick={() => onDelete(tx.id)}>
+              <TrashIcon />
+            </button>
+            <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-blue" onClick={() => onCopy(tx)}>
+              <CopyIcon />
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <TxSourceStatus tx={tx} sourceClass="font-mono text-[11px] text-[#64748b]" />
+          <span className={cn("whitespace-nowrap font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DesktopTxRow({
+  tx,
+  nested = false,
+  onEdit,
+  onDelete,
+  onCopy,
+}: {
+  tx: Transaction
+  nested?: boolean
+  onEdit: (tx: Transaction) => void
+  onDelete: (id: string) => void
+  onCopy: (tx: Transaction) => void
+}) {
+  const meta = categoryMeta(tx.category)
+  return (
+    <tr
+      className={cn("ledger-row cursor-pointer hover:bg-elevated/60", nested && "bg-surface/25")}
+      style={{ ["--row-accent" as string]: meta.color }}
+      onClick={() => onEdit(tx)}
+    >
+      <td className={cn("w-12 py-3 pr-2", nested ? "border-l-2 border-accent-cyan/40 pl-6" : "pl-3")}>
+        <span title={tx.category} className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg", meta.badge)}>
+          <CategoryIcon name={tx.category} className="h-4 w-4" />
+        </span>
+      </td>
+      <td className="px-2 py-3">
+        <div className="font-medium text-white">{tx.description}</div>
+        <div className="mt-0.5">
+          <TxSourceStatus tx={tx} sourceClass="font-mono text-[10px] text-[#64748b]" />
+        </div>
+      </td>
+      <td className={cn("px-3 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
+      <td className="w-20 py-3 pr-3 pl-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+        <div className="inline-flex items-center justify-end gap-0.5">
+          <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-red" onClick={() => onDelete(tx.id)}>
+            <TrashIcon />
+          </button>
+          <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-blue" onClick={() => onCopy(tx)}>
+            <CopyIcon />
+          </button>
+        </div>
+      </td>
+    </tr>
+  )
+}
+
+function FragmentGroup({
+  date,
+  rows,
+  transportExpanded,
+  onToggleTransport,
+  onEdit,
+  onDelete,
+  onCopy,
+}: {
+  date: string
+  rows: Transaction[]
+  transportExpanded: boolean
+  onToggleTransport: () => void
+  onEdit: (tx: Transaction) => void
+  onDelete: (id: string) => void
+  onCopy: (tx: Transaction) => void
+}) {
   const netAmt = rows.reduce((sum, tx) => sum + tx.amount, 0)
+  const entries = groupDayRowsWithTransportFold(date, rows)
+  const transportMeta = categoryMeta("Transport")
   return (
     <>
       <tr className="bg-canvas/85">
@@ -915,34 +1090,54 @@ function FragmentGroup({ date, rows, onEdit, onDelete, onCopy }: { date: string;
           </div>
         </td>
       </tr>
-      {rows.map((tx) => {
-        const meta = categoryMeta(tx.category)
-        return (
-          <tr key={tx.id} className="ledger-row cursor-pointer hover:bg-elevated/60" style={{ ["--row-accent" as string]: meta.color }} onClick={() => onEdit(tx)}>
-            <td className="w-12 py-3 pr-2 pl-3">
-              <span title={tx.category} className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg", meta.badge)}>
-                <CategoryIcon name={tx.category} className="h-4 w-4" />
-              </span>
-            </td>
-            <td className="px-2 py-3">
-              <div className="font-medium text-white">{tx.description}</div>
-              <div className="mt-0.5">
-                <TxSourceStatus tx={tx} sourceClass="font-mono text-[10px] text-[#64748b]" />
-              </div>
-            </td>
-            <td className={cn("px-3 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
-            <td className="w-20 py-3 pr-3 pl-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-              <div className="inline-flex items-center justify-end gap-0.5">
-                <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-red" onClick={() => onDelete(tx.id)}>
-                  <TrashIcon />
-                </button>
-                <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-blue" onClick={() => onCopy(tx)}>
-                  <CopyIcon />
-                </button>
-              </div>
-            </td>
-          </tr>
-        )
+      {entries.map((entry) => {
+        if (entry.kind === "transport-group") {
+          return (
+            <Fragment key={entry.id}>
+              <tr
+                className="ledger-row cursor-pointer bg-surface/25 hover:bg-elevated/60"
+                style={{ ["--row-accent" as string]: transportMeta.color }}
+                onClick={onToggleTransport}
+              >
+                <td className="w-12 py-3 pr-2 pl-3">
+                  <span title="Transport" className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg", transportMeta.badge)}>
+                    <CategoryIcon name="Transport" className="h-4 w-4" />
+                  </span>
+                </td>
+                <td className="px-2 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-white">Transport</span>
+                    <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-[#94a3b8] tabular-nums">{entry.rows.length}</span>
+                  </div>
+                  <div className="mt-0.5">
+                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[10px] text-[#64748b]" />
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-right font-mono font-semibold whitespace-nowrap text-accent-red tabular-nums">
+                  {formatSignedHkdDec(entry.total)}
+                </td>
+                <td className="w-20 py-3 pr-3 pl-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    aria-expanded={transportExpanded}
+                    aria-label={`Toggle Transport group for ${date}`}
+                    title={transportExpanded ? "Collapse Transport rides" : "Expand Transport rides"}
+                    className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-white"
+                    onClick={onToggleTransport}
+                  >
+                    <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", transportExpanded && "rotate-180 text-white")} />
+                  </button>
+                </td>
+              </tr>
+              {transportExpanded
+                ? entry.rows.map((tx) => (
+                    <DesktopTxRow key={tx.id} tx={tx} nested onEdit={onEdit} onDelete={onDelete} onCopy={onCopy} />
+                  ))
+                : null}
+            </Fragment>
+          )
+        }
+        return <DesktopTxRow key={entry.tx.id} tx={entry.tx} onEdit={onEdit} onDelete={onDelete} onCopy={onCopy} />
       })}
     </>
   )
