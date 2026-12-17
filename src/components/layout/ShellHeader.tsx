@@ -45,7 +45,9 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           )}
         >
           <span className="relative flex h-2 w-2">
-            <span className={cn("risk-ping absolute inline-flex h-full w-full rounded-full opacity-75", isCritical ? "bg-accent-red" : "bg-accent-green")} />
+            {isCritical ? (
+              <span className="risk-ping absolute inline-flex h-full w-full rounded-full bg-accent-red opacity-75" />
+            ) : null}
             <span className={cn("relative inline-flex h-2 w-2 rounded-full", isCritical ? "bg-accent-red" : "bg-accent-green")} />
           </span>
           <span>{isCritical ? "CRITICAL" : "HEALTHY"}</span>

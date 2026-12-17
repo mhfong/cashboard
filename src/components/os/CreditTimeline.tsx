@@ -626,7 +626,7 @@ export function CreditTimeline() {
                     title={headerTitles.join(" · ") || monthLabel}
                     style={{ width: colW }}
                     className={cn(
-                      "shrink-0 overflow-hidden border-l border-subtle/50 py-1.5 text-center font-mono sm:py-2",
+                      "shrink-0 overflow-hidden border-l border-subtle/80 py-1.5 text-center font-mono sm:py-2",
                       isEventCol ? "text-[9px] sm:text-[10px]" : "px-0 text-[9px]",
                       isToday
                         ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
@@ -662,7 +662,7 @@ export function CreditTimeline() {
               const hasStmtCut = Boolean(lane.statementDate)
               const hasNextStmtCut = Boolean(lane.nextStatementDate)
               return (
-                <div key={lane.name} className="flex h-13 items-stretch border-t border-subtle/60 sm:h-14">
+                <div key={lane.name} className="flex h-13 items-stretch border-t border-subtle sm:h-14">
                   <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-2 sm:px-3">
                     <div className="truncate text-[11px] font-semibold text-white sm:text-xs">{lane.name}</div>
                     <div className="truncate font-mono text-[9px] text-[#64748b] sm:text-[10px]">{lane.sub}</div>
@@ -711,7 +711,7 @@ export function CreditTimeline() {
                           key={i}
                           title={cellTitle}
                           style={cellStyle}
-                          className="h-full shrink-0 border-l border-subtle/35"
+                          className="h-full shrink-0 border-l border-subtle/75"
                         />
                       )
                     })}
@@ -788,21 +788,6 @@ export function CreditTimeline() {
                   title={`Monthly Income (${iso})`}
                   style={{ left: lineLeft }}
                   className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green shadow-[0_0_8px_rgba(104,211,145,0.65)]"
-                />
-              )
-            })}
-            {[...paidByDate.entries()].map(([iso, titles]) => {
-              if (incomeDateSet.has(iso)) return null
-              const idx = daysBetweenIso(tlStart, iso)
-              if (idx < 0 || idx >= tlDays) return null
-              const lineLeft = labelW + (colOffsets[idx] ?? 0) + Math.floor((colWidths[idx] ?? 0) / 2)
-              return (
-                <div
-                  key={`paid-line-${iso}`}
-                  data-testid="timeline-paid-line"
-                  title={`Paid Due: ${titles.join(" · ")}`}
-                  style={{ left: lineLeft }}
-                  className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-accent-green/80 shadow-[0_0_8px_rgba(104,211,145,0.5)]"
                 />
               )
             })}

@@ -5,39 +5,17 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
 import { PendingConfirmationsCard } from "@/components/os/PendingConfirmationsCard.tsx"
-import { TransactionModal } from "@/components/os/TransactionModal.tsx"
-import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
-import { evaluateAmountFormula } from "@/os/amount-formula.ts"
-import {
-  planEditTransactionCashEffects,
-  planNewTransactionsCashEffects,
-} from "@/os/cash-pools.ts"
+import { planNewTransactionsCashEffects } from "@/os/cash-pools.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
 import { formatMonthYear, formatSignedHkdDec, formatTimeHm, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { canonicalCategory, categoryFromLedger, categoryMeta, filterTransactions, isExcludedKpiCategory, nextTxId, resolveTransactionStatus } from "@/os/logic.ts"
 import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-methods.ts"
 import { useOs } from "@/os/store.tsx"
+import { useTransactionActions } from "@/os/use-transaction-actions.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
 import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, sliceTransactionPage, type TransportDayGroup } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-}
-
-function highlightJson(obj: unknown) {
-  return escapeHtml(JSON.stringify(obj, null, 2)).replace(
-    /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
-    (match) => {
-      let cls = "text-accent-orange"
-      if (/^"/.test(match)) cls = /:$/.test(match) ? "text-accent-blue" : "text-accent-green"
-      else if (/true|false/.test(match)) cls = "text-accent-purple"
-      else if (/null/.test(match)) cls = "text-[#64748b]"
-      return `<span class="${cls}">${match}</span>`
-    }
-  )
-}
 
 function expenseStatusBadge(status: string) {
   const key = status.trim().toLowerCase()
@@ -100,11 +78,12 @@ function groupByDate(rows: Transaction[]) {
 export function TransactionsPage() {
   const os = useOs()
   const navigate = useNavigate()
-  const drawerBackdrop = useBackdropClose(() => os.setTxDrawerId(null))
+  const { openEdit, copyTx, deleteTx } = useTransactionActions()
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [pickerMonth, setPickerMonth] = useState(10)
-  const [pickerYear, setPickerYear] = useState(2026)
+  const [pickerMonth, setPickerMonth] = useState(() => parseIsoDate(os.todayISO).getMonth())
+  const [pickerYear, setPickerYear] = useState(() => parseIsoDate(os.todayISO).getFullYear())
   const [pickerHoverIso, setPickerHoverIso] = useState("")
+  const [armedMobileDeleteId, setArmedMobileDeleteId] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
   const filterKey = [os.txRange, os.txFlow, os.txStatus, os.txPaymentMethod, os.txSearch, os.txCategory, os.txDateStart, os.txDateEnd].join("\0")
   const [paging, setPaging] = useState({ key: filterKey, count: TX_PAGE_SIZE })
@@ -216,9 +195,11 @@ export function TransactionsPage() {
     observer.observe(node)
     return () => observer.disconnect()
   }, [hasMore, loadMore, shown])
-  const drawerTx = os.transactions.find((tx) => tx.id === os.txDrawerId) ?? null
-  const drawerShown = drawerTx
-  const drawerStatus = drawerShown && drawerShown.amount > 0 ? null : drawerShown ? expenseStatusBadge(drawerShown.status) : null
+  useEffect(() => {
+    if (!armedMobileDeleteId) return
+    const timer = window.setTimeout(() => setArmedMobileDeleteId(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [armedMobileDeleteId])
 
   function pickDate(iso: string) {
     if (!os.txDateStart || (os.txDateStart && os.txDateEnd)) {
@@ -230,171 +211,6 @@ export function TransactionsPage() {
     } else {
       os.setTxDateEnd(iso)
     }
-  }
-
-  function saveTx() {
-    const draft = os.txModal
-    if (!draft || !os.ensureEditable()) return
-    const evaluated = evaluateAmountFormula(draft.amount)
-    const amount = evaluated !== null && evaluated > 0 ? evaluated : 0
-    if (!amount || !draft.description.trim()) return
-    const signed = draft.flow === "income" ? amount : -amount
-    const source = canonicalPaymentMethod(draft.source)
-    if (draft.id) {
-      const previous = os.transactions.find((tx) => tx.id === draft.id)
-      if (!previous) return
-      const snapshot = { ...previous }
-      const sourceChanged = canonicalPaymentMethod(previous.source) !== source
-      const nextCategory = categoryFromLedger(draft.category, draft.flow, draft.description)
-      const status = resolveTransactionStatus({
-        flow: draft.flow,
-        source,
-        creditCards: os.creditCards,
-        previous,
-      })
-      const updatedTx: Transaction = {
-        ...snapshot,
-        date: draft.date,
-        amount: signed,
-        description: draft.description,
-        category: nextCategory,
-        status,
-        source,
-        excludeFromChart: Boolean(snapshot.excludeFromChart) || isExcludedKpiCategory(nextCategory),
-        accountId: sourceChanged ? null : snapshot.accountId,
-      }
-      const plan = planEditTransactionCashEffects({
-        before: snapshot,
-        after: updatedTx,
-        existingTransactions: os.transactions,
-        cashAccounts: os.cashAccounts,
-        creditCards: os.creditCards,
-        octopusConfig: os.octopusConfig,
-      })
-      if (!plan.ok) {
-        os.toast("Insufficient Real Cash", plan.error, "badge-red")
-        return
-      }
-      const pending = os.setTransactions(
-        (prev) => [...plan.extraTxs, ...prev.map((tx) => (tx.id === draft.id ? updatedTx : tx))],
-        {
-          extraCashDeltas: plan.extraCashDeltas,
-          adjustCardTxIds: plan.extraTxs.map((tx) => tx.id),
-        }
-      )
-      os.afterPersist(pending, () => {
-        const suffix = plan.notes.length ? ` · ${plan.notes.join(" · ")}` : ""
-        os.recordAction("Transaction Updated", `${draft.description}${suffix}`, "badge-blue", {
-          type: "tx-update",
-          before: snapshot,
-          after: updatedTx,
-          ...(plan.extraTxs.length ? { extraTxs: plan.extraTxs } : {}),
-          ...(plan.extraCashDeltas ? { extraCashDeltas: plan.extraCashDeltas } : {}),
-        })
-        os.setTxModal(null)
-      })
-      return
-    }
-    const createdId = nextTxId(os.transactions)
-    const nextCategory = categoryFromLedger(draft.category, draft.flow, draft.description)
-    const status = resolveTransactionStatus({
-      flow: draft.flow,
-      source,
-      creditCards: os.creditCards,
-    })
-    const resolvedPendingKey = draft.pendingKey
-    const createdTx: Transaction = {
-      id: createdId,
-      date: draft.date,
-      amount: signed,
-      description: draft.description,
-      category: nextCategory,
-      status,
-      source,
-      createdAt: draft.pendingCreatedAt ?? new Date().toISOString(),
-      excludeFromChart: isExcludedKpiCategory(nextCategory),
-    }
-    const plan = planNewTransactionsCashEffects({
-      incomingTxs: [createdTx],
-      existingTransactions: os.transactions,
-      cashAccounts: os.cashAccounts,
-      creditCards: os.creditCards,
-      octopusConfig: os.octopusConfig,
-    })
-    if (!plan.ok) {
-      os.toast("Insufficient Real Cash", plan.error, "badge-red")
-      return
-    }
-    const pending = os.setTransactions((prev) => [createdTx, ...plan.extraTxs, ...prev], {
-      extraCashDeltas: plan.extraCashDeltas,
-      adjustCardTxIds: plan.extraTxs.map((tx) => tx.id),
-    })
-    if (resolvedPendingKey) os.resolvePendingKeys([resolvedPendingKey], "confirmed")
-    os.afterPersist(pending, () => {
-      const suffix = plan.notes.length ? ` · ${plan.notes.join(" · ")}` : ""
-      os.recordAction(
-        "Transaction Added",
-        `${draft.description} (${formatSignedHkdDec(signed)})${suffix}`,
-        signed > 0 ? "badge-green" : "badge-orange",
-        {
-          type: "tx-add",
-          tx: createdTx,
-          ...(resolvedPendingKey ? { pendingKey: resolvedPendingKey } : {}),
-          ...(plan.extraTxs.length ? { extraTxs: plan.extraTxs } : {}),
-          ...(plan.extraCashDeltas ? { extraCashDeltas: plan.extraCashDeltas } : {}),
-        }
-      )
-      os.setTxModal(null)
-    })
-  }
-
-  function openEdit(tx: Transaction) {
-    os.setTxModal({
-      id: tx.id,
-      flow: tx.amount < 0 ? "expense" : "income",
-      date: tx.date,
-      amount: String(Math.abs(tx.amount)),
-      description: tx.description,
-      category: categoryFromLedger(tx.category, tx.amount > 0 ? "income" : "expense", tx.description),
-      status: tx.amount > 0 ? "Settled" : tx.status === "Pending" ? "Pending" : "Paid",
-      source: canonicalPaymentMethod(tx.source),
-    })
-  }
-
-  function copyTx(tx: Transaction) {
-    if (!os.ensureEditable()) return
-    const flow = tx.amount < 0 ? "expense" : "income"
-    const source = canonicalPaymentMethod(tx.source)
-    os.setTxModal({
-      id: null,
-      flow,
-      date: os.todayISO,
-      amount: String(Math.abs(tx.amount)),
-      description: tx.description,
-      category: categoryFromLedger(tx.category, flow, tx.description),
-      status: resolveTransactionStatus({
-        flow,
-        source,
-        creditCards: os.creditCards,
-      }),
-      source,
-    })
-  }
-
-  function deleteTx(id: string) {
-    if (!os.ensureEditable()) return
-    const index = os.transactions.findIndex((tx) => tx.id === id)
-    const removed = index >= 0 ? os.transactions[index] : undefined
-    if (!removed) return
-    const pending = os.setTransactions((prev) => prev.filter((tx) => tx.id !== id))
-    if (os.txDrawerId === id) os.setTxDrawerId(null)
-    os.afterPersist(pending, () => {
-      os.recordAction("Transaction Deleted", removed.description, "badge-red", {
-        type: "tx-delete",
-        tx: removed,
-        index,
-      })
-    })
   }
 
   function editPendingItem(item: PendingConfirmation) {
@@ -823,14 +639,33 @@ export function TransactionsPage() {
                               {transportExpanded ? (
                                 <div className="divide-y divide-subtle/50 border-t border-subtle/50 bg-surface/35 pl-3">
                                   {entry.rows.map((tx) => (
-                                    <MobileTxRow key={tx.id} tx={tx} nested onEdit={openEdit} onDelete={deleteTx} onCopy={copyTx} />
+                                    <MobileTxRow
+                                      key={tx.id}
+                                      tx={tx}
+                                      nested
+                                      armedDeleteId={armedMobileDeleteId}
+                                      onArmDelete={setArmedMobileDeleteId}
+                                      onEdit={openEdit}
+                                      onDelete={deleteTx}
+                                      onCopy={copyTx}
+                                    />
                                   ))}
                                 </div>
                               ) : null}
                             </div>
                           )
                         }
-                        return <MobileTxRow key={entry.tx.id} tx={entry.tx} onEdit={openEdit} onDelete={deleteTx} onCopy={copyTx} />
+                        return (
+                          <MobileTxRow
+                            key={entry.tx.id}
+                            tx={entry.tx}
+                            armedDeleteId={armedMobileDeleteId}
+                            onArmDelete={setArmedMobileDeleteId}
+                            onEdit={openEdit}
+                            onDelete={deleteTx}
+                            onCopy={copyTx}
+                          />
+                        )
                       })}
                     </div>
                   </div>
@@ -873,66 +708,6 @@ export function TransactionsPage() {
           </>
         )}
       </section>
-
-      {os.txModal ? (
-        <TransactionModal
-          draft={os.txModal}
-          todayISO={os.todayISO}
-          transactions={os.transactions}
-          creditCards={os.creditCards}
-          cashAccounts={os.cashAccounts}
-          octopusConfig={os.octopusConfig}
-          onChange={os.setTxModal}
-          onClose={() => os.setTxModal(null)}
-          onSave={saveTx}
-          onDelete={deleteTx}
-        />
-      ) : null}
-
-      <div className={cn("modal-backdrop fixed inset-0 z-40", drawerTx ? "" : "hidden")} {...drawerBackdrop} />
-      <aside className={cn("fixed top-0 right-0 z-50 flex h-screen w-full max-w-md translate-x-full flex-col justify-between border-l border-subtle bg-chrome p-5 transition-transform duration-200", drawerTx && "translate-x-0")}>
-        {drawerShown ? (
-          <>
-            <div className="space-y-4 overflow-y-auto">
-              <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    {drawerStatus ? <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", drawerStatus.cls)}>{drawerStatus.label}</span> : null}
-                    <span className={cn("rounded px-2 py-0.5 font-mono text-[10px]", categoryMeta(drawerShown.category).badge)}>{drawerShown.category}</span>
-                  </div>
-                  <h3 className="mt-2 text-sm font-semibold text-white">{drawerShown.description}</h3>
-                  <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{drawerShown.id}</p>
-                </div>
-                <button type="button" className="cursor-pointer px-1.5 py-0.5 font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setTxDrawerId(null)}>✕</button>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5 text-xs">
-                <div className="rounded-xl border border-subtle bg-surface p-3">
-                  <div className="font-mono text-[10px] text-[#64748b] uppercase">Amount</div>
-                  <div className={cn("mt-0.5 font-mono text-sm font-bold tabular-nums", drawerShown.amount < 0 ? "text-accent-red" : "text-accent-green")}>
-                    {formatSignedHkdDec(drawerShown.amount)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-subtle bg-surface p-3">
-                  <div className="font-mono text-[10px] text-[#64748b] uppercase">Date</div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-white">{drawerShown.date}</div>
-                </div>
-                <div className="rounded-xl border border-subtle bg-surface p-3">
-                  <div className="font-mono text-[10px] text-[#64748b] uppercase">Payment Method</div>
-                  <div className="mt-1 truncate font-mono text-xs font-semibold text-white">{drawerShown.source}</div>
-                </div>
-              </div>
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#94a3b8]">JSON Record Payload</span>
-                  <button type="button" className="cursor-pointer rounded-md border border-strong bg-elevated px-2.5 py-1 font-mono text-[10px] text-white hover:bg-[#2c3140]" onClick={() => { void navigator.clipboard.writeText(JSON.stringify(drawerShown, null, 2)); os.toast("JSON Copied", "Transaction record copied to clipboard", "badge-blue") }}>Copy JSON</button>
-                </div>
-                <pre className="overflow-x-auto rounded-xl border border-subtle bg-[#0e1014] p-3.5 font-mono text-[11px] leading-relaxed" dangerouslySetInnerHTML={{ __html: highlightJson(drawerShown) }} />
-              </div>
-            </div>
-            <button type="button" className="mt-4 w-full cursor-pointer rounded-lg border border-subtle bg-surface py-2.5 text-xs font-medium text-white hover:bg-elevated" onClick={() => os.setTxDrawerId(null)}>Close Drawer</button>
-          </>
-        ) : null}
-      </aside>
     </main>
   )
 }
@@ -968,12 +743,16 @@ function TrashIcon() {
 function MobileTxRow({
   tx,
   nested = false,
+  armedDeleteId,
+  onArmDelete,
   onEdit,
   onDelete,
   onCopy,
 }: {
   tx: Transaction
   nested?: boolean
+  armedDeleteId: string | null
+  onArmDelete: (id: string | null) => void
   onEdit: (tx: Transaction) => void
   onDelete: (id: string) => void
   onCopy: (tx: Transaction) => void
@@ -994,10 +773,30 @@ function MobileTxRow({
         <div className="flex items-start justify-between gap-2">
           <div className="text-[13px] leading-snug font-medium break-words text-white">{tx.description}</div>
           <div className="-mt-0.5 -mr-1 flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-            <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-red" onClick={() => onDelete(tx.id)}>
-              <TrashIcon />
-            </button>
-            <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-[#64748b] hover:text-accent-blue" onClick={() => onCopy(tx)}>
+            {armedDeleteId === tx.id ? (
+              <button
+                type="button"
+                aria-label={`Confirm delete ${tx.description}`}
+                className="badge-red cursor-pointer rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold"
+                onClick={() => {
+                  onArmDelete(null)
+                  onDelete(tx.id)
+                }}
+              >
+                Delete?
+              </button>
+            ) : (
+              <button
+                type="button"
+                title="Delete transaction"
+                aria-label="Delete transaction"
+                className="btn-del-tx cursor-pointer rounded-lg p-1 text-[#7c8ea6] hover:text-accent-red"
+                onClick={() => onArmDelete(tx.id)}
+              >
+                <TrashIcon />
+              </button>
+            )}
+            <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-[#7c8ea6] hover:text-accent-blue" onClick={() => onCopy(tx)}>
               <CopyIcon />
             </button>
           </div>

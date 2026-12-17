@@ -397,11 +397,11 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText("2800.HK & VOO Monthly ETF DCA")).not.toBeInTheDocument()
   })
 
-  it("pins popup notices to the top-right and undoes a transaction update", async () => {
+  it("pins popup notices to the top-right below the header and undoes a transaction update", async () => {
     const user = userEvent.setup()
     renderAt("/transactions")
     const notices = screen.getByLabelText("Notices")
-    expect(notices).toHaveClass("top-5", "right-5")
+    expect(notices).toHaveClass("top-[74px]", "right-5")
     expect(notices.className).not.toMatch(/\bbottom-/)
 
     await user.click(screen.getAllByText("Deliveroo & Specialty Coffee")[0]!)
@@ -1473,6 +1473,45 @@ describe("CashBoard shell", () => {
     } finally {
       document.elementFromPoint = origElementFromPoint
     }
+  })
+
+  it("opens the transaction detail drawer from Dashboard Financial Calendar and allows quick-add globally", async () => {
+    const user = userEvent.setup()
+    renderAt("/dashboard")
+
+    const calendar = document.getElementById("financial-calendar-section") as HTMLElement
+    await user.click(within(calendar).getByRole("button", { name: /Deliveroo & Specialty Coffee/ }))
+    const drawer = screen.getByRole("dialog", { name: "Transaction Details" })
+    expect(drawer).toBeInTheDocument()
+    expect(within(drawer).getByText("Deliveroo & Specialty Coffee")).toBeInTheDocument()
+
+    await user.click(within(drawer).getByRole("button", { name: "Edit Transaction" }))
+    expect(screen.getByRole("heading", { name: "Edit Transaction" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    // Add New Transaction FAB is available directly on Dashboard
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    expect(screen.getByRole("heading", { name: "Add Transaction" })).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Amount \(HK\$\)/), "68")
+    await user.type(screen.getByLabelText("Description"), "Dashboard Quick Coffee")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+
+    expect(screen.getByText("Transaction Added")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Dismiss notice" }))
+    expect(screen.queryByText("Transaction Added")).not.toBeInTheDocument()
+  })
+
+  it("expands mobile holding details on tap on the investment page", async () => {
+    const user = userEvent.setup()
+    renderAt("/investment")
+    const vooBtn = screen.getByRole("button", { name: /VOO/ })
+    expect(vooBtn).toHaveAttribute("aria-expanded", "false")
+    expect(within(vooBtn).queryByText("Avg Cost")).not.toBeInTheDocument()
+
+    await user.click(vooBtn)
+    expect(vooBtn).toHaveAttribute("aria-expanded", "true")
+    expect(within(vooBtn).getByText("Avg Cost")).toBeInTheDocument()
+    expect(within(vooBtn).getByText("Cost Basis")).toBeInTheDocument()
   })
 
   it("collapses 2+ same-day Transport expenses by default and expands on click, category filter, or search", async () => {

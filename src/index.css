@@ -105,7 +105,7 @@
   --sidebar-accent-foreground: #e2e8f0;
   --sidebar-border: #282c37;
   --sidebar-ring: #e59960;
-  --text-muted: #64748b;
+  --text-muted: #7c8ea6;
   --border-strong: #3a4050;
   --chrome: #13151a;
   --elevated: #232732;
@@ -300,31 +300,31 @@
   100% { opacity: 1; transform: rotate(0deg) scale(1); }
 }
 .threshold-bar-ok { background: linear-gradient(90deg, #49a66e 0%, #5ec286 100%); }
-.threshold-bar-warn { background: linear-gradient(90deg, #b88c3b 0%, #ecc46b 100%); animation: warnGlowPulse 2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-.threshold-bar-crit { background: linear-gradient(90deg, #d8535d 0%, #f07178 100%); animation: critGlowPulse 1s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.threshold-bar-warn { background: linear-gradient(90deg, #b88c3b 0%, #ecc46b 100%); animation: warnGlowPulse 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.threshold-bar-crit { background: linear-gradient(90deg, #d8535d 0%, #f07178 100%); animation: critGlowPulse 2.2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
 @keyframes warnRowBreathing {
-  0%, 100% { border-color: rgba(236, 196, 107, 0.26); box-shadow: 0 0 8px rgba(236, 196, 107, 0.06), inset 0 0 10px rgba(236, 196, 107, 0.03); }
-  50% { border-color: rgba(236, 196, 107, 0.56); box-shadow: 0 0 18px rgba(236, 196, 107, 0.20), inset 0 0 16px rgba(236, 196, 107, 0.09); }
+  0%, 100% { border-color: rgba(236, 196, 107, 0.24); box-shadow: 0 0 6px rgba(236, 196, 107, 0.05), inset 0 0 8px rgba(236, 196, 107, 0.02); }
+  50% { border-color: rgba(236, 196, 107, 0.48); box-shadow: 0 0 14px rgba(236, 196, 107, 0.14), inset 0 0 12px rgba(236, 196, 107, 0.06); }
 }
 @keyframes critRowBreathing {
-  0%, 100% { border-color: rgba(240, 113, 120, 0.28); box-shadow: 0 0 8px rgba(240, 113, 120, 0.08), inset 0 0 10px rgba(240, 113, 120, 0.04); }
-  50% { border-color: rgba(240, 113, 120, 0.68); box-shadow: 0 0 20px rgba(240, 113, 120, 0.26), inset 0 0 18px rgba(240, 113, 120, 0.12); }
+  0%, 100% { border-color: rgba(240, 113, 120, 0.28); box-shadow: 0 0 6px rgba(240, 113, 120, 0.06), inset 0 0 8px rgba(240, 113, 120, 0.03); }
+  50% { border-color: rgba(240, 113, 120, 0.56); box-shadow: 0 0 16px rgba(240, 113, 120, 0.18), inset 0 0 14px rgba(240, 113, 120, 0.08); }
 }
-.threshold-row-warn { animation: warnRowBreathing 2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-.threshold-row-crit { animation: critRowBreathing 1s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.threshold-row-warn { animation: warnRowBreathing 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.threshold-row-crit { animation: critRowBreathing 2.2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
 .init-reveal.threshold-row-warn {
-  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, warnRowBreathing 2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, warnRowBreathing 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 .init-reveal.threshold-row-crit {
-  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, critRowBreathing 1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation: cardCascadeIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards, critRowBreathing 2.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 @keyframes warnGlowPulse {
-  0%, 100% { box-shadow: 0 0 6px rgba(236, 196, 107, 0.24); }
-  50% { box-shadow: 0 0 11px rgba(236, 196, 107, 0.50); }
+  0%, 100% { box-shadow: 0 0 4px rgba(236, 196, 107, 0.18); }
+  50% { box-shadow: 0 0 9px rgba(236, 196, 107, 0.36); }
 }
 @keyframes critGlowPulse {
-  0%, 100% { box-shadow: 0 0 6px rgba(240, 113, 120, 0.28); }
-  50% { box-shadow: 0 0 12px rgba(240, 113, 120, 0.62); }
+  0%, 100% { box-shadow: 0 0 4px rgba(240, 113, 120, 0.22); }
+  50% { box-shadow: 0 0 10px rgba(240, 113, 120, 0.44); }
 }
 .risk-ping { animation: riskPing 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
 @keyframes riskPing {

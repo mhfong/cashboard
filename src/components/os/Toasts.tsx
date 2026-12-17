@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
-import { motion, useReducedMotion } from "framer-motion"
-import { Undo2 } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { Undo2, X } from "lucide-react"
 import { useOs } from "@/os/store.tsx"
 import type { Toast } from "@/os/types.ts"
 
@@ -54,6 +54,7 @@ function ToastItem({
       layout={!reduce}
       initial={reduce ? { opacity: 0 } : { opacity: 0, x: 48, scale: 0.96 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={reduce ? undefined : { opacity: 0, x: 32, scale: 0.96, transition: { duration: 0.18 } }}
       transition={reduce ? { duration: 0.12 } : { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
       className="pointer-events-auto w-full max-w-xs rounded-xl border border-strong bg-surface/95 p-3 shadow-2xl backdrop-blur-md"
       onMouseEnter={() => {
@@ -77,21 +78,32 @@ function ToastItem({
           </div>
           {toast.message ? <div className="mt-1 text-[11px] leading-snug text-[#94a3b8]">{toast.message}</div> : null}
         </div>
-        {toast.onUndo ? (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {toast.onUndo ? (
+            <button
+              type="button"
+              aria-label="Undo"
+              title="Undo"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-accent-orange hover:bg-accent-orange/15"
+              onClick={() => {
+                const undo = toast.onUndo
+                dismissToast(toast.id)
+                undo?.()
+              }}
+            >
+              <Undo2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+            </button>
+          ) : null}
           <button
             type="button"
-            aria-label="Undo"
-            title="Undo"
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-accent-orange hover:bg-accent-orange/15"
-            onClick={() => {
-              const undo = toast.onUndo
-              dismissToast(toast.id)
-              undo?.()
-            }}
+            aria-label="Dismiss notice"
+            title="Dismiss"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#7c8ea6] transition-colors hover:bg-elevated hover:text-white"
+            onClick={() => dismissToast(toast.id)}
           >
-            <Undo2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+            <X className="h-3.5 w-3.5" strokeWidth={2.1} />
           </button>
-        ) : null}
+        </div>
       </div>
     </motion.div>
   )
@@ -101,13 +113,15 @@ export function Toasts() {
   const { toasts, dismissToast } = useOs()
   return (
     <div
-      className="pointer-events-none fixed top-5 right-5 z-[70] flex flex-col-reverse gap-2"
+      className="pointer-events-none fixed top-[74px] right-5 z-[70] flex flex-col-reverse gap-2"
       aria-label="Notices"
       aria-live="polite"
     >
-      {toasts.map((toast) => (
-        <ToastItem key={toast.id} toast={toast} dismissToast={dismissToast} />
-      ))}
+      <AnimatePresence initial={false}>
+        {toasts.map((toast) => (
+          <ToastItem key={toast.id} toast={toast} dismissToast={dismissToast} />
+        ))}
+      </AnimatePresence>
     </div>
   )
 }

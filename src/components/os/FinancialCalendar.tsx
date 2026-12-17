@@ -165,7 +165,10 @@ export function FinancialCalendar() {
             const net = income - spend
             const rank = rankByDay[d] || 0
             const isSelected = d === os.selectedCalDay
-            const isToday = os.calYear === 2026 && os.calMonth === 10 && d === 23
+            const isToday =
+              os.calYear === today.getFullYear() &&
+              os.calMonth === today.getMonth() &&
+              d === today.getDate()
             let cellBg = "bg-canvas hover:bg-surface border-subtle text-[#94a3b8]"
             let cellStyle: CSSProperties = {}
             let metric: React.ReactNode = <span className="h-3.5" />
