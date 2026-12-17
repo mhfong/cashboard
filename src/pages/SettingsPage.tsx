@@ -41,11 +41,24 @@ export function SettingsPage() {
         <section className="saas-card space-y-4 p-4 sm:p-5">
           <div className="border-b border-subtle pb-3">
             <h2 className="text-base font-semibold text-white">Profile</h2>
-            <p className="mt-0.5 text-xs text-[#64748b]">Editing your display name immediately updates initials on both gradient-ring avatars</p>
+            <p className="mt-0.5 text-xs text-[#7c8ea6]">Editing your display name immediately updates initials on both gradient-ring avatars</p>
           </div>
-          <div className="max-w-md text-xs">
-            <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-[#94a3b8]">Display Name</label>
-            <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none" />
+          <div className="max-w-md space-y-3 text-xs">
+            <div>
+              <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-[#94a3b8]">Display Name</label>
+              <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none" />
+            </div>
+            <div className="flex flex-col justify-between gap-2.5 pt-1 sm:flex-row sm:items-center">
+              <span className="font-mono text-[11px] text-[#7c8ea6]">
+                {os.supabaseEnabled ? "Ledger changes save to your account" : "Session-only preview persistence"}
+              </span>
+              <button
+                type="submit"
+                className="w-full shrink-0 cursor-pointer rounded-lg bg-accent-orange px-4 py-2.5 text-xs font-semibold text-[#13151a] transition-colors hover:bg-[#eda772] sm:w-auto"
+              >
+                Save preferences
+              </button>
+            </div>
           </div>
         </section>
       </form>
@@ -54,7 +67,7 @@ export function SettingsPage() {
         <section className="saas-card space-y-4 p-4 sm:p-5">
           <div className="border-b border-subtle pb-3">
             <h2 className="text-base font-semibold text-white">Password</h2>
-            <p className="mt-0.5 text-xs text-[#64748b]">
+            <p className="mt-0.5 text-xs text-[#7c8ea6]">
               {os.supabaseEnabled
                 ? "Enter your current password, then choose a new one."
                 : os.hasSessionPassword
@@ -105,23 +118,23 @@ export function SettingsPage() {
         </section>
       </form>
 
-      <div className="init-reveal flex flex-col justify-between gap-3 pt-1 sm:flex-row sm:items-center" style={{ animationDelay: "0.11s" }}>
-        <span className="font-mono text-xs text-[#64748b]">
-          {os.supabaseEnabled ? "Ledger changes save to your account" : "Session-only preview persistence"}
-        </span>
-        <div className="flex w-full items-center gap-2.5 sm:w-auto">
-          <button type="button" className="flex-1 cursor-pointer rounded-lg border border-subtle bg-surface px-3.5 py-2.5 font-mono text-xs text-accent-red transition-colors hover:border-strong hover:bg-elevated sm:flex-none" onClick={() => {
-            void os.signOut().then(() => navigate("/login"))
-          }}>Log out</button>
-          <button
-            type="button"
-            className="flex-1 cursor-pointer rounded-lg bg-accent-orange px-4 py-2.5 text-xs font-semibold text-[#13151a] transition-colors hover:bg-[#eda772] sm:flex-none"
-            onClick={() => onSavePreferences()}
-          >
-            Save preferences
-          </button>
+      <section className="init-reveal saas-card flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5" style={{ animationDelay: "0.11s" }}>
+        <div>
+          <h2 className="text-sm font-semibold text-white">Session</h2>
+          <p className="mt-0.5 text-xs text-[#7c8ea6]">
+            {os.supabaseEnabled ? "Sign out of your account on this device" : "Return to the login screen for this preview session"}
+          </p>
         </div>
-      </div>
+        <button
+          type="button"
+          className="w-full cursor-pointer rounded-lg border border-accent-red/35 bg-accent-red/10 px-4 py-2 font-mono text-xs font-semibold text-accent-red transition-colors hover:border-accent-red/60 hover:bg-accent-red/15 sm:w-auto"
+          onClick={() => {
+            void os.signOut().then(() => navigate("/login"))
+          }}
+        >
+          Log out
+        </button>
+      </section>
     </main>
   )
 }

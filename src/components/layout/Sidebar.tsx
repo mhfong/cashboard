@@ -49,7 +49,8 @@ export function Sidebar({
   onToggleExpand?: () => void
   className?: string
 }) {
-  const { kpis, displayName, initials, supabaseEnabled } = useOs()
+  const { kpis, displayName, initials, supabaseEnabled, pendingConfirmations } = useOs()
+  const pendingCount = pendingConfirmations.length
   const [mixHover, setMixHover] = useState(false)
   const [mixPos, setMixPos] = useState<{ left: number; bottom: number } | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
@@ -143,12 +144,19 @@ export function Sidebar({
           </div>
           {NAV_ITEMS.map((item) => {
             const bgCls = TONE_CLASS[item.tone].split(" ")[1]
+            const badgeCount = item.to === "/transactions" ? pendingCount : 0
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 onClick={onNavigate}
-                title={!expanded ? item.label : undefined}
+                title={
+                  !expanded
+                    ? badgeCount > 0
+                      ? `${item.label} (${badgeCount} pending)`
+                      : item.label
+                    : undefined
+                }
                 className={({ isActive }) =>
                   cn(
                     "relative flex items-center rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] transition-colors hover:bg-surface hover:text-white",
@@ -160,10 +168,22 @@ export function Sidebar({
                 {({ isActive }) => (
                   <>
                     <span className={cn("absolute top-2 bottom-2 left-0 w-[3px] rounded-r", bgCls, !isActive && "hidden")} />
-                    <span className="flex items-center gap-2.5">
+                    <span className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-initial">
                       <NavGlyph to={item.to} />
                       <span className={cn(!expanded && "lg:sr-only")}>{item.label}</span>
                     </span>
+                    {badgeCount > 0 ? (
+                      <span
+                        data-testid="sidebar-pending-badge"
+                        aria-hidden="true"
+                        className={cn(
+                          "ml-auto flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-accent-red px-1 font-mono text-[9px] font-bold leading-none text-white tabular-nums",
+                          !expanded && "lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:border lg:border-[#13151a]"
+                        )}
+                      >
+                        {badgeCount > 99 ? "99+" : badgeCount}
+                      </span>
+                    ) : null}
                   </>
                 )}
               </NavLink>

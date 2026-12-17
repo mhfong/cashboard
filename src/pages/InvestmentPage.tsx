@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDown } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { FilterDropdown } from "@/components/os/FilterDropdown.tsx"
@@ -19,6 +20,7 @@ export function InvestmentPage() {
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
   const [sortKey, setSortKey] = useState<"symbol" | "marketValueHKD" | "dailyPnlHKD" | "unrealizedPnlHKD" | "totalPct">("marketValueHKD")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null)
   const totalMV = data.positions.reduce((sum, p) => sum + p.marketValueHKD, 0)
   const positions = data.positions
     .map((p) => ({ ...p, totalPct: totalMV > 0 ? (p.marketValueHKD / totalMV) * 100 : 0 }))
@@ -122,6 +124,19 @@ export function InvestmentPage() {
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-3.5 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
+      {os.supabaseEnabled && data.positions.length === 0 ? (
+        <section
+          aria-label="Brokerage sync status"
+          className="init-reveal flex items-start gap-3 rounded-xl border border-accent-blue/35 bg-accent-blue/[0.07] px-4 py-3 text-xs text-[#cbd5e1]"
+          style={{ animationDelay: "0.02s" }}
+        >
+          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent-blue" />
+          <div>
+            <span className="font-semibold text-white">Brokerage sync not connected.</span>{" "}
+            Live portfolio holdings and trade fills are not synced from IBKR yet — cash deposits and withdrawals are still tracked in your ledger.
+          </div>
+        </section>
+      ) : null}
       <section className="init-reveal saas-card space-y-4 p-4 sm:space-y-5 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="border-b border-subtle pb-3">
           <h2 className="text-base font-semibold text-white">Portfolio Summary</h2>
@@ -293,30 +308,67 @@ export function InvestmentPage() {
               onChange={(next) => setSortKey(next as typeof sortKey)}
             />
           </div>
-          {positions.map((p) => {
-            return (
-              <div key={p.symbol} className="space-y-2.5 rounded-xl border border-subtle bg-canvas p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-sm font-semibold text-white">{p.symbol}</span>
-                      <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+          {positions.length === 0 ? (
+            <div className="rounded-xl border border-subtle bg-canvas px-4 py-8 text-center font-mono text-xs text-[#7c8ea6]">
+              No holdings match your current filter.
+            </div>
+          ) : (
+            positions.map((p) => {
+              const isOpen = expandedSymbol === p.symbol
+              const costBasis = p.avgPrice * p.qty
+              const priceReturnPct = p.avgPrice > 0 ? ((p.lastPrice - p.avgPrice) / p.avgPrice) * 100 : 0
+              return (
+                <button
+                  key={p.symbol}
+                  type="button"
+                  aria-expanded={isOpen}
+                  className={cn(
+                    "w-full cursor-pointer space-y-2.5 rounded-xl border bg-canvas p-3 text-left transition-colors",
+                    isOpen ? "border-strong bg-elevated/40" : "border-subtle hover:border-strong"
+                  )}
+                  onClick={() => setExpandedSymbol((prev) => (prev === p.symbol ? null : p.symbol))}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-sm font-semibold text-white">{p.symbol}</span>
+                        <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+                        <ChevronDown className={cn("h-3.5 w-3.5 text-[#7c8ea6] transition-transform duration-150", isOpen && "rotate-180 text-white")} />
+                      </div>
+                      <div className="truncate text-[11px] text-[#7c8ea6]">{p.name}</div>
                     </div>
-                    <div className="truncate text-[11px] text-[#64748b]">{p.name}</div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <div className="text-sm font-semibold text-white">{formatHkdInt(p.marketValueHKD)}</div>
+                      <div className="text-[10px] text-[#94a3b8]">{p.totalPct.toFixed(1)}% of port</div>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right font-mono tabular-nums">
-                    <div className="text-sm font-semibold text-white">{formatHkdInt(p.marketValueHKD)}</div>
-                    <div className="text-[10px] text-[#94a3b8]">{p.totalPct.toFixed(1)}% of port</div>
+                  <div className="grid grid-cols-3 gap-2 border-t border-subtle/70 pt-2 font-mono text-[11px] tabular-nums">
+                    <div><div className="text-[10px] text-[#7c8ea6]">Qty / Last</div><div className="text-white">{p.qty} · {formatQuote(p.ccy, p.lastPrice)}</div></div>
+                    <div className="text-center"><div className="text-[10px] text-[#7c8ea6]">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
+                    <div className="text-right"><div className="text-[10px] text-[#7c8ea6]">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
                   </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2 border-t border-subtle/70 pt-2 font-mono text-[11px] tabular-nums">
-                  <div><div className="text-[10px] text-[#64748b]">Qty / Last</div><div className="text-white">{p.qty} · {formatQuote(p.ccy, p.lastPrice)}</div></div>
-                  <div className="text-center"><div className="text-[10px] text-[#64748b]">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
-                  <div className="text-right"><div className="text-[10px] text-[#64748b]">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
-                </div>
-              </div>
-            )
-          })}
+                  {isOpen ? (
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-subtle/80 bg-surface/80 p-2.5 font-mono text-[11px] tabular-nums">
+                      <div>
+                        <div className="text-[10px] text-[#7c8ea6]">Avg Cost</div>
+                        <div className="text-[#e2e8f0]">{formatQuote(p.ccy, p.avgPrice)}</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-[10px] text-[#7c8ea6]">Cost Basis</div>
+                        <div className="text-[#e2e8f0]">{formatQuote(p.ccy, costBasis)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] text-[#7c8ea6]">Return</div>
+                        <div className={cn("font-semibold", priceReturnPct >= 0 ? "text-accent-green" : "text-accent-red")}>
+                          {priceReturnPct >= 0 ? "+" : ""}{priceReturnPct.toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </button>
+              )
+            })
+          )}
           <div className="flex items-center justify-between rounded-xl border border-strong bg-surface p-3 font-mono text-xs tabular-nums">
             <span className="font-semibold text-[#94a3b8]">Totals ({positions.length})</span>
             <span className="font-bold text-white">{formatHkdInt(sumMV)}</span>
@@ -348,26 +400,34 @@ export function InvestmentPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-subtle/60 text-xs">
-              {positions.map((p) => {
-                return (
-                  <tr key={p.symbol} className="transition-colors hover:bg-elevated/50">
-                    <td className="py-3 pr-3 pl-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-white">{p.symbol}</span>
-                        <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
-                      </div>
-                      <div className="max-w-[200px] truncate text-[11px] text-[#64748b]">{p.name}</div>
-                    </td>
-                    <td className="px-3 py-3 text-right font-mono text-[#e2e8f0] tabular-nums">{p.qty.toLocaleString()}</td>
-                    <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{formatQuote(p.ccy, p.avgPrice)}</td>
-                    <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{formatQuote(p.ccy, p.lastPrice)}</td>
-                    <td className="px-3 py-3 text-right font-mono font-semibold text-white tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
-                    <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
-                    <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>
-                    <td className="py-3 pr-2 pl-3 text-right font-mono text-[#94a3b8] tabular-nums">{p.totalPct.toFixed(1)}%</td>
-                  </tr>
-                )
-              })}
+              {positions.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-3 py-8 text-center font-mono text-xs text-[#7c8ea6]">
+                    No holdings match your current filter.
+                  </td>
+                </tr>
+              ) : (
+                positions.map((p) => {
+                  return (
+                    <tr key={p.symbol} className="transition-colors hover:bg-elevated/50">
+                      <td className="py-3 pr-3 pl-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-white">{p.symbol}</span>
+                          <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+                        </div>
+                        <div className="max-w-[200px] truncate text-[11px] text-[#7c8ea6]">{p.name}</div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono text-[#e2e8f0] tabular-nums">{p.qty.toLocaleString()}</td>
+                      <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{formatQuote(p.ccy, p.avgPrice)}</td>
+                      <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{formatQuote(p.ccy, p.lastPrice)}</td>
+                      <td className="px-3 py-3 text-right font-mono font-semibold text-white tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
+                      <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
+                      <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>
+                      <td className="py-3 pr-2 pl-3 text-right font-mono text-[#94a3b8] tabular-nums">{p.totalPct.toFixed(1)}%</td>
+                    </tr>
+                  )
+                })
+              )}
             </tbody>
             <tfoot className="border-t border-strong bg-canvas/70 font-mono text-xs">
               <tr>

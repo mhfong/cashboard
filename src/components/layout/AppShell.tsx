@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
+import { GlobalTransactionOverlays } from "@/components/os/GlobalTransactionOverlays.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
 import { PullToRefresh } from "@/components/os/PullToRefresh.tsx"
 import { ShellHeader } from "@/components/layout/ShellHeader.tsx"
@@ -95,6 +96,7 @@ export function AppShell() {
         <Outlet key={viewEpoch} />
       </div>
       <MobileFab />
+      <GlobalTransactionOverlays />
     </div>
   )
 }
