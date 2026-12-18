@@ -61,7 +61,7 @@ export function MobileFab() {
           type="button"
           aria-label="Back to top"
           title="Back to top"
-          className="fixed right-[23px] bottom-[144px] z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95 lg:bottom-[82px]"
+          className="fixed right-[23px] bottom-[144px] z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
           <ArrowUp className="h-4 w-4" />
@@ -72,7 +72,7 @@ export function MobileFab() {
         aria-label="Add New Transaction"
         title="Add New Transaction"
         className={cn(
-          "tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full lg:bottom-5",
+          "tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full",
           open && "fab-menu-open-hide"
         )}
         onClick={() => {
@@ -95,10 +95,10 @@ export function MobileFab() {
         </svg>
       </button>
       <div
-        className={cn("fab-backdrop fixed inset-0 z-40 lg:hidden", open && "is-open")}
+        className={cn("fab-backdrop fixed inset-0 z-40", open && "is-open")}
         onClick={() => setOpen(false)}
       />
-      <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none lg:hidden", open && "is-open")} aria-label="Quick Page Navigation">
+      <div className={cn("fab-menu-root fixed right-5 bottom-5 z-50 select-none", open && "is-open")} aria-label="Quick Page Navigation">
         <span className={cn("fab-ripple absolute inset-0 rounded-full", ripple && "animate")} />
         {ITEMS.map((item) => {
           const badgeCount = badgeByRoute[item.to] ?? 0
