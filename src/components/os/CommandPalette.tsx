@@ -466,7 +466,7 @@ function CommandPalettePanel({
                             className={cn(
                               "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors",
                               isSelected
-                                ? "bg-gradient-to-r from-[#2b3143] via-[#232838] to-[#1d212e] text-white ring-1 ring-white/[0.09]"
+                                ? "bg-elevated text-white ring-1 ring-white/[0.08]"
                                 : "text-[#cbd5e1] hover:bg-elevated/50"
                             )}
                           >

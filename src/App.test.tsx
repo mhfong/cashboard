@@ -1493,14 +1493,17 @@ describe("CashBoard shell", () => {
     expect(screen.getByRole("heading", { name: "Edit Transaction" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Cancel" }))
 
-    // Menu bubble is always visible on desktop & mobile, with Add New Transaction stacked above it
+    // Menu bubble is always visible on desktop & mobile, while Add New Transaction FAB only appears on Transactions
     const fabMenuRoot = screen.getByLabelText("Quick Page Navigation")
     expect(fabMenuRoot.className).not.toMatch(/\b(?:sm|md|lg|xl):hidden\b/)
-    const addTxFab = screen.getByRole("button", { name: "Add New Transaction" })
+    expect(screen.queryByRole("button", { name: "Add New Transaction" })).not.toBeInTheDocument()
+
+    // Navigate to Transactions and verify the Add New Transaction FAB appears and works
+    await user.click(screen.getByRole("link", { name: "Transactions" }))
+    const addTxFab = await screen.findByRole("button", { name: "Add New Transaction" })
     expect(addTxFab).toHaveClass("bottom-[82px]")
     expect(addTxFab.className).not.toMatch(/\blg:bottom-5\b/)
 
-    // Add New Transaction FAB is available directly on Dashboard
     await user.click(addTxFab)
     expect(screen.getByRole("heading", { name: "Add Transaction" })).toBeInTheDocument()
     await user.type(screen.getByLabelText(/Amount \(HK\$\)/), "68")

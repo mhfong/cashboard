@@ -46,7 +46,7 @@ export function CycleToggle<T extends string>({
           layoutId={`cycle-pill-${pillId}`}
           aria-hidden="true"
           transition={reduce ? { duration: 0.1 } : { type: "spring", stiffness: 520, damping: 36, mass: 0.7 }}
-          className="absolute inset-0 rounded-md bg-gradient-to-b from-[#313749] to-[#222634] ring-1 ring-white/[0.08] shadow-xs"
+          className="absolute inset-0 rounded-md bg-elevated shadow-xs"
         />
       ) : null}
       <span
