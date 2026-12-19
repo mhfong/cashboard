@@ -31,12 +31,12 @@ const KPI_META: Record<
 > = {
   "net-balance": {
     label: "Net Balance",
-    badge: "badge-orange",
-    tone: "card-tone-orange",
-    iconColor: "text-accent-orange",
-    ringA: "#f6ba86",
-    ringB: "#e879a8",
-    ringGlow: "rgba(229, 153, 96, 0.52)",
+    badge: "badge-slate",
+    tone: "card-tone-titanium",
+    iconColor: "text-[#e2e8f0]",
+    ringA: "#e2e8f0",
+    ringB: "#76b9f0",
+    ringGlow: "rgba(226, 232, 240, 0.5)",
     valueKey: "netBalance",
     icon: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /><rect x="14" y="11.5" width="7" height="5" rx="1.5" />',
   },
@@ -46,8 +46,8 @@ const KPI_META: Record<
     tone: "card-tone-green",
     iconColor: "text-accent-green",
     ringA: "#68d391",
-    ringB: "#56d4c8",
-    ringGlow: "rgba(104, 211, 145, 0.5)",
+    ringB: "#34d399",
+    ringGlow: "rgba(104, 211, 145, 0.52)",
     valueKey: "totalCash",
     icon: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />',
   },
@@ -57,8 +57,8 @@ const KPI_META: Record<
     tone: "card-tone-amber",
     iconColor: "text-accent-amber",
     ringA: "#ecc46b",
-    ringB: "#f07178",
-    ringGlow: "rgba(236, 196, 107, 0.5)",
+    ringB: "#e59960",
+    ringGlow: "rgba(236, 196, 107, 0.52)",
     valueKey: "totalDebt",
     valueClass: "text-accent-red",
     icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />',
@@ -69,8 +69,8 @@ const KPI_META: Record<
     tone: "card-tone-cyan",
     iconColor: "text-accent-cyan",
     ringA: "#56d4c8",
-    ringB: "#76b9f0",
-    ringGlow: "rgba(86, 212, 200, 0.5)",
+    ringB: "#22d3ee",
+    ringGlow: "rgba(34, 211, 238, 0.52)",
     valueKey: "investmentBalance",
     icon: '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
   },
@@ -81,7 +81,7 @@ const KPI_META: Record<
     iconColor: "text-accent-purple",
     ringA: "#a78bfa",
     ringB: "#e879a8",
-    ringGlow: "rgba(167, 139, 250, 0.52)",
+    ringGlow: "rgba(167, 139, 250, 0.54)",
     valueKey: "monthlySaving",
     valueClass: "text-accent-green",
     icon: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" />',
@@ -92,8 +92,8 @@ const KPI_META: Record<
     tone: "card-tone-red",
     iconColor: "text-accent-red",
     ringA: "#f07178",
-    ringB: "#e59960",
-    ringGlow: "rgba(240, 113, 120, 0.5)",
+    ringB: "#f43f5e",
+    ringGlow: "rgba(244, 63, 94, 0.52)",
     valueKey: "monthlyExpense",
     valueClass: "text-accent-red",
     icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />',
@@ -215,10 +215,16 @@ export function DashboardPage() {
               </div>
               <div className="mt-3 sm:mt-4">
                 <div className="flex items-end justify-between gap-2">
-                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                    <CountUp value={value} className={cn("font-mono text-lg font-semibold leading-none tracking-tight tabular-nums sm:text-2xl lg:text-[26px]", meta.valueClass ?? "text-white")} />
+                  <div className="min-w-0">
+                    <CountUp
+                      value={value}
+                      className={cn(
+                        "block whitespace-nowrap font-mono text-base font-semibold leading-none tracking-tight tabular-nums sm:text-xl xl:text-[25px]",
+                        meta.valueClass ?? "text-white"
+                      )}
+                    />
                   </div>
-                  <KpiSparkline values={sparklineByKpi[id]} color={meta.ringA} className="hidden sm:block" />
+                  <KpiSparkline values={sparklineByKpi[id]} color={meta.ringA} className="hidden xl:block" />
                 </div>
                 <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                   {id === "monthly-saving" ? (
