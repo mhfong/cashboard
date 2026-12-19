@@ -140,7 +140,7 @@ export function FinancialCalendar() {
   }
 
   return (
-    <section id="financial-calendar-section" className="init-reveal saas-card flex flex-col justify-between gap-3.5 p-4 sm:p-5" style={{ animationDelay: "0.54s" }}>
+    <section id="financial-calendar-section" className="init-reveal saas-card card-tone-blue flex flex-col justify-between gap-3.5 p-4 sm:p-5" style={{ animationDelay: "0.54s" }}>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle pb-3">
           <h2 className="text-sm font-semibold text-white">Financial Calendar</h2>

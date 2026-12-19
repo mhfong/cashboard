@@ -26,7 +26,7 @@ export function PendingConfirmationsCard({
       aria-label="Pending to Confirm"
       className={cn(
         "init-reveal saas-card space-y-3 p-4 sm:p-5",
-        items.length > 0 && "border-accent-amber/40"
+        items.length > 0 ? "card-tone-amber border-accent-amber/40" : "card-tone-blue"
       )}
       style={{ animationDelay: "0.02s" }}
     >

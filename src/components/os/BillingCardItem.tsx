@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import { DisabledPreviewTooltip } from "@/components/os/DisabledPreviewTooltip.tsx"
 import { daysBetweenIso, formatHkdInt, formatSignedHkdDec } from "@/os/format.ts"
@@ -43,6 +43,31 @@ function cardCycleTransactions(card: CreditCard, transactions: Transaction[]) {
     beforeNet: Math.round(beforeNet * 100) / 100,
     afterNet: Math.round(afterNet * 100) / 100,
   }
+}
+
+function EmvSmartChip() {
+  const uid = useId()
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5" aria-hidden="true">
+      <svg className="h-[22px] w-[28px] shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]" viewBox="0 0 28 22" fill="none">
+        <defs>
+          <linearGradient id={`${uid}-chip`} x1="0" y1="0" x2="28" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#f7d794" />
+            <stop offset="45%" stopColor="#e5a95c" />
+            <stop offset="100%" stopColor="#9c6b30" />
+          </linearGradient>
+        </defs>
+        <rect x="0.5" y="0.5" width="27" height="21" rx="4" fill={`url(#${uid}-chip)`} fillOpacity="0.88" stroke="#fde68a" strokeOpacity="0.45" />
+        <path d="M9.5 1v20M18.5 1v20M1 7.5h8.5M18.5 7.5H27M1 14.5h8.5M18.5 14.5H27" stroke="#1b1e26" strokeOpacity="0.42" strokeWidth="1" />
+        <rect x="9.5" y="6.5" width="9" height="9" rx="1.8" stroke="#1b1e26" strokeOpacity="0.38" strokeWidth="1" />
+      </svg>
+      <svg className="hidden h-3.5 w-3.5 shrink-0 text-[#94a3b8]/75 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M6.5 9.5a4 4 0 0 1 0 5" />
+        <path d="M10.5 7a7.5 7.5 0 0 1 0 10" />
+        <path d="M14.5 4.5a11 11 0 0 1 0 15" />
+      </svg>
+    </span>
+  )
 }
 
 export function BillingCardItem({
@@ -110,8 +135,20 @@ export function BillingCardItem({
   return (
     <div
       title="Click card to edit details"
+      style={{
+        ["--metal-rim" as string]: isCriticalDue
+          ? "rgba(240, 113, 120, 0.55)"
+          : isSoonDue
+            ? "rgba(236, 196, 107, 0.45)"
+            : "rgba(118, 185, 240, 0.34)",
+        ["--metal-glow" as string]: isCriticalDue
+          ? "rgba(240, 113, 120, 0.16)"
+          : isSoonDue
+            ? "rgba(236, 196, 107, 0.14)"
+            : "rgba(118, 185, 240, 0.12)",
+      }}
       className={cn(
-        "billing-card-item cursor-pointer space-y-3.5 rounded-xl border bg-canvas p-4 sm:p-5",
+        "billing-card-item cursor-pointer space-y-3.5 rounded-xl border p-4 sm:p-5",
         isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60"
       )}
       onPointerDown={(e) => {
@@ -146,7 +183,8 @@ export function BillingCardItem({
     >
       <div className="flex items-center justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
+            <EmvSmartChip />
             <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-white">{card.name}</span>
             <button
               type="button"
@@ -206,8 +244,8 @@ export function BillingCardItem({
           </div>
         </div>
         <div className={cn("flex h-2 w-full overflow-hidden rounded-full bg-elevated", beforePct > 0 && afterPct > 0 && "gap-0.5")}>
-          {beforePct > 0 ? <div title={`Before Statement: ${formatHkdInt(stmtDue)}`} className={cn("h-full transition-all duration-300", isCriticalDue ? "threshold-bar-crit" : "bg-accent-red")} style={{ width: `${beforePct.toFixed(2)}%` }} /> : null}
-          {afterPct > 0 ? <div title={`After Statement: ${formatHkdInt(postSpent)}`} className="h-full bg-accent-blue transition-all duration-300" style={{ width: `${afterPct.toFixed(2)}%` }} /> : null}
+          {beforePct > 0 ? <div title={`Before Statement: ${formatHkdInt(stmtDue)}`} className={cn("h-full transition-all duration-300", isCriticalDue ? "threshold-bar-crit" : "bg-gradient-to-r from-[#d8535d] to-[#f07178]")} style={{ width: `${beforePct.toFixed(2)}%` }} /> : null}
+          {afterPct > 0 ? <div title={`After Statement: ${formatHkdInt(postSpent)}`} className="h-full bg-gradient-to-r from-[#56d4c8] to-[#76b9f0] transition-all duration-300" style={{ width: `${afterPct.toFixed(2)}%` }} /> : null}
         </div>
       </div>
 

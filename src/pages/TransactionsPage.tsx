@@ -341,7 +341,7 @@ export function TransactionsPage() {
         onRefresh={os.supabaseEnabled ? () => void os.refreshPendingInbox() : undefined}
         refreshing={os.refreshingPending}
       />
-      <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
+      <section className="init-reveal saas-card card-tone-blue space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">
           <h2 className="order-1 truncate text-base font-semibold text-white">Transactions</h2>
           <div className="order-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:order-2 lg:ml-auto lg:w-auto">
@@ -599,7 +599,7 @@ export function TransactionsPage() {
                 const transportExpanded = isTransportExpanded(date)
                 return (
                   <div key={date} className="overflow-hidden rounded-xl border border-subtle bg-canvas">
-                    <div className="flex items-center justify-between gap-2 border-b border-subtle bg-surface/80 px-3 py-2 font-mono text-[11px]">
+                    <div className="flex items-center justify-between gap-2 border-b border-subtle bg-gradient-to-r from-[#232837]/90 via-[#1b1f2b]/90 to-[#161922]/90 px-3 py-2 font-mono text-[11px]">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="truncate font-semibold text-white">{formatDayHeader(date)}</span>
                         <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8]">{rows.length}</span>
@@ -878,7 +878,7 @@ function FragmentGroup({
   const transportMeta = categoryMeta("Transport")
   return (
     <>
-      <tr className="bg-canvas/85">
+      <tr className="bg-gradient-to-r from-[#202534]/85 via-[#181b25]/85 to-[#151820]/85">
         <td colSpan={4} className="px-3 py-2">
           <div className="flex items-center justify-between font-mono text-[11px]">
             <div className="flex items-center gap-2">

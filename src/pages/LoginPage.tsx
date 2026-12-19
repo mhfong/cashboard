@@ -1,8 +1,10 @@
 import { type FormEvent, useState } from "react"
 import { Navigate, useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
+import { AURA_THEMES, useAppearance } from "@/os/appearance.ts"
 import { BrandMark } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
+import { cn } from "@/lib/utils.ts"
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -21,15 +23,18 @@ export function LoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
+  const { aura, setAuraTheme } = useAppearance()
   const isDev = !supabaseEnabled && loginMode === "dev"
 
   if (supabaseEnabled && !authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas p-4 text-sm text-[#94a3b8]">
+      <div className="login-backdrop flex min-h-screen items-center justify-center p-4 text-sm text-[#94a3b8]">
         <PageTitle />
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-[10px] shadow-md">
-            <BrandMark />
+          <div className="brand-gradient-ring h-9 w-9 shrink-0 rounded-[11px]">
+            <div className="h-full w-full overflow-hidden rounded-[9.5px]">
+              <BrandMark />
+            </div>
           </div>
           <span className="font-mono text-xs text-[#94a3b8]">Restoring session…</span>
         </div>
@@ -76,20 +81,23 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4 sm:p-6">
+    <div className="login-backdrop flex min-h-screen items-center justify-center p-4 sm:p-6">
+      <div aria-hidden="true" className="arch-grid-bg pointer-events-none absolute inset-0" />
       <PageTitle />
-      <div className="saas-card init-reveal w-full max-w-md p-6 sm:p-8">
+      <div className="saas-card card-tone-orange login-hero-card init-reveal relative z-10 w-full max-w-md p-6 sm:p-8">
         <div className="mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
-            <div className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded-[13px] shadow-md">
-              <BrandMark />
+            <div className="brand-gradient-ring h-[54px] w-[54px] shrink-0 rounded-[14px]">
+              <div className="h-full w-full overflow-hidden rounded-[12.5px]">
+                <BrandMark />
+              </div>
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-lg font-semibold tracking-tight text-white">CashBoard</span>
-                <span className="rounded bg-elevated border border-subtle px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">v0.0.1</span>
+                <span className="bg-gradient-to-r from-white via-[#f8fafc] to-[#e59960] bg-clip-text text-lg font-semibold tracking-tight text-transparent">CashBoard</span>
+                <span className="rounded border border-subtle bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8]">v0.0.1</span>
               </div>
-              <p className="font-mono text-[11px] tracking-wider text-[#64748b] uppercase">Personal Financial Dashboard</p>
+              <p className="font-mono text-[11px] tracking-wider text-[#7c8ea6] uppercase">Personal Financial Dashboard</p>
             </div>
           </div>
           {supabaseEnabled ? null : (
@@ -140,7 +148,7 @@ export function LoginPage() {
               className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] transition-colors focus:border-strong focus:outline-none sm:text-sm"
             />
           </div>
-          <div className="flex items-start gap-2.5 rounded-xl border border-subtle bg-canvas p-3 text-[11px] text-[#94a3b8]">
+          <div className="premium-well flex items-start gap-2.5 rounded-xl border border-subtle p-3 text-[11px] text-[#94a3b8]">
             <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${supabaseEnabled ? "bg-accent-amber" : isDev ? "bg-accent-cyan" : "bg-accent-amber"}`} />
             <span>
               <strong className="font-medium text-white">
@@ -163,13 +171,36 @@ export function LoginPage() {
             type="submit"
             aria-label="Enter CashBoard"
             disabled={busy}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent-orange px-4 py-2.5 text-sm font-semibold text-[#13151a] shadow-sm transition-colors hover:bg-[#eda772] disabled:opacity-60"
+            className="btn-premium-cta flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
           >
             <span>{busy ? "Signing in…" : "Enter CashBoard"}</span>
             <span aria-hidden="true">→</span>
           </button>
         </form>
-        <div className="mt-6 flex items-center justify-end border-t border-subtle pt-4 font-mono text-[11px] text-[#64748b]">
+        <div className="mt-6 flex items-center justify-between gap-3 border-t border-subtle pt-4 font-mono text-[11px] text-[#64748b]">
+          <div className="flex items-center gap-2" role="group" aria-label="Select Aura theme">
+            <span className="text-[10px] tracking-wider text-[#64748b] uppercase">Aura</span>
+            {AURA_THEMES.map((theme) => {
+              const active = aura === theme.id
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  title={`Theme: ${theme.label}`}
+                  aria-label={`Aura: ${theme.label}`}
+                  aria-pressed={active}
+                  onClick={() => setAuraTheme(theme.id)}
+                  className={cn(
+                    "h-3.5 w-3.5 cursor-pointer rounded-full transition-transform",
+                    active ? "scale-125 ring-2 ring-white/90" : "opacity-65 hover:scale-110 hover:opacity-100"
+                  )}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${theme.swatches[0]} 0%, ${theme.swatches[1]} 55%, ${theme.swatches[2]} 100%)`,
+                  }}
+                />
+              )
+            })}
+          </div>
           <span>HKT (UTC+8)</span>
         </div>
       </div>

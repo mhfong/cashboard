@@ -221,7 +221,7 @@ export function BillingPage() {
 
       <CashPoolsSection />
 
-      <section className="init-reveal saas-card space-y-4 p-5" style={{ animationDelay: "0.08s" }}>
+      <section className="init-reveal saas-card card-tone-amber space-y-4 p-5" style={{ animationDelay: "0.08s" }}>
         <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -233,7 +233,7 @@ export function BillingPage() {
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-orange px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[#13151a] transition-colors hover:bg-[#eda772] sm:px-3.5"
+              className="btn-premium-cta inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap sm:px-3.5"
               onClick={() => os.setCardModal({ id: null, name: "", creditLimit: "80000", maxBorrowCredit: "12000", statementBalance: "0", postStatementSpent: "0", statementDay: "25", dueDay: "10" })}
             >
               <span>+</span>
@@ -289,7 +289,7 @@ export function BillingPage() {
               </div>
               <div className="flex justify-end gap-2 border-t border-subtle pt-2">
                 <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>Cancel</button>
-                <button type="submit" className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]">{os.cardModal.id ? "Update Card" : "Add Card"}</button>
+                <button type="submit" className="btn-premium-cta cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold">{os.cardModal.id ? "Update Card" : "Add Card"}</button>
               </div>
             </form>
           </div>

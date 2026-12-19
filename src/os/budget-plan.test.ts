@@ -253,4 +253,59 @@ describe("budget-plan", () => {
     })
     expect(rolloverOff).toBe(0)
   })
+
+  it("excludes prior bonus month from base monthly income and projects recurring bonus + expense behaviour", () => {
+    const series = [
+      { label: "Jan26", income: 55000, expense: 30000 },
+      { label: "Feb26", income: 55000, expense: 28000 },
+      { label: "Mar26", income: 115000, expense: 32000 }, // +60,000 bonus month
+      { label: "Apr26", income: 55000, expense: 31000 },
+      { label: "May26", income: 55000, expense: 33000 },
+      { label: "Jun26", income: 55000, expense: 34000 },
+      { label: "Jul26", income: 55000, expense: 35000 },
+      { label: "Aug26", income: 55000, expense: 36000 },
+      { label: "Sep26", income: 55000, expense: 37000 },
+      { label: "Oct26", income: 55000, expense: 42000 }, // peak spend month
+      { label: "Nov26", income: 55000, expense: 19000 }, // current partial month
+    ]
+    const hist = series.map((pt, idx) => ({
+      key: `2026-${String(idx + 1).padStart(2, "0")}`,
+      label: pt.label,
+      spentById: {
+        "cat-home": 14500,
+        "cat-food": 6500,
+        "cat-travel": 2500,
+      },
+    }))
+
+    const summary = buildProjectionSummary({
+      categories: EXPENSE_CATEGORIES,
+      catMonthlyHistory: hist,
+      monthlySeries: series,
+      regularExpenses: [],
+      budgetPlan: { ...DEFAULT_BUDGET_PLAN, horizonMonths: 6 },
+      totalCash: 68400,
+      fallbackMonthlyExpense: 34000,
+      todayISO: "2026-11-15",
+    })
+
+    // Regular base income stays 55,000 (not distorted by Mar bonus)
+    expect(summary.projectedMonthlyIncome).toBe(55000)
+    expect(summary.detectedBonusMonths).toHaveLength(1)
+    expect(summary.detectedBonusMonths[0]?.monthNum).toBe(3)
+    expect(summary.detectedBonusMonths[0]?.bonusExtra).toBe(60000)
+
+    // Mar 2027 falls within 6M horizon (Nov26 -> May27) and includes the +60,000 bonus
+    const marPt = summary.points.find((p) => p.monthKey === "2027-03")
+    expect(marPt?.isBonusMonth).toBe(true)
+    expect(marPt?.bonusIncome).toBe(60000)
+    expect(summary.horizonBonusTotal).toBe(60000)
+    expect(summary.horizonBonusCount).toBe(1)
+
+    // Expense behaviour captures rising trend, peak month (Oct), and top flex driver (Food)
+    expect(summary.expenseBehavior.trendDirection).toBe("rising")
+    expect(summary.expenseBehavior.peakMonthShort).toBe("Oct")
+    expect(summary.expenseBehavior.topFlexCategoryKey).toBe("Food")
+    expect(summary.expenseBehavior.fixedSharePct + summary.expenseBehavior.flexSharePct).toBe(100)
+  })
 })

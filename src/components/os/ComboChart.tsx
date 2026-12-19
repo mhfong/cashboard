@@ -10,6 +10,12 @@ const SVG_H = 215
 const CHART_TOP = 16
 const CHART_BOTTOM = 210
 
+export type ComboForecastPoint = MonthlyPoint & {
+  bonusIncome?: number
+  isBonusMonth?: boolean
+  seasonalFactor?: number
+}
+
 export function ComboChart({
   series,
   range,
@@ -38,7 +44,7 @@ export function ComboChart({
   todayISO?: string
   goalExpense?: number
   limitExpense?: number
-  forecastPoints?: MonthlyPoint[]
+  forecastPoints?: ComboForecastPoint[]
   showForecast?: boolean
 }) {
   const histData = comboSeries(series, range, todayISO)
@@ -59,7 +65,7 @@ export function ComboChart({
     () => (currentOverlay ? futureData.slice(1) : futureData),
     [currentOverlay, futureData]
   )
-  const data = useMemo(
+  const data: ComboForecastPoint[] = useMemo(
     () => [...histData, ...trailingForecast],
     [histData, trailingForecast]
   )
@@ -192,7 +198,7 @@ export function ComboChart({
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
-    <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.38s" }}>
+    <section className="init-reveal saas-card card-tone-orange p-3.5 sm:p-5" style={{ animationDelay: "0.38s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">Monthly Income vs. Expense</h2>
@@ -287,11 +293,13 @@ export function ComboChart({
               <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${PLOT_W} ${SVG_H}`} preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="cbExpGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f07178" stopOpacity="0.88" />
-                    <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
+                    <stop offset="0%" stopColor="#f07178" stopOpacity="0.92" />
+                    <stop offset="55%" stopColor="#e879a8" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="#f07178" stopOpacity="0.2" />
                   </linearGradient>
                   <linearGradient id="cbIncArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.22" />
+                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.28" />
+                    <stop offset="65%" stopColor="#56d4c8" stopOpacity="0.08" />
                     <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
                   </linearGradient>
                 </defs>
@@ -371,7 +379,15 @@ export function ComboChart({
                 {showLine && layout.incPts.length ? (
                   <>
                     <path d={layout.area} fill="url(#cbIncArea)" />
-                    <path className="svg-draw-line" d={layout.curve} fill="none" stroke="#68d391" strokeWidth="2.6" strokeLinecap="round" />
+                    <path
+                      className="svg-draw-line"
+                      d={layout.curve}
+                      fill="none"
+                      stroke="#68d391"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      style={{ filter: "drop-shadow(0 3px 8px rgba(104, 211, 145, 0.42))" }}
+                    />
                     {layout.forecastCurve ? (
                       <path d={layout.forecastCurve} fill="none" stroke="#68d391" strokeOpacity="0.7" strokeWidth="2.2" strokeDasharray="4 4" strokeLinecap="round" />
                     ) : null}
@@ -387,18 +403,25 @@ export function ComboChart({
                         strokeWidth="2"
                       />
                     ) : null}
-                    {layout.incPts.map((pt) => (
-                      <circle
-                        key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-dot`}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={pt.isForecast ? "3.2" : "3.8"}
-                        fill="#16181d"
-                        stroke="#68d391"
-                        strokeOpacity={pt.isForecast ? 0.75 : 1}
-                        strokeWidth="2"
-                      />
-                    ))}
+                    {layout.incPts.map((pt) => {
+                      const isBonus = pt.isForecast && Boolean(pt.d.isBonusMonth)
+                      return (
+                        <g key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-dot`}>
+                          {isBonus ? (
+                            <circle cx={pt.x} cy={pt.y} r="7" fill="#f5c542" fillOpacity="0.22" />
+                          ) : null}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isBonus ? "4" : pt.isForecast ? "3.2" : "3.8"}
+                            fill="#16181d"
+                            stroke={isBonus ? "#f5c542" : "#68d391"}
+                            strokeOpacity={isBonus ? 1 : pt.isForecast ? 0.75 : 1}
+                            strokeWidth="2"
+                          />
+                        </g>
+                      )
+                    })}
                   </>
                 ) : null}
                 {hovered ? (
@@ -440,7 +463,11 @@ export function ComboChart({
                   style={{ left: `${(pt.x / PLOT_W) * 100}%` }}
                   className={cn(
                     "absolute top-0 -translate-x-1/2 whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
-                    pt.isForecast ? "cursor-default text-accent-orange/75" : "cursor-pointer",
+                    pt.isForecast
+                      ? pt.d.isBonusMonth
+                        ? "cursor-default font-semibold text-[#f5c542]"
+                        : "cursor-default text-accent-orange/75"
+                      : "cursor-pointer",
                     xAxis.mode === "digit" ? "text-[11px]" : "text-[10px]",
                     !pt.isForecast && (selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]")
                   )}
@@ -448,7 +475,7 @@ export function ComboChart({
                     if (!pt.isForecast) onSelectMonth?.(pt.d.label)
                   }}
                 >
-                  {xAxis.tickLabels[idx] ?? pt.d.label}
+                  {pt.isForecast && pt.d.isBonusMonth ? `★ ${xAxis.tickLabels[idx] ?? pt.d.label}` : (xAxis.tickLabels[idx] ?? pt.d.label)}
                 </button>
               ))}
             </div>
@@ -462,7 +489,11 @@ export function ComboChart({
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
               <span>{comboMonthTitle(hovered.d.label)}</span>
               {hovered.isForecast ? (
-                <span className="rounded badge-orange px-1.5 py-0.2 text-[9px]">Forecast</span>
+                hovered.d.isBonusMonth && hovered.d.bonusIncome ? (
+                  <span className="rounded badge-gold px-1.5 py-0.2 text-[9px]">★ Bonus +{formatHkdInt(hovered.d.bonusIncome)}</span>
+                ) : (
+                  <span className="rounded badge-orange px-1.5 py-0.2 text-[9px]">Forecast</span>
+                )
               ) : null}
             </div>
             <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
@@ -478,6 +509,14 @@ export function ComboChart({
                 <span className="text-[#94a3b8]">Net Surplus</span>
                 <span className="font-semibold text-white">{formatComboNet(net)}</span>
               </div>
+              {hovered.isForecast && hovered.d.seasonalFactor !== undefined && Math.abs(hovered.d.seasonalFactor - 1) >= 0.02 ? (
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#94a3b8]">
+                  <span>Behaviour Spend</span>
+                  <span className="text-[#cbd5e1]">
+                    Seasonal {hovered.d.seasonalFactor > 1 ? "+" : ""}{Math.round((hovered.d.seasonalFactor - 1) * 100)}%
+                  </span>
+                </div>
+              ) : null}
               {!hovered.isForecast && currentOverlay && hovered.d.label === currentOverlay.label ? (
                 <div className="mt-1 space-y-1 border-t border-subtle pt-1.5 text-[10px]">
                   <div className="flex items-center justify-between gap-2 text-accent-orange">

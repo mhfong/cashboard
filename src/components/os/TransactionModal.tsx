@@ -319,7 +319,7 @@ export function TransactionModal({
                   "rounded-lg px-3.5 py-1.5 font-semibold",
                   cashInsufficient
                     ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
-                    : "cursor-pointer bg-accent-orange text-[#13151a] hover:bg-[#eda772]"
+                    : "btn-premium-cta cursor-pointer"
                 )}
               >
                 {draft.id ? "Save Changes" : "Add Transaction"}

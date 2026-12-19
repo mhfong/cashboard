@@ -137,28 +137,35 @@ export function InvestmentPage() {
           </div>
         </section>
       ) : null}
-      <section className="init-reveal saas-card space-y-4 p-4 sm:space-y-5 sm:p-5" style={{ animationDelay: "0.05s" }}>
+      <section className="init-reveal saas-card card-tone-green space-y-4 p-4 sm:space-y-5 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="border-b border-subtle pb-3">
           <h2 className="text-base font-semibold text-white">Portfolio Summary</h2>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
-            { label: "Net Liq Value", value: data.nlv, format: "hkd" as const, cls: "text-white" },
-            { label: "Total Deposit", value: data.deposit, format: "hkd" as const, cls: "text-white" },
-            { label: "Total PnL", value: data.totalPnl, format: "signed-hkd" as const, cls: "text-accent-green" },
-            { label: "Win Rate %", value: data.winRate, format: "percent" as const, cls: "text-white" },
+            { label: "Net Liq Value", value: data.nlv, format: "hkd" as const, cls: "text-white", glow: "rgba(118, 185, 240, 0.14)" },
+            { label: "Total Deposit", value: data.deposit, format: "hkd" as const, cls: "text-white", glow: "rgba(167, 139, 250, 0.13)" },
+            { label: "Total PnL", value: data.totalPnl, format: "signed-hkd" as const, cls: "text-accent-green", glow: "rgba(104, 211, 145, 0.16)" },
+            { label: "Win Rate %", value: data.winRate, format: "percent" as const, cls: "text-white", glow: "rgba(86, 212, 200, 0.14)" },
           ].map((kpi) => (
-            <div key={kpi.label} className="flex flex-col justify-between gap-2 rounded-xl border border-subtle bg-canvas p-2.5 hover:border-strong sm:p-3">
+            <div
+              key={kpi.label}
+              className="premium-well flex flex-col justify-between gap-2 rounded-xl border border-subtle p-2.5 transition-colors hover:border-strong sm:p-3"
+              style={{ ["--well-glow" as string]: kpi.glow }}
+            >
               <div className="flex h-5 items-center justify-center text-center">
                 <span className="text-[11px] font-medium leading-tight text-[#94a3b8] sm:text-xs">{kpi.label}</span>
               </div>
-              <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-surface px-2 sm:h-12">
+              <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-gradient-to-b from-[#202532]/90 to-[#161922]/95 px-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:h-12">
                 <CountUp value={kpi.value} format={kpi.format} className={cn("whitespace-nowrap font-mono text-sm font-semibold leading-none tracking-tight tabular-nums sm:text-base lg:text-lg", kpi.cls)} />
               </div>
             </div>
           ))}
         </div>
-        <div className="space-y-3 rounded-xl border border-subtle bg-canvas p-3.5 sm:p-4">
+        <div
+          className="premium-well space-y-3 rounded-xl border border-subtle p-3.5 sm:p-4"
+          style={{ ["--well-glow" as string]: (latest?.ret ?? 0) >= 0 ? "rgba(104, 211, 145, 0.1)" : "rgba(240, 113, 120, 0.1)" }}
+        >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div className="space-y-1">
               <div className="text-xs font-semibold text-white">Performance Trend</div>
@@ -217,8 +224,8 @@ export function InvestmentPage() {
               <line x1={chart.padL} y1={chart.zeroY} x2={chart.w - chart.padR} y2={chart.zeroY} stroke="#64748b" strokeWidth="1" strokeDasharray="4 3" />
               <path d={chart.area} fill={`url(#${chart.uid}-gPos)`} clipPath={`url(#${chart.uid}-above)`} />
               <path d={chart.area} fill={`url(#${chart.uid}-gNeg)`} clipPath={`url(#${chart.uid}-below)`} />
-              <path d={chart.curve} fill="none" stroke="#68d391" strokeWidth="2.4" strokeLinecap="round" clipPath={`url(#${chart.uid}-above)`} />
-              <path d={chart.curve} fill="none" stroke="#f07178" strokeWidth="2.4" strokeLinecap="round" clipPath={`url(#${chart.uid}-below)`} />
+              <path d={chart.curve} fill="none" stroke="#68d391" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-above)`} style={{ filter: "drop-shadow(0 3px 8px rgba(104, 211, 145, 0.4))" }} />
+              <path d={chart.curve} fill="none" stroke="#f07178" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-below)`} style={{ filter: "drop-shadow(0 3px 8px rgba(240, 113, 120, 0.4))" }} />
               {chart.pts.map((pt, idx) => (
                 <g key={pt.d.date}>
                   <circle cx={pt.x} cy={pt.y} r="3.4" fill="#16181d" stroke={pt.d.ret >= 0 ? "#68d391" : "#f07178"} strokeWidth="2" />
@@ -258,7 +265,7 @@ export function InvestmentPage() {
         </div>
       </section>
 
-      <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.14s" }}>
+      <section className="init-reveal saas-card card-tone-blue space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.14s" }}>
         <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -429,7 +436,7 @@ export function InvestmentPage() {
                 })
               )}
             </tbody>
-            <tfoot className="border-t border-strong bg-canvas/70 font-mono text-xs">
+            <tfoot className="border-t border-strong bg-gradient-to-r from-[#222838]/85 via-[#1a1f2b]/85 to-[#161a24]/85 font-mono text-xs">
               <tr>
                 <td colSpan={4} className="py-2.5 pr-3 pl-3 font-semibold text-[#94a3b8]">Filtered Totals</td>
                 <td className="px-3 py-2.5 text-right font-bold text-white tabular-nums">{formatHkdInt(sumMV)}</td>
@@ -442,7 +449,7 @@ export function InvestmentPage() {
         </div>
       </section>
 
-      <section className="init-reveal saas-card space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.22s" }}>
+      <section className="init-reveal saas-card card-tone-purple space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.22s" }}>
         <div className="flex flex-col justify-between gap-2.5 border-b border-subtle pb-3.5 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -465,7 +472,23 @@ export function InvestmentPage() {
             const trades = data.tradesByDate[iso]
             const pnl = (trades ?? []).reduce((s, t) => s + t.pnl, 0)
             return (
-              <button key={iso} type="button" className={cn("min-h-[40px] rounded-lg border px-1 py-1 text-left", os.ibCalSelectedDay === day ? "border-accent-green bg-elevated" : "border-subtle bg-canvas", pnl > 0 && "text-accent-green", pnl < 0 && "text-accent-red")} onClick={() => os.setIbCalSelectedDay(day)}>
+              <button
+                key={iso}
+                type="button"
+                className={cn(
+                  "min-h-[40px] rounded-lg border px-1 py-1 text-left transition-all",
+                  os.ibCalSelectedDay === day
+                    ? "border-accent-green bg-gradient-to-br from-[#27313d] to-[#1c222e] ring-1 ring-accent-green/45"
+                    : pnl > 0
+                      ? "border-accent-green/35 bg-gradient-to-br from-accent-green/[0.15] to-canvas hover:border-accent-green/60"
+                      : pnl < 0
+                        ? "border-accent-red/35 bg-gradient-to-br from-accent-red/[0.15] to-canvas hover:border-accent-red/60"
+                        : "border-subtle bg-canvas hover:border-strong",
+                  pnl > 0 && "text-accent-green",
+                  pnl < 0 && "text-accent-red"
+                )}
+                onClick={() => os.setIbCalSelectedDay(day)}
+              >
                 <div>{day}</div>
                 {trades ? <div className="text-[9px]">{formatSignedHkdInt(pnl)}</div> : null}
               </button>
@@ -486,7 +509,14 @@ export function InvestmentPage() {
             ))}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-strong bg-elevated/55 px-4 py-3 font-mono">
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 font-mono shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
+            monthPnl >= 0
+              ? "border-accent-green/35 bg-gradient-to-r from-accent-green/[0.14] via-[#1c2329]/85 to-[#171a23]/95"
+              : "border-accent-red/35 bg-gradient-to-r from-accent-red/[0.15] via-[#261d25]/85 to-[#171a23]/95"
+          )}
+        >
           <div className="flex min-w-0 items-center gap-2">
             <span className={cn("h-2 w-2 shrink-0 rounded-full", monthPnl >= 0 ? "bg-accent-green" : "bg-accent-red")} />
             <span className="truncate text-xs font-semibold tracking-wider text-[#94a3b8] uppercase">{formatMonthYear(os.ibCalYear, os.ibCalMonth)} · Month PnL</span>

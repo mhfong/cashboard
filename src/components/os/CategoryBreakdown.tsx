@@ -273,7 +273,7 @@ export function CategoryBreakdown() {
   const isCurrentMonth = month?.key === currentMonthKey
 
   return (
-    <section className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
+    <section className="init-reveal saas-card card-tone-purple p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
         <div>
           <h2 className="text-sm font-semibold text-white">
@@ -363,7 +363,10 @@ export function CategoryBreakdown() {
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 items-start gap-3.5 sm:mt-4 sm:gap-5 lg:grid-cols-12">
-        <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-subtle/70 bg-canvas/60 p-2.5 sm:p-3 lg:col-span-4">
+        <div
+          className="premium-well flex flex-col items-center justify-between gap-3 rounded-xl border border-subtle/80 p-2.5 sm:p-3 lg:col-span-4"
+          style={{ ["--well-glow" as string]: "rgba(167, 139, 250, 0.11)" }}
+        >
           <div ref={wrapperRef} className="relative flex w-full items-center justify-center py-0 select-none">
             {!isTreemap ? (
               <svg className="donut-reveal h-[276px] w-[276px] max-w-full overflow-visible sm:h-[296px] sm:w-[296px]" viewBox="0 0 220 220">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { SlidersHorizontal, TrendingUp } from "lucide-react"
+import { Activity, SlidersHorizontal, Sparkles, TrendingUp } from "lucide-react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import { comboMonthTitle, formatChartAxisTick, formatHkdInt, formatSignedHkdInt } from "@/os/format.ts"
 import { smoothCurvePath } from "@/os/logic.ts"
@@ -125,11 +125,15 @@ export function SavingsProjection() {
   const hovered = hover ? proj.points[hover.idx] : null
   const hoveredX = hover ? layout.goalPts[hover.idx]?.x ?? 0 : 0
   const compactLabels = plotWidth > 0 && plotWidth < 460 && proj.points.length > 7
+  const beh = proj.expenseBehavior
+  const bonusListLabel = proj.detectedBonusMonths
+    .map((b) => `${b.monthShort} (+${formatHkdInt(b.bonusExtra)})`)
+    .join(" · ")
 
   return (
     <section
       aria-label="Savings and Expense Projection"
-      className="init-reveal saas-card space-y-4 p-3.5 sm:p-5"
+      className="init-reveal saas-card card-tone-green space-y-4 p-3.5 sm:p-5"
       style={{ animationDelay: "0.48s" }}
     >
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
@@ -186,7 +190,10 @@ export function SavingsProjection() {
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
-        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+        <div
+          className="premium-well rounded-xl border border-subtle p-3"
+          style={{ ["--well-glow" as string]: "rgba(229, 153, 96, 0.1)" }}
+        >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
             <span>Projected Monthly Expense</span>
             <span
@@ -210,7 +217,10 @@ export function SavingsProjection() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+        <div
+          className="premium-well rounded-xl border border-subtle p-3"
+          style={{ ["--well-glow" as string]: "rgba(104, 211, 145, 0.11)" }}
+        >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
             <span>Projected Monthly Saving</span>
             <span
@@ -250,7 +260,10 @@ export function SavingsProjection() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-subtle bg-canvas/85 p-3">
+        <div
+          className="premium-well rounded-xl border border-subtle p-3"
+          style={{ ["--well-glow" as string]: "rgba(118, 185, 240, 0.11)" }}
+        >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#94a3b8]">
             <span>
               {budgetPlan.horizonMonths}M {budgetPlan.basis === "cash" ? "Cash Forecast" : "Cumulative Saving"}
@@ -274,6 +287,146 @@ export function SavingsProjection() {
           </div>
           <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
             Limit floor: {budgetPlan.basis === "cash" ? formatHkdInt(limitEnd) : formatSignedHkdInt(limitEnd)}
+            {proj.horizonBonusTotal > 0 ? (
+              <span className="text-accent-amber"> · Incl. +{formatHkdInt(proj.horizonBonusTotal)} bonus</span>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2 sm:gap-3" aria-label="Monthly Expense Behaviour and Bonus Outlook">
+        <div
+          className="premium-well space-y-2.5 rounded-xl border border-subtle p-3"
+          style={{ ["--well-glow" as string]: "rgba(167, 139, 250, 0.1)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
+              <Activity className="h-3.5 w-3.5 text-accent-purple" />
+              <span>Monthly Expense Behaviour</span>
+            </div>
+            <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold">
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 uppercase",
+                  beh.consistency === "steady"
+                    ? "badge-green"
+                    : beh.consistency === "moderate"
+                      ? "badge-amber"
+                      : "badge-red"
+                )}
+              >
+                {beh.consistency} ({beh.volatilityPct}% CV)
+              </span>
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 tabular-nums",
+                  beh.trendDirection === "rising"
+                    ? "badge-red"
+                    : beh.trendDirection === "cooling"
+                      ? "badge-green"
+                      : "badge-slate"
+                )}
+              >
+                {beh.trendDirection === "rising"
+                  ? `▲ +${beh.trendPct}% 3M`
+                  : beh.trendDirection === "cooling"
+                    ? `▼ ${beh.trendPct}% 3M`
+                    : "● Steady 3M"}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 font-mono text-[10px] tabular-nums sm:grid-cols-3">
+            <div className="rounded-lg border border-subtle/75 bg-canvas/70 px-2.5 py-1.5">
+              <div className="text-[9px] text-[#64748b] uppercase">Typical Spend</div>
+              <div className="mt-0.5 text-xs font-semibold text-white">{formatHkdInt(beh.medianExpense)}</div>
+              <div className="truncate text-[9px] text-[#7c8ea6]">
+                {formatHkdInt(beh.minExpense)}–{formatHkdInt(beh.maxExpense)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-subtle/75 bg-canvas/70 px-2.5 py-1.5">
+              <div className="text-[9px] text-[#64748b] uppercase">Fixed / Flex</div>
+              <div className="mt-0.5 text-xs font-semibold text-white">
+                {beh.fixedSharePct}% / {beh.flexSharePct}%
+              </div>
+              <div className="mt-1 flex h-1 w-full overflow-hidden rounded-full bg-elevated">
+                <div className="h-full bg-accent-blue" style={{ width: `${beh.fixedSharePct}%` }} />
+                <div className="h-full bg-accent-orange" style={{ width: `${beh.flexSharePct}%` }} />
+              </div>
+            </div>
+            <div className="col-span-2 rounded-lg border border-subtle/75 bg-canvas/70 px-2.5 py-1.5 sm:col-span-1">
+              <div className="text-[9px] text-[#64748b] uppercase">Top Flex Driver</div>
+              {beh.topFlexCategoryKey && beh.topFlexCategoryName ? (
+                <button
+                  type="button"
+                  onClick={() => os.setBudgetModal({ focusCategoryKey: beh.topFlexCategoryKey! })}
+                  className="mt-0.5 block w-full cursor-pointer truncate text-left text-xs font-semibold text-accent-orange hover:underline"
+                >
+                  {beh.topFlexCategoryName} ({beh.topFlexSharePct}%)
+                </button>
+              ) : (
+                <div className="mt-0.5 text-xs font-semibold text-[#94a3b8]">—</div>
+              )}
+              <div className="truncate text-[9px] text-[#7c8ea6]">
+                {beh.topFlexMonthlyAvg > 0 ? `${formatHkdInt(beh.topFlexMonthlyAvg)}/mo avg` : "No flex history"}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="premium-well space-y-2.5 rounded-xl border border-subtle p-3"
+          style={{ ["--well-glow" as string]: "rgba(245, 197, 66, 0.11)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
+              <Sparkles className="h-3.5 w-3.5 text-accent-amber" />
+              <span>Bonus Income &amp; Seasonality</span>
+            </div>
+            {proj.detectedBonusMonths.length > 0 ? (
+              <span className="badge-gold rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums">
+                ★ {proj.detectedBonusMonths.map((b) => b.monthShort).join(", ")} Bonus
+              </span>
+            ) : (
+              <span className="badge-slate rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold">
+                Regular Base
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-1.5 font-mono text-[10px] tabular-nums">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle/75 bg-canvas/70 px-2.5 py-1.5">
+              <span className="text-[#94a3b8]">Base Monthly Income</span>
+              <span className="font-semibold text-accent-green">
+                {formatHkdInt(proj.projectedMonthlyIncome)}/mo
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle/75 bg-canvas/70 px-2.5 py-1.5">
+              <span className="shrink-0 text-[#94a3b8]">Prior Bonus Month</span>
+              <span
+                className={cn(
+                  "truncate text-right font-semibold",
+                  proj.detectedBonusMonths.length > 0 ? "text-[#f5c542]" : "text-[#64748b]"
+                )}
+                title={bonusListLabel || "No bonus spike detected in history"}
+              >
+                {proj.detectedBonusMonths.length > 0
+                  ? proj.horizonBonusTotal > 0
+                    ? `${bonusListLabel} · In ${budgetPlan.horizonMonths}M`
+                    : `${bonusListLabel} · Outside ${budgetPlan.horizonMonths}M`
+                  : "None detected (≥1.35× median)"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[#7c8ea6]">
+              <span>
+                {beh.peakMonthShort
+                  ? `Peak spend: ${beh.peakMonthShort} (+${beh.peakMonthDeltaPct}%)`
+                  : `Seasonality: balanced (${beh.sampleMonths}m)`}
+              </span>
+              <span>
+                {beh.lowMonthShort ? `Quietest: ${beh.lowMonthShort}` : "Applied to Behaviour Pace"}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -304,7 +457,8 @@ export function SavingsProjection() {
               >
                 <defs>
                   <linearGradient id="projBandGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.14" />
+                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.2" />
+                    <stop offset="55%" stopColor="#56d4c8" stopOpacity="0.08" />
                     <stop offset="100%" stopColor="#ecc46b" stopOpacity="0.04" />
                   </linearGradient>
                 </defs>
@@ -333,6 +487,21 @@ export function SavingsProjection() {
                     strokeDasharray="4 3"
                   />
                 ) : null}
+                {layout.goalPts.map((p) =>
+                  p.pt.isBonusMonth ? (
+                    <line
+                      key={`bonus-line-${p.pt.monthKey}`}
+                      x1={p.x}
+                      x2={p.x}
+                      y1={CHART_TOP}
+                      y2={CHART_BOTTOM}
+                      stroke="#f5c542"
+                      strokeOpacity="0.4"
+                      strokeWidth="1.2"
+                      strokeDasharray="3 3"
+                    />
+                  ) : null
+                )}
                 {layout.bandPath ? <path d={layout.bandPath} fill="url(#projBandGrad)" /> : null}
                 {layout.limitCurve ? (
                   <path
@@ -363,17 +532,28 @@ export function SavingsProjection() {
                       stroke="#68d391"
                       strokeWidth="2.6"
                       strokeLinecap="round"
+                      style={{ filter: "drop-shadow(0 3px 8px rgba(104, 211, 145, 0.42))" }}
                     />
                     {layout.goalPts.map((p) => (
-                      <circle
-                        key={p.pt.monthKey}
-                        cx={p.x}
-                        cy={p.y}
-                        r="3.5"
-                        fill="#16181d"
-                        stroke="#68d391"
-                        strokeWidth="2"
-                      />
+                      <g key={p.pt.monthKey}>
+                        {p.pt.isBonusMonth ? (
+                          <circle
+                            cx={p.x}
+                            cy={p.y}
+                            r="7"
+                            fill="#f5c542"
+                            fillOpacity="0.22"
+                          />
+                        ) : null}
+                        <circle
+                          cx={p.x}
+                          cy={p.y}
+                          r={p.pt.isBonusMonth ? "4.2" : "3.5"}
+                          fill="#16181d"
+                          stroke={p.pt.isBonusMonth ? "#f5c542" : "#68d391"}
+                          strokeWidth="2"
+                        />
+                      </g>
                     ))}
                   </>
                 ) : null}
@@ -418,10 +598,14 @@ export function SavingsProjection() {
                     style={{ left: `${(p.x / PLOT_W) * 100}%` }}
                     className={cn(
                       "absolute top-0 -translate-x-1/2 font-mono text-[10px] leading-none whitespace-nowrap tabular-nums sm:text-[11px]",
-                      p.pt.isCurrentMonth ? "font-semibold text-accent-orange" : "text-[#64748b]"
+                      p.pt.isBonusMonth
+                        ? "font-semibold text-[#f5c542]"
+                        : p.pt.isCurrentMonth
+                          ? "font-semibold text-accent-orange"
+                          : "text-[#64748b]"
                     )}
                   >
-                    {p.pt.label}
+                    {p.pt.isBonusMonth ? `★ ${p.pt.label}` : p.pt.label}
                   </span>
                 )
               })}
@@ -438,6 +622,8 @@ export function SavingsProjection() {
               <span>{comboMonthTitle(hovered.label)}</span>
               {hovered.isCurrentMonth ? (
                 <span className="rounded badge-orange px-1.5 py-0.2 text-[9px]">EOM Pace</span>
+              ) : hovered.isBonusMonth ? (
+                <span className="rounded badge-gold px-1.5 py-0.2 text-[9px]">★ Bonus +{formatHkdInt(hovered.bonusIncome)}</span>
               ) : null}
             </div>
             <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
@@ -451,7 +637,7 @@ export function SavingsProjection() {
               <div className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5 text-[#e2e8f0]">
                   <span className="h-2 w-2 rounded-full bg-accent-blue" />
-                  Avg Pace
+                  Behaviour Pace
                 </span>
                 <span className="font-semibold text-accent-blue">{formatHkdInt(hovered.avgValue)}</span>
               </div>
@@ -462,6 +648,17 @@ export function SavingsProjection() {
                 </span>
                 <span className="font-semibold text-accent-amber">{formatHkdInt(hovered.limitValue)}</span>
               </div>
+              {!hovered.isCurrentMonth ? (
+                <div className="flex items-center justify-between gap-4 border-t border-subtle pt-1 text-[10px] text-[#94a3b8]">
+                  <span>Est. Spend (Seasonal)</span>
+                  <span className="text-[#cbd5e1]">
+                    {formatHkdInt(hovered.behaviorExpense)}
+                    {Math.abs(hovered.seasonalFactor - 1) >= 0.02
+                      ? ` (${hovered.seasonalFactor > 1 ? "+" : ""}${Math.round((hovered.seasonalFactor - 1) * 100)}%)`
+                      : ""}
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -475,12 +672,18 @@ export function SavingsProjection() {
           </span>
           <span className="flex items-center gap-1.5">
             <span className="h-0.5 w-3.5 border-t-2 border-dashed border-accent-blue" />
-            Avg Pace
+            Behaviour Pace
           </span>
           <span className="flex items-center gap-1.5">
             <span className="h-0.5 w-3.5 border-t-2 border-dashed border-accent-amber" />
             Limit Cap
           </span>
+          {proj.horizonBonusCount > 0 ? (
+            <span className="flex items-center gap-1.5 text-[#f5c542]">
+              <span className="h-2 w-2 rounded-full bg-[#f5c542]" />
+              Bonus Month
+            </span>
+          ) : null}
         </div>
 
         {proj.levers.length > 0 ? (

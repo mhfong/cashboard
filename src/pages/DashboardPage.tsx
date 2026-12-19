@@ -3,23 +3,110 @@ import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { CategoryBreakdown } from "@/components/os/CategoryBreakdown.tsx"
 import { CategoryBudgetModal } from "@/components/os/CategoryBudgetModal.tsx"
-import { ComboChart } from "@/components/os/ComboChart.tsx"
+import { ComboChart, type ComboForecastPoint } from "@/components/os/ComboChart.tsx"
 import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
+import { KpiSparkline } from "@/components/os/KpiSparkline.tsx"
 import { SavingsProjection } from "@/components/os/SavingsProjection.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
 import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { computeKpiDeltas, currentMonthExpense, pctDelta } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
-import type { KpiId, KpiValues, MonthlyPoint } from "@/os/types.ts"
+import type { KpiId, KpiValues } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
-const KPI_META: Record<KpiId, { label: string; badge: string; icon: string; valueKey: keyof KpiValues; valueClass?: string }> = {
-  "net-balance": { label: "Net Balance", badge: "badge-orange", valueKey: "netBalance", icon: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /><rect x="14" y="11.5" width="7" height="5" rx="1.5" />' },
-  "cash-flow": { label: "Cash Flow", badge: "badge-green", valueKey: "totalCash", icon: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />' },
-  "monthly-loan": { label: "Total Debt", badge: "badge-amber", valueKey: "totalDebt", valueClass: "text-accent-red", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />' },
-  "investment-balance": { label: "Investment Balance", badge: "badge-cyan", valueKey: "investmentBalance", icon: '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>' },
-  "monthly-saving": { label: "Avg Monthly Saving", badge: "badge-purple", valueKey: "monthlySaving", valueClass: "text-accent-green", icon: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" />' },
-  "monthly-expense": { label: "Avg Monthly Expense", badge: "badge-red", valueKey: "monthlyExpense", valueClass: "text-accent-red", icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />' },
+const KPI_META: Record<
+  KpiId,
+  {
+    label: string
+    badge: string
+    tone: string
+    iconColor: string
+    ringA: string
+    ringB: string
+    ringGlow: string
+    icon: string
+    valueKey: keyof KpiValues
+    valueClass?: string
+  }
+> = {
+  "net-balance": {
+    label: "Net Balance",
+    badge: "badge-orange",
+    tone: "card-tone-orange",
+    iconColor: "text-accent-orange",
+    ringA: "#f6ba86",
+    ringB: "#e879a8",
+    ringGlow: "rgba(229, 153, 96, 0.52)",
+    valueKey: "netBalance",
+    icon: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /><rect x="14" y="11.5" width="7" height="5" rx="1.5" />',
+  },
+  "cash-flow": {
+    label: "Cash Flow",
+    badge: "badge-green",
+    tone: "card-tone-green",
+    iconColor: "text-accent-green",
+    ringA: "#68d391",
+    ringB: "#56d4c8",
+    ringGlow: "rgba(104, 211, 145, 0.5)",
+    valueKey: "totalCash",
+    icon: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />',
+  },
+  "monthly-loan": {
+    label: "Total Debt",
+    badge: "badge-amber",
+    tone: "card-tone-amber",
+    iconColor: "text-accent-amber",
+    ringA: "#ecc46b",
+    ringB: "#f07178",
+    ringGlow: "rgba(236, 196, 107, 0.5)",
+    valueKey: "totalDebt",
+    valueClass: "text-accent-red",
+    icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />',
+  },
+  "investment-balance": {
+    label: "Investment Balance",
+    badge: "badge-cyan",
+    tone: "card-tone-cyan",
+    iconColor: "text-accent-cyan",
+    ringA: "#56d4c8",
+    ringB: "#76b9f0",
+    ringGlow: "rgba(86, 212, 200, 0.5)",
+    valueKey: "investmentBalance",
+    icon: '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
+  },
+  "monthly-saving": {
+    label: "Avg Monthly Saving",
+    badge: "badge-purple",
+    tone: "card-tone-purple",
+    iconColor: "text-accent-purple",
+    ringA: "#a78bfa",
+    ringB: "#e879a8",
+    ringGlow: "rgba(167, 139, 250, 0.52)",
+    valueKey: "monthlySaving",
+    valueClass: "text-accent-green",
+    icon: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" />',
+  },
+  "monthly-expense": {
+    label: "Avg Monthly Expense",
+    badge: "badge-red",
+    tone: "card-tone-red",
+    iconColor: "text-accent-red",
+    ringA: "#f07178",
+    ringB: "#e59960",
+    ringGlow: "rgba(240, 113, 120, 0.5)",
+    valueKey: "monthlyExpense",
+    valueClass: "text-accent-red",
+    icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />',
+  },
+}
+
+function cumulativeSeries(endValue: number, deltas: readonly number[], scale = 1): number[] {
+  const scaled = deltas.map((d) => d * scale)
+  const start = endValue - scaled.reduce((acc, v) => acc + v, 0)
+  return scaled.reduce<number[]>((acc, delta) => {
+    const prev = acc.length > 0 ? acc[acc.length - 1]! : start
+    return [...acc, prev + delta]
+  }, [])
 }
 
 export function DashboardPage() {
@@ -32,14 +119,42 @@ export function DashboardPage() {
     [os.transactions, os.todayISO]
   )
 
-  const forecastPoints: MonthlyPoint[] = useMemo(
+  const sparklineByKpi = useMemo<Record<KpiId, number[]>>(() => {
+    const tail = os.monthlySeries.slice(-7)
+    const expenses = tail.map((pt) => pt.expense)
+    const savings = tail.map((pt) => pt.income - pt.expense)
+    const netTrend = cumulativeSeries(os.kpis.netBalance, savings, 1)
+    const cashTrend = cumulativeSeries(os.kpis.totalCash, savings, 0.45)
+    const invBase = Math.max(1, os.kpis.investmentBalance)
+    const invTrend = [0.89, 0.91, 0.9, 0.94, 0.96, 0.985, 1].map((mult) => Math.round(invBase * mult))
+    const debtBase = Math.max(1, os.kpis.totalDebt)
+    const debtTrend = tail.length >= 2
+      ? tail.map((pt, i) => Math.round(debtBase * (0.86 + (i / (tail.length - 1)) * 0.14) + pt.expense * 0.12))
+      : [debtBase * 0.94, debtBase]
+
+    return {
+      "net-balance": netTrend.length >= 2 ? netTrend : [os.kpis.netBalance * 0.95, os.kpis.netBalance],
+      "cash-flow": cashTrend.length >= 2 ? cashTrend : [os.kpis.totalCash * 0.94, os.kpis.totalCash],
+      "monthly-loan": debtTrend,
+      "investment-balance": invTrend,
+      "monthly-saving": savings.length >= 2 ? savings : [os.kpis.monthlySaving * 0.92, os.kpis.monthlySaving],
+      "monthly-expense": expenses.length >= 2 ? expenses : [os.kpis.monthlyExpense, curMonthExp],
+    }
+  }, [curMonthExp, os.kpis, os.monthlySeries])
+
+  const forecastPoints: ComboForecastPoint[] = useMemo(
     () =>
       proj.points.slice(0, 3).map((pt) => ({
         label: pt.label,
-        income: pt.isCurrentMonth ? proj.eomPaceIncome : proj.projectedMonthlyIncome,
-        expense: pt.isCurrentMonth ? proj.eomPaceExpense : proj.totalGoalExpense,
+        income: pt.isCurrentMonth
+          ? proj.eomPaceIncome
+          : Math.round((proj.projectedMonthlyIncome + pt.bonusIncome) * 100) / 100,
+        expense: pt.isCurrentMonth ? proj.eomPaceExpense : pt.behaviorExpense,
+        bonusIncome: pt.bonusIncome,
+        isBonusMonth: pt.isBonusMonth,
+        seasonalFactor: pt.seasonalFactor,
       })),
-    [proj.eomPaceExpense, proj.eomPaceIncome, proj.points, proj.projectedMonthlyIncome, proj.totalGoalExpense]
+    [proj.eomPaceExpense, proj.eomPaceIncome, proj.points, proj.projectedMonthlyIncome]
   )
 
   function selectPieMonth(label: string) {
@@ -74,20 +189,36 @@ export function DashboardPage() {
           return (
             <div
               key={id}
-              className="init-reveal saas-card kpi-card flex h-full min-h-[126px] flex-col justify-between p-3.5 sm:min-h-[138px] sm:p-5"
+              className={cn(
+                "init-reveal saas-card kpi-card flex h-full min-h-[126px] flex-col justify-between p-3.5 sm:min-h-[138px] sm:p-5",
+                meta.tone
+              )}
               style={{ animationDelay: `${0.08 + index * 0.05}s` }}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">{meta.label}</span>
                 </div>
-                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8", meta.badge)} title={meta.label}>
-                  <svg className="h-3.5 w-3.5 sm:h-4 sm:w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.85" dangerouslySetInnerHTML={{ __html: meta.icon }} />
+                <span
+                  className={cn("kpi-icon-ring flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8", meta.iconColor)}
+                  style={{
+                    ["--icon-ring-a" as string]: meta.ringA,
+                    ["--icon-ring-b" as string]: meta.ringB,
+                    ["--icon-ring-glow" as string]: meta.ringGlow,
+                  }}
+                  title={meta.label}
+                >
+                  <span className="kpi-icon-core">
+                    <svg className="h-3.5 w-3.5 sm:h-4 sm:w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" dangerouslySetInnerHTML={{ __html: meta.icon }} />
+                  </span>
                 </span>
               </div>
               <div className="mt-3 sm:mt-4">
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <CountUp value={value} className={cn("font-mono text-lg font-semibold leading-none tracking-tight tabular-nums sm:text-2xl lg:text-[26px]", meta.valueClass ?? "text-white")} />
+                <div className="flex items-end justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <CountUp value={value} className={cn("font-mono text-lg font-semibold leading-none tracking-tight tabular-nums sm:text-2xl lg:text-[26px]", meta.valueClass ?? "text-white")} />
+                  </div>
+                  <KpiSparkline values={sparklineByKpi[id]} color={meta.ringA} className="hidden sm:block" />
                 </div>
                 <div className="mt-2.5 flex items-center justify-between gap-1.5 text-[11px] sm:mt-3 sm:gap-2 sm:text-xs">
                   {id === "monthly-saving" ? (

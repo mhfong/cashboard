@@ -190,7 +190,7 @@ export function CashPoolsSection() {
   return (
     <section
       aria-label="Cash Pools"
-      className="init-reveal saas-card space-y-4 p-5"
+      className="init-reveal saas-card card-tone-green space-y-4 p-5"
       style={{ animationDelay: "0.05s" }}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
@@ -203,7 +203,10 @@ export function CashPoolsSection() {
             Split cash flow by wallet · Sum equals Dashboard Cash Flow
           </p>
         </div>
-        <div className="ml-auto flex shrink-0 items-baseline gap-2 rounded-lg border border-subtle bg-canvas px-3 py-1.5 font-mono">
+        <div
+          className="premium-well ml-auto flex shrink-0 items-baseline gap-2 rounded-lg border border-accent-green/25 px-3 py-1.5 font-mono"
+          style={{ ["--well-glow" as string]: "rgba(104, 211, 145, 0.14)" }}
+        >
           <span className="text-[10px] tracking-wide text-[#94a3b8] uppercase">Cash Flow</span>
           <span className="text-sm font-semibold text-accent-green tabular-nums">
             {formatHkdDec(totalCash)}
@@ -216,7 +219,11 @@ export function CashPoolsSection() {
           title="Saving Account"
           badgeLabel="FPS"
           badgeClass="badge-cyan"
-          barClass="bg-accent-blue"
+          barClass="bg-gradient-to-r from-[#4b94d8] to-[#76b9f0]"
+          poolRim="rgba(118, 185, 240, 0.4)"
+          poolGlow="rgba(118, 185, 240, 0.13)"
+          ringA="#76b9f0"
+          ringB="#56d4c8"
           icon={<Landmark className="h-4 w-4 text-accent-blue" />}
           balance={savingBal}
           share={sharePct(savingBal)}
@@ -247,7 +254,11 @@ export function CashPoolsSection() {
           title="Octopus Card"
           badgeLabel="Octopus"
           badgeClass="badge-orange"
-          barClass="bg-accent-orange"
+          barClass="bg-gradient-to-r from-[#d47e43] to-[#f4ba86]"
+          poolRim="rgba(229, 153, 96, 0.42)"
+          poolGlow="rgba(229, 153, 96, 0.13)"
+          ringA="#f6ba86"
+          ringB="#e879a8"
           icon={<Radio className="h-4 w-4 text-accent-orange" />}
           balance={octopusBal}
           share={sharePct(octopusBal)}
@@ -278,7 +289,11 @@ export function CashPoolsSection() {
           title="PayMe Wallet"
           badgeLabel="PayMe"
           badgeClass="badge-red"
-          barClass="bg-accent-red"
+          barClass="bg-gradient-to-r from-[#d8535d] to-[#f07178]"
+          poolRim="rgba(240, 113, 120, 0.42)"
+          poolGlow="rgba(240, 113, 120, 0.13)"
+          ringA="#f07178"
+          ringB="#e59960"
           icon={
             <svg
               aria-hidden="true"
@@ -329,7 +344,11 @@ export function CashPoolsSection() {
           title="Real Cash"
           badgeLabel="Cash"
           badgeClass="badge-green"
-          barClass="bg-accent-green"
+          barClass="bg-gradient-to-r from-[#45b876] to-[#68d391]"
+          poolRim="rgba(104, 211, 145, 0.42)"
+          poolGlow="rgba(104, 211, 145, 0.13)"
+          ringA="#68d391"
+          ringB="#56d4c8"
           icon={<Banknote className="h-4 w-4 text-accent-green" />}
           balance={cashBal}
           share={sharePct(cashBal)}
@@ -468,7 +487,7 @@ export function CashPoolsSection() {
                     "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-semibold",
                     transferInvalid
                       ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
-                      : "cursor-pointer bg-accent-orange text-[#13151a] hover:bg-[#eda772]"
+                      : "btn-premium-cta cursor-pointer"
                   )}
                 >
                   <ArrowRightLeft className="h-3.5 w-3.5" />
@@ -597,7 +616,7 @@ export function CashPoolsSection() {
                 </button>
                 <button
                   type="submit"
-                  className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]"
+                  className="btn-premium-cta cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold"
                 >
                   Save Pool
                 </button>
@@ -617,6 +636,10 @@ function PoolCard({
   badgeLabel,
   badgeClass,
   barClass,
+  poolRim,
+  poolGlow,
+  ringA,
+  ringB,
   icon,
   balance,
   share,
@@ -630,6 +653,10 @@ function PoolCard({
   badgeLabel: string
   badgeClass: string
   barClass: string
+  poolRim: string
+  poolGlow: string
+  ringA: string
+  ringB: string
   icon: ReactNode
   balance: number
   share: number
@@ -643,11 +670,24 @@ function PoolCard({
   const visibleLogs = logEntries.slice(0, 50)
 
   return (
-    <div className="space-y-3 rounded-xl border border-subtle bg-canvas p-4 transition-colors hover:border-strong sm:p-5">
+    <div
+      className="pool-card-item space-y-3 rounded-xl border border-subtle p-4 hover:border-strong sm:p-5"
+      style={{
+        ["--pool-rim" as string]: poolRim,
+        ["--pool-glow" as string]: poolGlow,
+      }}
+    >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface">
-            {icon}
+          <span
+            className="kpi-icon-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+            style={{
+              ["--icon-ring-a" as string]: ringA,
+              ["--icon-ring-b" as string]: ringB,
+              ["--icon-ring-glow" as string]: poolRim,
+            }}
+          >
+            <span className="kpi-icon-core">{icon}</span>
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

@@ -66,7 +66,7 @@ export function GlobalTransactionOverlays() {
         aria-label={drawerTx ? "Transaction Details" : undefined}
         aria-hidden={!drawerTx}
         className={cn(
-          "fixed top-0 right-0 z-50 flex h-screen w-full max-w-md translate-x-full flex-col justify-between border-l border-subtle bg-chrome p-5 transition-transform duration-200",
+          "premium-sidebar fixed top-0 right-0 z-50 flex h-screen w-full max-w-md translate-x-full flex-col justify-between border-l border-strong/70 p-5 shadow-2xl transition-transform duration-200",
           drawerTx && "translate-x-0"
         )}
       >
