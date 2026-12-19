@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { suggestTransactionsByDescription } from "@/os/logic.ts"
 import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, orderTransactionsForList, sliceTransactionPage } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 
@@ -114,5 +115,32 @@ describe("groupDayRowsWithTransportFold", () => {
     ]
     const entries = groupDayRowsWithTransportFold("2026-12-16", rows)
     expect(entries.map((e) => e.kind)).toEqual(["tx", "tx"])
+  })
+})
+
+describe("suggestTransactionsByDescription", () => {
+  it("returns the most common category and payment method across matches even if the latest entry used a different one", () => {
+    const rows: Transaction[] = [
+      { id: "1", date: "2026-12-01", description: "fuwah", category: "Food", status: "Paid", amount: -50, source: "Octopus" },
+      { id: "2", date: "2026-12-05", description: "Fuwah", category: "Food", status: "Paid", amount: -48, source: "octopus" },
+      { id: "3", date: "2026-12-10", description: "fuwah", category: "Others", status: "Pending", amount: -52, source: "HSBC Red" },
+    ]
+    const [suggestion] = suggestTransactionsByDescription(rows, "fuw")
+    expect(suggestion).toMatchObject({
+      description: "fuwah",
+      count: 3,
+      category: "Food",
+      source: "Octopus",
+    })
+  })
+
+  it("breaks frequency ties by the most recent date", () => {
+    const rows: Transaction[] = [
+      { id: "1", date: "2026-12-01", description: "Cafe", category: "Food", status: "Paid", amount: -40, source: "Cash" },
+      { id: "2", date: "2026-12-12", description: "Cafe", category: "Entertainment", status: "Paid", amount: -45, source: "PayMe" },
+    ]
+    const [suggestion] = suggestTransactionsByDescription(rows, "cafe")
+    expect(suggestion?.category).toBe("Entertainment")
+    expect(suggestion?.source).toBe("PayMe")
   })
 })
