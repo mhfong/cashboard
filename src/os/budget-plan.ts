@@ -1,5 +1,5 @@
 import { roundCents } from "@/os/cash-pools.ts"
-import { addMonthsIso, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
+import { addMonthsIso, comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { canonicalCategory } from "@/os/logic.ts"
 import type {
   BudgetPlan,
@@ -382,6 +382,292 @@ export function autoFillFlexCategories(
   return normalizeBudgetPlan({ ...currentPlan, categories: nextCats })
 }
 
+const MONTH_SHORT_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const
+
+export type DetectedBonusMonth = {
+  monthNum: number
+  monthShort: string
+  bonusExtra: number
+  historicalIncome: number
+  lastSeenMonthKey: string
+  occurrences: number
+}
+
+export type ExpenseBehaviorInsight = {
+  sampleMonths: number
+  medianExpense: number
+  minExpense: number
+  maxExpense: number
+  volatilityPct: number
+  consistency: "steady" | "moderate" | "spiky"
+  trendDirection: "rising" | "cooling" | "steady"
+  trendPct: number
+  fixedSharePct: number
+  flexSharePct: number
+  peakMonthShort: string | null
+  peakMonthDeltaPct: number
+  lowMonthShort: string | null
+  topFlexCategoryKey: string | null
+  topFlexCategoryName: string | null
+  topFlexMonthlyAvg: number
+  topFlexSharePct: number
+  seasonalFactorByMonth: Record<number, number>
+}
+
+function medianOf(values: readonly number[]): number {
+  if (!values.length) return 0
+  const sorted = values.slice().sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  if (sorted.length % 2 === 1) return sorted[mid] ?? 0
+  return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
+type CompletedMonthSample = {
+  index: number
+  monthKey: string | null
+  monthNum: number | null
+  income: number
+  expense: number
+}
+
+function collectCompletedMonthSamples(
+  monthlySeries: readonly MonthlyPoint[],
+  todayISO: string,
+  history: readonly MonthHistory[]
+): CompletedMonthSample[] {
+  const curYM = String(todayISO ?? "").slice(0, 7)
+  const samples: CompletedMonthSample[] = []
+  for (let i = 0; i < monthlySeries.length; i += 1) {
+    const pt = monthlySeries[i]
+    if (!pt) continue
+    const histKey = history[i]?.key ?? comboLabelToYearMonth(pt.label) ?? null
+    const isCompleted = histKey ? !curYM || histKey < curYM : i < monthlySeries.length - 1
+    if (!isCompleted) continue
+    const monthNum = histKey ? Number.parseInt(histKey.slice(5, 7), 10) || null : null
+    samples.push({
+      index: i,
+      monthKey: histKey,
+      monthNum,
+      income: Math.max(0, Number(pt.income) || 0),
+      expense: Math.max(0, Number(pt.expense) || 0),
+    })
+  }
+  return samples
+}
+
+/**
+ * Detects historical bonus income months (income >= 1.35x median and >= HK$5,000 above median)
+ * so they do not inflate regular monthly baseline income, while preserving them as expected
+ * recurring annual bonus boosts in matching future calendar months.
+ */
+export function detectBonusIncomeMonths(
+  monthlySeries: readonly MonthlyPoint[],
+  todayISO: string,
+  history: readonly MonthHistory[]
+): {
+  regularBaseIncome: number
+  bonusMonths: DetectedBonusMonth[]
+  bonusByMonthNum: Record<number, DetectedBonusMonth>
+} {
+  const completed = collectCompletedMonthSamples(monthlySeries, todayISO, history)
+  const withIncome = completed.filter((s) => s.income > 0)
+  if (!withIncome.length) {
+    const positive = monthlySeries.filter((p) => p.income > 0)
+    const fallback = positive.length
+      ? roundCents(positive.reduce((sum, p) => sum + p.income, 0) / positive.length)
+      : 0
+    return { regularBaseIncome: fallback, bonusMonths: [], bonusByMonthNum: {} }
+  }
+
+  const medIncome = medianOf(withIncome.map((s) => s.income))
+  const isBonusSample = (s: CompletedMonthSample) =>
+    withIncome.length >= 3 && s.income >= medIncome * 1.35 && s.income - medIncome >= 5000
+
+  const regularSamples = withIncome.filter((s) => !isBonusSample(s))
+  const recentRegular = (regularSamples.length > 0 ? regularSamples : withIncome).slice(-3)
+  const regularBaseIncome = roundCents(
+    recentRegular.reduce((sum, s) => sum + s.income, 0) / Math.max(1, recentRegular.length)
+  )
+
+  const bonusBuckets = new Map<
+    number,
+    { totalIncome: number; count: number; lastSeenMonthKey: string }
+  >()
+  for (const s of withIncome) {
+    if (!isBonusSample(s) || !s.monthNum) continue
+    const prev = bonusBuckets.get(s.monthNum)
+    const mk = s.monthKey ?? ""
+    if (!prev) {
+      bonusBuckets.set(s.monthNum, { totalIncome: s.income, count: 1, lastSeenMonthKey: mk })
+    } else {
+      bonusBuckets.set(s.monthNum, {
+        totalIncome: prev.totalIncome + s.income,
+        count: prev.count + 1,
+        lastSeenMonthKey: mk > prev.lastSeenMonthKey ? mk : prev.lastSeenMonthKey,
+      })
+    }
+  }
+
+  const bonusMonths: DetectedBonusMonth[] = []
+  const bonusByMonthNum: Record<number, DetectedBonusMonth> = {}
+  for (const [monthNum, bucket] of bonusBuckets.entries()) {
+    const avgHistIncome = roundCents(bucket.totalIncome / bucket.count)
+    const bonusExtra = roundCents(Math.max(0, avgHistIncome - regularBaseIncome))
+    if (bonusExtra < 2500) continue
+    const entry: DetectedBonusMonth = {
+      monthNum,
+      monthShort: MONTH_SHORT_NAMES[monthNum - 1] ?? String(monthNum),
+      bonusExtra,
+      historicalIncome: avgHistIncome,
+      lastSeenMonthKey: bucket.lastSeenMonthKey,
+      occurrences: bucket.count,
+    }
+    bonusMonths.push(entry)
+    bonusByMonthNum[monthNum] = entry
+  }
+  bonusMonths.sort((a, b) => a.monthNum - b.monthNum)
+  return { regularBaseIncome, bonusMonths, bonusByMonthNum }
+}
+
+export function analyzeExpenseBehavior(input: {
+  monthlySeries: readonly MonthlyPoint[]
+  catMonthlyHistory: readonly MonthHistory[]
+  categories: readonly ExpenseCategory[]
+  recentAvgByKey: Readonly<Record<string, number>>
+  totalFixedExpense: number
+  totalFlexGoal: number
+  todayISO: string
+  fallbackMonthlyExpense: number
+}): ExpenseBehaviorInsight {
+  const completed = collectCompletedMonthSamples(
+    input.monthlySeries,
+    input.todayISO,
+    input.catMonthlyHistory
+  )
+  const withExpense = completed.filter((s) => s.expense > 0)
+  const expenses = withExpense.map((s) => s.expense)
+  const sampleMonths = expenses.length
+
+  const medianExpense = roundCents(
+    sampleMonths > 0 ? medianOf(expenses) : input.fallbackMonthlyExpense
+  )
+  const meanExpense =
+    sampleMonths > 0
+      ? expenses.reduce((sum, v) => sum + v, 0) / sampleMonths
+      : input.fallbackMonthlyExpense
+  const minExpense = roundCents(sampleMonths > 0 ? Math.min(...expenses) : input.fallbackMonthlyExpense)
+  const maxExpense = roundCents(sampleMonths > 0 ? Math.max(...expenses) : input.fallbackMonthlyExpense)
+
+  const variance =
+    sampleMonths >= 2
+      ? expenses.reduce((sum, v) => sum + (v - meanExpense) ** 2, 0) / sampleMonths
+      : 0
+  const stdDev = Math.sqrt(variance)
+  const volatilityPct =
+    meanExpense > 0 ? Math.round((stdDev / meanExpense) * 1000) / 10 : 0
+  const consistency: "steady" | "moderate" | "spiky" =
+    volatilityPct < 12 ? "steady" : volatilityPct < 24 ? "moderate" : "spiky"
+
+  let trendPct = 0
+  if (sampleMonths >= 4) {
+    const recentSlice = expenses.slice(-3)
+    const priorSlice = expenses.slice(-6, -3)
+    const recentAvg = recentSlice.reduce((s, v) => s + v, 0) / recentSlice.length
+    const priorAvg = priorSlice.reduce((s, v) => s + v, 0) / priorSlice.length
+    if (priorAvg > 0) {
+      trendPct = Math.round(((recentAvg - priorAvg) / priorAvg) * 1000) / 10
+    }
+  }
+  const trendDirection: "rising" | "cooling" | "steady" =
+    trendPct >= 4 ? "rising" : trendPct <= -4 ? "cooling" : "steady"
+
+  const byMonth = new Map<number, number[]>()
+  for (const s of withExpense) {
+    if (!s.monthNum) continue
+    const list = byMonth.get(s.monthNum) ?? []
+    list.push(s.expense)
+    byMonth.set(s.monthNum, list)
+  }
+
+  const seasonalFactorByMonth: Record<number, number> = {}
+  let peakMonthNum: number | null = null
+  let peakRatio = 1
+  let lowMonthNum: number | null = null
+  let lowRatio = 1
+  if (medianExpense > 0 && sampleMonths >= 3) {
+    for (const [mNum, vals] of byMonth.entries()) {
+      const mAvg = vals.reduce((s, v) => s + v, 0) / vals.length
+      const rawRatio = mAvg / medianExpense
+      // Gently shrink single-year seasonality toward 1.0 (50% weight) to avoid overfitting one-off spikes
+      const weight = vals.length >= 2 ? 0.8 : 0.5
+      const factor = Math.max(0.78, Math.min(1.32, 1 + (rawRatio - 1) * weight))
+      seasonalFactorByMonth[mNum] = Math.round(factor * 1000) / 1000
+      if (peakMonthNum === null || rawRatio > peakRatio) {
+        peakMonthNum = mNum
+        peakRatio = rawRatio
+      }
+      if (lowMonthNum === null || rawRatio < lowRatio) {
+        lowMonthNum = mNum
+        lowRatio = rawRatio
+      }
+    }
+  }
+
+  const peakMonthShort =
+    peakMonthNum !== null && peakRatio >= 1.08
+      ? (MONTH_SHORT_NAMES[peakMonthNum - 1] ?? null)
+      : null
+  const peakMonthDeltaPct =
+    peakMonthShort !== null ? Math.round((peakRatio - 1) * 100) : 0
+  const lowMonthShort =
+    lowMonthNum !== null && lowRatio <= 0.92
+      ? (MONTH_SHORT_NAMES[lowMonthNum - 1] ?? null)
+      : null
+
+  const totalPlan = input.totalFixedExpense + input.totalFlexGoal
+  const fixedSharePct = totalPlan > 0 ? Math.round((input.totalFixedExpense / totalPlan) * 100) : 0
+  const flexSharePct = totalPlan > 0 ? Math.max(0, 100 - fixedSharePct) : 0
+
+  let topFlexCategoryKey: string | null = null
+  let topFlexCategoryName: string | null = null
+  let topFlexMonthlyAvg = 0
+  let totalFlexAvg = 0
+  for (const cat of input.categories) {
+    const key = canonicalCategory(cat.categoryKey)
+    if (!key || key.toLowerCase() === "loan" || DEFAULT_FIXED_CATEGORY_KEYS.has(key)) continue
+    const avg = Math.max(0, Number(input.recentAvgByKey[key] ?? cat.monthlyAvg) || 0)
+    totalFlexAvg += avg
+    if (avg > topFlexMonthlyAvg) {
+      topFlexMonthlyAvg = roundCents(avg)
+      topFlexCategoryKey = key
+      topFlexCategoryName = cat.name
+    }
+  }
+  const topFlexSharePct =
+    totalFlexAvg > 0 ? Math.round((topFlexMonthlyAvg / totalFlexAvg) * 100) : 0
+
+  return {
+    sampleMonths,
+    medianExpense,
+    minExpense,
+    maxExpense,
+    volatilityPct,
+    consistency,
+    trendDirection,
+    trendPct,
+    fixedSharePct,
+    flexSharePct,
+    peakMonthShort,
+    peakMonthDeltaPct,
+    lowMonthShort,
+    topFlexCategoryKey,
+    topFlexCategoryName,
+    topFlexMonthlyAvg,
+    topFlexSharePct,
+    seasonalFactorByMonth,
+  }
+}
+
 export function estimateMonthlyIncome(
   monthlySeries: readonly MonthlyPoint[],
   todayISO: string,
@@ -391,23 +677,7 @@ export function estimateMonthlyIncome(
   if (plan.incomeMode === "custom" && plan.customMonthlyIncome !== null) {
     return roundCents(plan.customMonthlyIncome)
   }
-  const curYM = String(todayISO ?? "").slice(0, 7)
-  const completedIndices: number[] = []
-  for (let i = 0; i < monthlySeries.length; i += 1) {
-    const histKey = history[i]?.key
-    const isCompleted = histKey ? (!curYM || histKey < curYM) : i < monthlySeries.length - 1
-    if (isCompleted && (monthlySeries[i]?.income ?? 0) > 0) {
-      completedIndices.push(i)
-    }
-  }
-  const targetIndices = completedIndices.slice(-3)
-  if (targetIndices.length > 0) {
-    const total = targetIndices.reduce((sum, idx) => sum + (monthlySeries[idx]?.income ?? 0), 0)
-    return roundCents(total / targetIndices.length)
-  }
-  const positive = monthlySeries.filter((p) => p.income > 0)
-  if (!positive.length) return 0
-  return roundCents(positive.reduce((sum, p) => sum + p.income, 0) / positive.length)
+  return detectBonusIncomeMonths(monthlySeries, todayISO, history).regularBaseIncome
 }
 
 export function estimateAvgBaselineExpense(
@@ -540,6 +810,10 @@ export type ProjectionPoint = {
   goalMonthlySaving: number
   avgMonthlySaving: number
   limitMonthlySaving: number
+  bonusIncome: number
+  isBonusMonth: boolean
+  behaviorExpense: number
+  seasonalFactor: number
 }
 
 export type ProjectionLever = {
@@ -571,6 +845,10 @@ export type ProjectionSummary = {
   eomPaceSaving: number
   eomPaceStatus: "ok" | "warn" | "crit"
   hasAnyCustomBudget: boolean
+  detectedBonusMonths: DetectedBonusMonth[]
+  horizonBonusTotal: number
+  horizonBonusCount: number
+  expenseBehavior: ExpenseBehaviorInsight
   points: ProjectionPoint[]
   levers: ProjectionLever[]
 }
@@ -612,7 +890,11 @@ export function buildProjectionSummary(input: {
       ? monthlySeries[curSeriesIdx]?.income ?? 0
       : monthlySeries[monthlySeries.length - 1]?.income ?? 0
 
-  const projectedMonthlyIncome = estimateMonthlyIncome(monthlySeries, todayISO, budgetPlan, catMonthlyHistory)
+  const bonusAnalysis = detectBonusIncomeMonths(monthlySeries, todayISO, catMonthlyHistory)
+  const projectedMonthlyIncome =
+    budgetPlan.incomeMode === "custom" && budgetPlan.customMonthlyIncome !== null
+      ? roundCents(budgetPlan.customMonthlyIncome)
+      : bonusAnalysis.regularBaseIncome
   const avgBaselineExpense = estimateAvgBaselineExpense(
     monthlySeries,
     todayISO,
@@ -750,6 +1032,17 @@ export function buildProjectionSummary(input: {
         ? "warn"
         : "ok"
 
+  const expenseBehavior = analyzeExpenseBehavior({
+    monthlySeries,
+    catMonthlyHistory,
+    categories,
+    recentAvgByKey,
+    totalFixedExpense,
+    totalFlexGoal,
+    todayISO,
+    fallbackMonthlyExpense,
+  })
+
   const remainingIncomeThisMonth = Math.max(0, eomPaceIncome - curIncomeMTD)
   const remainingExpenseThisMonth = Math.max(0, eomPaceExpense - spentMTDTotal)
 
@@ -761,15 +1054,36 @@ export function buildProjectionSummary(input: {
       : eomPaceSaving
   let avgAcc = goalAcc
   let limitAcc = goalAcc
+  let horizonBonusTotal = 0
+  let horizonBonusCount = 0
 
   for (let k = 0; k <= horizon; k += 1) {
     const iso = addMonthsIso(`${curYM}-01`, k)
     const monthKey = iso.slice(0, 7)
+    const monthNum = Number.parseInt(monthKey.slice(5, 7), 10) || 1
     const label = yearMonthToComboLabel(monthKey) ?? monthKey
+    const bonusHit = k > 0 ? bonusAnalysis.bonusByMonthNum[monthNum] : undefined
+    const bonusIncome = bonusHit ? bonusHit.bonusExtra : 0
+    const seasonalFactor = k > 0 ? (expenseBehavior.seasonalFactorByMonth[monthNum] ?? 1) : 1
+    const behaviorExpense =
+      k === 0 ? eomPaceExpense : roundCents(avgBaselineExpense * seasonalFactor)
+    const monthGoalSaving =
+      k === 0 ? eomPaceSaving : roundCents(projectedMonthlySavingGoal + bonusIncome)
+    const monthAvgSaving =
+      k === 0
+        ? eomPaceSaving
+        : roundCents(projectedMonthlyIncome + bonusIncome - behaviorExpense)
+    const monthLimitSaving =
+      k === 0 ? eomPaceSaving : roundCents(projectedMonthlySavingLimit + bonusIncome)
+
     if (k > 0) {
-      goalAcc = roundCents(goalAcc + projectedMonthlySavingGoal)
-      avgAcc = roundCents(avgAcc + projectedMonthlySavingAvg)
-      limitAcc = roundCents(limitAcc + projectedMonthlySavingLimit)
+      if (bonusIncome > 0) {
+        horizonBonusTotal = roundCents(horizonBonusTotal + bonusIncome)
+        horizonBonusCount += 1
+      }
+      goalAcc = roundCents(goalAcc + monthGoalSaving)
+      avgAcc = roundCents(avgAcc + monthAvgSaving)
+      limitAcc = roundCents(limitAcc + monthLimitSaving)
     }
     points.push({
       index: k,
@@ -779,9 +1093,13 @@ export function buildProjectionSummary(input: {
       goalValue: goalAcc,
       avgValue: avgAcc,
       limitValue: limitAcc,
-      goalMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingGoal,
-      avgMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingAvg,
-      limitMonthlySaving: k === 0 ? eomPaceSaving : projectedMonthlySavingLimit,
+      goalMonthlySaving: monthGoalSaving,
+      avgMonthlySaving: monthAvgSaving,
+      limitMonthlySaving: monthLimitSaving,
+      bonusIncome,
+      isBonusMonth: bonusIncome > 0,
+      behaviorExpense,
+      seasonalFactor,
     })
   }
 
@@ -815,6 +1133,10 @@ export function buildProjectionSummary(input: {
     eomPaceSaving,
     eomPaceStatus,
     hasAnyCustomBudget,
+    detectedBonusMonths: bonusAnalysis.bonusMonths,
+    horizonBonusTotal,
+    horizonBonusCount,
+    expenseBehavior,
     points,
     levers,
   }

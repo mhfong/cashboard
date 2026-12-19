@@ -4,7 +4,7 @@ import { NavLink } from "react-router"
 import { BrandMark, CategoryIcon, GradientAvatar } from "@/os/BrandMark.tsx"
 import { formatHkdInt } from "@/os/format.ts"
 import { cn } from "@/lib/utils.ts"
-import { NAV_ITEMS, TONE_CLASS } from "@/components/layout/nav.ts"
+import { NAV_ITEMS, NAV_TONE_VARS, TONE_CLASS } from "@/components/layout/nav.ts"
 import { useOs } from "@/os/store.tsx"
 
 function NavGlyph({ to }: { to: string }) {
@@ -82,7 +82,7 @@ export function Sidebar({
     <aside
       data-sidebar-expanded={expanded ? "true" : "false"}
       className={cn(
-        "fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle bg-chrome transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:self-start lg:translate-x-0 lg:overflow-y-auto",
+        "premium-sidebar fixed top-0 left-0 z-50 flex h-screen w-[240px] shrink-0 flex-col justify-between border-r border-subtle/80 transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:self-start lg:translate-x-0 lg:overflow-y-auto",
         expanded ? "lg:w-[240px]" : "lg:w-[68px]",
         className
       )}
@@ -90,7 +90,7 @@ export function Sidebar({
       <div>
         <div
           className={cn(
-            "flex items-center justify-between gap-2 border-b border-subtle p-4",
+            "flex items-center justify-between gap-2 border-b border-subtle/80 p-4",
             !expanded && "lg:flex-col lg:px-2 lg:py-3"
           )}
         >
@@ -100,14 +100,16 @@ export function Sidebar({
             title={!expanded ? "CashBoard" : undefined}
             className="flex min-w-0 items-center gap-2.5"
           >
-            <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg">
-              <BrandMark />
+            <div className="brand-gradient-ring h-8 w-8 shrink-0 rounded-[9px]">
+              <div className="h-full w-full overflow-hidden rounded-[7.5px]">
+                <BrandMark />
+              </div>
             </div>
             <div className={cn("min-w-0", !expanded && "lg:sr-only")}>
               <div className="flex items-center gap-1.5">
-                <span className="text-[15px] font-semibold tracking-tight text-white">CashBoard</span>
+                <span className="bg-gradient-to-r from-white via-[#f1f5f9] to-[#e59960] bg-clip-text text-[15px] font-semibold tracking-tight text-transparent">CashBoard</span>
               </div>
-              <div className="font-mono text-[10px] tracking-wider text-[#64748b] uppercase">Personal Finance OS</div>
+              <div className="font-mono text-[10px] tracking-wider text-[#7c8ea6] uppercase">Personal Finance OS</div>
             </div>
           </NavLink>
           {onToggleExpand ? (
@@ -150,6 +152,7 @@ export function Sidebar({
                 key={item.to}
                 to={item.to}
                 onClick={onNavigate}
+                style={NAV_TONE_VARS[item.tone]}
                 title={
                   !expanded
                     ? badgeCount > 0
@@ -159,15 +162,21 @@ export function Sidebar({
                 }
                 className={({ isActive }) =>
                   cn(
-                    "relative flex items-center rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] transition-colors hover:bg-surface hover:text-white",
+                    "nav-item-link relative flex items-center rounded-lg border border-transparent px-2.5 py-2 text-[#94a3b8] hover:text-white",
                     !expanded && "lg:justify-center lg:px-0",
-                    isActive && "border-strong bg-elevated text-white"
+                    isActive && "nav-item-active text-white"
                   )
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <span className={cn("absolute top-2 bottom-2 left-0 w-[3px] rounded-r", bgCls, !isActive && "hidden")} />
+                    <span
+                      className={cn(
+                        "absolute top-2 bottom-2 left-0 w-[3px] rounded-r shadow-[0_0_10px_var(--nav-bar)]",
+                        bgCls,
+                        !isActive && "hidden"
+                      )}
+                    />
                     <span className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-initial">
                       <NavGlyph to={item.to} />
                       <span className={cn(!expanded && "lg:sr-only")}>{item.label}</span>
@@ -191,9 +200,13 @@ export function Sidebar({
           })}
         </nav>
       </div>
-      <div className={cn("space-y-3 border-t border-subtle p-3.5", !expanded && "lg:px-2 lg:py-3")}>
+      <div className={cn("space-y-3 border-t border-subtle/80 p-3.5", !expanded && "lg:px-2 lg:py-3")}>
         <div
-          className={cn("space-y-2 rounded-xl border border-subtle bg-surface p-2.5", !expanded && "lg:space-y-0 lg:p-2")}
+          className={cn(
+            "premium-well space-y-2 rounded-xl border border-subtle/90 p-2.5 transition-colors hover:border-strong",
+            !expanded && "lg:space-y-0 lg:p-2"
+          )}
+          style={{ ["--well-glow" as string]: "rgba(104, 211, 145, 0.1)" }}
           aria-label="Net Balance mix"
           title={!expanded ? `Net Balance: ${formatHkdInt(kpis.netBalance)}` : undefined}
         >
@@ -216,21 +229,21 @@ export function Sidebar({
             {kpis.totalCash > 0 ? (
               <div
                 title={`Cash: ${formatHkdInt(kpis.totalCash)}`}
-                className="h-full min-w-0 bg-accent-green"
+                className="h-full min-w-0 bg-gradient-to-r from-[#45b876] to-[#68d391]"
                 style={{ flexGrow: kpis.totalCash, flexBasis: 0 }}
               />
             ) : null}
             {kpis.investmentBalance > 0 ? (
               <div
                 title={`Investment: ${formatHkdInt(kpis.investmentBalance)}`}
-                className="h-full min-w-0 bg-accent-blue"
+                className="h-full min-w-0 bg-gradient-to-r from-[#56d4c8] to-[#76b9f0]"
                 style={{ flexGrow: kpis.investmentBalance, flexBasis: 0 }}
               />
             ) : null}
             {kpis.monthlyLoan > 0 ? (
               <div
                 title={`Loan: ${formatHkdInt(kpis.monthlyLoan)}`}
-                className="h-full min-w-0 bg-accent-orange"
+                className="h-full min-w-0 bg-gradient-to-r from-[#e59960] to-[#f07178]"
                 style={{ flexGrow: kpis.monthlyLoan, flexBasis: 0 }}
               />
             ) : null}

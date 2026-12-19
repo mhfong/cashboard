@@ -1046,7 +1046,7 @@ export function CategoryBudgetModal({
                 "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
                 hasErrors || isOverPool
                   ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
-                  : "cursor-pointer bg-accent-orange text-[#13151a] hover:bg-[#eda772]"
+                  : "btn-premium-cta cursor-pointer"
               )}
               onClick={handleSave}
             >

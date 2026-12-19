@@ -17,8 +17,8 @@ export function AlignedReminderBanner({
   const isDashboard = variant === "dashboard"
 
   const shellCls = isCritical
-    ? "bg-[#f07178]/[0.10] border-[#f07178]/45 threshold-row-crit"
-    : "bg-[#68d391]/[0.07] border-[#68d391]/30"
+    ? "bg-gradient-to-r from-[#f07178]/[0.18] via-[#e59960]/[0.07] to-[#1a1d26]/95 border-[#f07178]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-12px_rgba(240,113,120,0.38)] threshold-row-crit"
+    : "bg-gradient-to-r from-[#68d391]/[0.14] via-[#56d4c8]/[0.06] to-[#1a1d26]/95 border-[#68d391]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_10px_28px_-12px_rgba(104,211,145,0.28)]"
   const iconCls = isCritical ? "badge-red" : "badge-green"
   const statusBadgeCls = isCritical ? "badge-red" : "badge-green"
   const statusDetail = res.statusLabel.split("·")[1]?.trim() ?? ""

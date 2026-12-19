@@ -56,7 +56,7 @@ function ToastItem({
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={reduce ? undefined : { opacity: 0, x: 32, scale: 0.96, transition: { duration: 0.18 } }}
       transition={reduce ? { duration: 0.12 } : { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
-      className="pointer-events-auto w-full max-w-xs rounded-xl border border-strong bg-surface/95 p-3 shadow-2xl backdrop-blur-md"
+      className="pointer-events-auto w-full max-w-xs rounded-xl border border-strong/80 bg-gradient-to-br from-[#232836]/95 via-[#1b1f29]/95 to-[#151821]/98 p-3 shadow-2xl ring-1 ring-white/[0.06] backdrop-blur-md"
       onMouseEnter={() => {
         hoveringRef.current = true
         if (timerRef.current != null) {

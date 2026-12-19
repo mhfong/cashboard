@@ -461,7 +461,7 @@ export function CreditTimeline() {
   }, [labelW, os.tlRecenter, todayOffset])
 
   return (
-    <section id="timeline-section" className="init-reveal saas-card p-3.5 sm:p-5" style={{ animationDelay: "0.14s" }}>
+    <section id="timeline-section" className="init-reveal saas-card card-tone-purple p-3.5 sm:p-5" style={{ animationDelay: "0.14s" }}>
       <div className="space-y-3 border-b border-subtle pb-4">
         <div className="flex items-start justify-between gap-2">
           <h2 className="min-w-0 text-base font-semibold leading-snug text-white">Credit Card Due, Borrow & Income Timeline</h2>
