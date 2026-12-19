@@ -198,21 +198,12 @@ export function TransactionModal({
             value={draft.description}
             transactions={transactions}
             onChange={(description) => onChange({ ...draft, description })}
-            renderDetail={(item) => [item.category, item.source].filter(Boolean).join(" · ")}
+            renderDetail={(item) => item.category}
             onSelectSuggestion={(item) => {
-              const nextCategory = item.category || draft.category
-              const nextSource = item.source || draft.source
               onChange({
                 ...draft,
                 description: item.description,
-                category: nextCategory,
-                source: nextSource,
-                status: resolveTransactionStatus({
-                  flow: draft.flow,
-                  source: nextSource,
-                  creditCards,
-                  previous: previousTx,
-                }),
+                category: item.category || draft.category,
               })
             }}
           />
