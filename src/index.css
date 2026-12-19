@@ -328,14 +328,25 @@
   }
   .card-tone-green {
     --card-rim: rgba(104, 211, 145, 0.46);
-    --card-glow: rgba(104, 211, 145, 0.115);
-    --card-glow-2: rgba(86, 212, 200, 0.07);
-    --card-bd-a: rgba(104, 211, 145, 0.46);
-    --card-bd-b: rgba(86, 212, 200, 0.36);
-    --card-bd-a-hover: rgba(104, 211, 145, 0.76);
-    --card-bd-b-hover: rgba(86, 212, 200, 0.64);
-    --card-hover-border: rgba(104, 211, 145, 0.5);
-    --card-hover-glow: rgba(104, 211, 145, 0.26);
+    --card-glow: rgba(104, 211, 145, 0.12);
+    --card-glow-2: rgba(52, 211, 153, 0.07);
+    --card-bd-a: rgba(104, 211, 145, 0.48);
+    --card-bd-b: rgba(52, 211, 153, 0.36);
+    --card-bd-a-hover: rgba(104, 211, 145, 0.78);
+    --card-bd-b-hover: rgba(52, 211, 153, 0.64);
+    --card-hover-border: rgba(104, 211, 145, 0.52);
+    --card-hover-glow: rgba(104, 211, 145, 0.28);
+  }
+  .card-tone-titanium {
+    --card-rim: rgba(226, 232, 240, 0.52);
+    --card-glow: rgba(226, 232, 240, 0.11);
+    --card-glow-2: rgba(118, 185, 240, 0.085);
+    --card-bd-a: rgba(226, 232, 240, 0.52);
+    --card-bd-b: rgba(118, 185, 240, 0.42);
+    --card-bd-a-hover: rgba(248, 250, 252, 0.82);
+    --card-bd-b-hover: rgba(147, 197, 253, 0.72);
+    --card-hover-border: rgba(226, 232, 240, 0.58);
+    --card-hover-glow: rgba(148, 163, 184, 0.32);
   }
   .card-tone-blue {
     --card-rim: rgba(118, 185, 240, 0.46);
@@ -371,26 +382,26 @@
     --card-hover-glow: rgba(236, 196, 107, 0.28);
   }
   .card-tone-cyan {
-    --card-rim: rgba(86, 212, 200, 0.46);
-    --card-glow: rgba(86, 212, 200, 0.115);
-    --card-glow-2: rgba(118, 185, 240, 0.07);
-    --card-bd-a: rgba(86, 212, 200, 0.46);
-    --card-bd-b: rgba(118, 185, 240, 0.36);
-    --card-bd-a-hover: rgba(86, 212, 200, 0.76);
-    --card-bd-b-hover: rgba(118, 185, 240, 0.64);
-    --card-hover-border: rgba(86, 212, 200, 0.5);
-    --card-hover-glow: rgba(86, 212, 200, 0.26);
+    --card-rim: rgba(86, 212, 200, 0.48);
+    --card-glow: rgba(86, 212, 200, 0.12);
+    --card-glow-2: rgba(34, 211, 238, 0.075);
+    --card-bd-a: rgba(86, 212, 200, 0.48);
+    --card-bd-b: rgba(34, 211, 238, 0.36);
+    --card-bd-a-hover: rgba(86, 212, 200, 0.78);
+    --card-bd-b-hover: rgba(34, 211, 238, 0.66);
+    --card-hover-border: rgba(86, 212, 200, 0.52);
+    --card-hover-glow: rgba(34, 211, 238, 0.28);
   }
   .card-tone-red {
     --card-rim: rgba(240, 113, 120, 0.48);
-    --card-glow: rgba(240, 113, 120, 0.115);
-    --card-glow-2: rgba(229, 153, 96, 0.06);
-    --card-bd-a: rgba(240, 113, 120, 0.48);
-    --card-bd-b: rgba(229, 153, 96, 0.36);
-    --card-bd-a-hover: rgba(240, 113, 120, 0.78);
-    --card-bd-b-hover: rgba(229, 153, 96, 0.64);
-    --card-hover-border: rgba(240, 113, 120, 0.52);
-    --card-hover-glow: rgba(240, 113, 120, 0.28);
+    --card-glow: rgba(240, 113, 120, 0.125);
+    --card-glow-2: rgba(244, 63, 94, 0.075);
+    --card-bd-a: rgba(240, 113, 120, 0.5);
+    --card-bd-b: rgba(244, 63, 94, 0.38);
+    --card-bd-a-hover: rgba(240, 113, 120, 0.8);
+    --card-bd-b-hover: rgba(244, 63, 94, 0.68);
+    --card-hover-border: rgba(244, 63, 94, 0.54);
+    --card-hover-glow: rgba(244, 63, 94, 0.3);
   }
 
   .brand-gradient-ring {
