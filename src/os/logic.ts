@@ -887,10 +887,59 @@ export type TransactionSuggestion = {
   description: string
   latestDate: string
   count: number
+  category: string
+  source: string
   latestTx: Transaction
 }
 
-/** Finds unique historical descriptions with match counts for a typed query. */
+type FrequencyStat = {
+  count: number
+  latestDate: string
+  latestCreatedAt: string
+}
+
+function recordFrequency(
+  map: Map<string, FrequencyStat>,
+  value: string,
+  date: string,
+  createdAt: string
+) {
+  if (!value) return
+  const existing = map.get(value)
+  if (existing) {
+    existing.count += 1
+    if (
+      date > existing.latestDate ||
+      (date === existing.latestDate && createdAt.localeCompare(existing.latestCreatedAt) > 0)
+    ) {
+      existing.latestDate = date
+      existing.latestCreatedAt = createdAt
+    }
+    return
+  }
+  map.set(value, { count: 1, latestDate: date, latestCreatedAt: createdAt })
+}
+
+function pickMostCommon(map: Map<string, FrequencyStat>, fallback: string): string {
+  let bestKey = fallback
+  let best: FrequencyStat | null = null
+  for (const [key, stat] of map) {
+    if (
+      !best ||
+      stat.count > best.count ||
+      (stat.count === best.count &&
+        (stat.latestDate > best.latestDate ||
+          (stat.latestDate === best.latestDate &&
+            stat.latestCreatedAt.localeCompare(best.latestCreatedAt) > 0)))
+    ) {
+      bestKey = key
+      best = stat
+    }
+  }
+  return bestKey
+}
+
+/** Finds unique historical descriptions with match counts and most common category/payment for a typed query. */
 export function suggestTransactionsByDescription(
   transactions: Transaction[],
   query: string,
@@ -898,19 +947,30 @@ export function suggestTransactionsByDescription(
 ): TransactionSuggestion[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
-  const grouped = new Map<string, TransactionSuggestion>()
+  const grouped = new Map<
+    string,
+    TransactionSuggestion & {
+      categoryCounts: Map<string, FrequencyStat>
+      sourceCounts: Map<string, FrequencyStat>
+    }
+  >()
   for (const tx of transactions) {
     const desc = String(tx.description ?? "").trim()
     if (!desc) continue
     const key = desc.toLowerCase()
     if (!key.includes(needle)) continue
+    const createdAt = String(tx.createdAt ?? "")
+    const category = String(tx.category ?? "").trim() ? canonicalCategory(tx.category) : ""
+    const source = String(tx.source ?? "").trim() ? canonicalPaymentMethod(tx.source) : ""
     const existing = grouped.get(key)
     if (existing) {
       existing.count += 1
+      recordFrequency(existing.categoryCounts, category, tx.date, createdAt)
+      recordFrequency(existing.sourceCounts, source, tx.date, createdAt)
       const newerDate = tx.date > existing.latestDate
       const sameDateNewerTs =
         tx.date === existing.latestDate &&
-        String(tx.createdAt ?? "").localeCompare(String(existing.latestTx.createdAt ?? "")) > 0
+        createdAt.localeCompare(String(existing.latestTx.createdAt ?? "")) > 0
       if (newerDate || sameDateNewerTs) {
         existing.latestDate = tx.date
         existing.description = desc
@@ -918,14 +978,27 @@ export function suggestTransactionsByDescription(
       }
       continue
     }
+    const categoryCounts = new Map<string, FrequencyStat>()
+    const sourceCounts = new Map<string, FrequencyStat>()
+    recordFrequency(categoryCounts, category, tx.date, createdAt)
+    recordFrequency(sourceCounts, source, tx.date, createdAt)
     grouped.set(key, {
       description: desc,
       latestDate: tx.date,
       count: 1,
+      category,
+      source,
       latestTx: tx,
+      categoryCounts,
+      sourceCounts,
     })
   }
   return [...grouped.values()]
+    .map(({ categoryCounts, sourceCounts, ...entry }) => ({
+      ...entry,
+      category: pickMostCommon(categoryCounts, entry.category),
+      source: pickMostCommon(sourceCounts, entry.source),
+    }))
     .sort((a, b) => {
       const aPrefix = a.description.toLowerCase().startsWith(needle) ? 0 : 1
       const bPrefix = b.description.toLowerCase().startsWith(needle) ? 0 : 1

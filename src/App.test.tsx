@@ -307,6 +307,7 @@ describe("CashBoard shell", () => {
 
     const preview = screen.getByRole("listbox", { name: "Matching descriptions" })
     expect(within(preview).getByText("Deliveroo & Specialty Coffee")).toBeInTheDocument()
+    expect(within(preview).getByText("Food")).toBeInTheDocument()
     expect(within(preview).getByText("1 time")).toBeInTheDocument()
     expect(within(preview).queryByText("-HK$ 420.00")).not.toBeInTheDocument()
     expect(within(preview).queryByText(/2026-11-23/)).not.toBeInTheDocument()
@@ -326,6 +327,9 @@ describe("CashBoard shell", () => {
     const editPreview = screen.getByRole("listbox", { name: "Matching descriptions" })
     expect(within(editPreview).getByText("Monthly Salary Direct Credit")).toBeInTheDocument()
     expect(within(editPreview).getByText("October Salary Direct Credit")).toBeInTheDocument()
+    await user.click(within(editPreview).getByRole("option", { name: /Monthly Salary Direct Credit/ }))
+    expect(screen.getByRole("button", { name: "Category: Salary" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Payment Method: MOX" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Cancel" }))
   })
 

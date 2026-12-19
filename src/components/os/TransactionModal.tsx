@@ -198,6 +198,14 @@ export function TransactionModal({
             value={draft.description}
             transactions={transactions}
             onChange={(description) => onChange({ ...draft, description })}
+            renderDetail={(item) => item.category}
+            onSelectSuggestion={(item) => {
+              onChange({
+                ...draft,
+                description: item.description,
+                category: item.category || draft.category,
+              })
+            }}
           />
           <div className={cn("grid gap-3", draft.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
             <div className="mb-1 block font-medium text-[#94a3b8]">Category
