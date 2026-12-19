@@ -23,6 +23,20 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const isDev = !supabaseEnabled && loginMode === "dev"
 
+  if (supabaseEnabled && !authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-4 text-sm text-[#94a3b8]">
+        <PageTitle />
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-[10px] shadow-md">
+            <BrandMark />
+          </div>
+          <span className="font-mono text-xs text-[#94a3b8]">Restoring session…</span>
+        </div>
+      </div>
+    )
+  }
+
   if (supabaseEnabled && authReady && session) {
     return <Navigate to="/dashboard" replace />
   }

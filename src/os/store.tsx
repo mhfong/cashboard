@@ -910,6 +910,7 @@ function useOsState() {
     if (!supabase) return
     let cancelled = false
     let loadedFor: string | null = null
+    let loadingFor: string | null = null
     const applySession = async (event: string, nextSession: Session | null) => {
       if (cancelled) return
       if (event === "TOKEN_REFRESHED") {
@@ -926,11 +927,12 @@ function useOsState() {
       setSession(nextSession)
       const userId = nextSession?.user.id ?? null
       userIdRef.current = userId
-      persistReady.current = false
-      ledgerReadyRef.current = false
-      setLedgerReady(false)
       if (!nextSession) {
         loadedFor = null
+        loadingFor = null
+        persistReady.current = false
+        ledgerReadyRef.current = false
+        setLedgerReady(false)
         accountsRef.current = []
         persistedAccounts.current = []
         transactionsRef.current = []
@@ -990,6 +992,14 @@ function useOsState() {
         setAuthReady(true)
         return
       }
+      if (loadingFor === userId) {
+        setAuthReady(true)
+        return
+      }
+      loadingFor = userId
+      persistReady.current = false
+      ledgerReadyRef.current = false
+      setLedgerReady(false)
       const localDismissed = readDismissedPendingKeys(userId!)
       const localHideAmounts = readHideAmounts(userId!)
       const defaultOcto = defaultOctopusConfig(supabaseEnabled)
@@ -1002,6 +1012,9 @@ function useOsState() {
       applyOctopusConfig(sessionOctopusConfig ?? localOctopusConfig, { userId })
       applyRegularExpenses(sessionRegularExpenses ?? localRegularExpenses, { userId })
       applyBudgetPlan(sessionBudgetPlan ?? localBudgetPlan, { userId })
+      // Unblock navigation immediately once a remembered session is confirmed;
+      // ledger data continues hydrating in the background (edits stay gated by ledgerReady).
+      setAuthReady(true)
       const dismissGen = dismissWriteGenRef.current
       const hideGen = hideAmountsWriteGenRef.current
       const octoGen = octopusWriteGenRef.current
@@ -1014,7 +1027,7 @@ function useOsState() {
           fetchRemoteUserPreferences(),
           fetchActionHistory(nextSession.user.id),
         ])
-        if (cancelled) return
+        if (cancelled || userIdRef.current !== userId) return
         loadedFor = userId
         const reconciled = reconcilePaidCardCycles(ledger.creditCards, hongKongTodayIso(), {
           transactions: ledger.transactions,
@@ -1080,13 +1093,14 @@ function useOsState() {
           void enqueue(() => flushAccounts(userId))
         }
       } catch {
-        if (!cancelled) {
+        if (!cancelled && userIdRef.current === userId) {
           ledgerReadyRef.current = false
           persistReady.current = false
           setLedgerReady(false)
           toast("Couldn't load ledger", "Editing is paused until the ledger loads.", "badge-amber")
         }
       } finally {
+        if (loadingFor === userId) loadingFor = null
         if (!cancelled) setAuthReady(true)
       }
     }
