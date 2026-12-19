@@ -76,7 +76,7 @@ export function ShellHeader({
             aria-label="Open Command Palette"
             title="Command Palette (⌘K / Ctrl+K)"
             onClick={onOpenCommand}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-gradient-to-b from-[#232836] to-[#181b25] px-2 text-[#94a3b8] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors hover:border-strong hover:text-white sm:px-2.5"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-surface px-2 text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated hover:text-white sm:px-2.5"
           >
             <Search className="h-3.5 w-3.5 text-accent-orange" />
             <span className="hidden text-[11px] text-[#94a3b8] md:inline">Quick Jump</span>

@@ -25,6 +25,7 @@ export function MobileFab() {
     "/transactions": pendingCount,
   }
   const hasAnyNotification = Object.values(badgeByRoute).some((count) => (count ?? 0) > 0)
+  const showAddTxFab = location.pathname === "/transactions"
 
   useEffect(() => {
     function onScroll() {
@@ -61,39 +62,44 @@ export function MobileFab() {
           type="button"
           aria-label="Back to top"
           title="Back to top"
-          className="fixed right-[23px] bottom-[144px] z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95"
+          className={cn(
+            "fixed right-[23px] z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-strong bg-surface/95 text-[#cbd5e1] shadow-xl backdrop-blur-md transition-all hover:border-white/50 hover:bg-elevated hover:text-white active:scale-95",
+            showAddTxFab ? "bottom-[144px]" : "bottom-[82px]"
+          )}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
           <ArrowUp className="h-4 w-4" />
         </button>
       ) : null}
-      <button
-        type="button"
-        aria-label="Add New Transaction"
-        title="Add New Transaction"
-        className={cn(
-          "tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full",
-          open && "fab-menu-open-hide"
-        )}
-        onClick={() => {
-          const firstCard = creditCards[0]?.name ? canonicalPaymentMethod(creditCards[0].name) : ""
-          setTxModal({
-            id: null,
-            flow: "expense",
-            date: todayISO,
-            amount: "",
-            description: "",
-            category: "Food",
-            status: firstCard ? "Pending" : "Paid",
-            source: firstCard || "FPS",
-          })
-        }}
-      >
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      </button>
+      {showAddTxFab ? (
+        <button
+          type="button"
+          aria-label="Add New Transaction"
+          title="Add New Transaction"
+          className={cn(
+            "tx-add-fab fixed right-5 bottom-[82px] z-40 flex h-[50px] w-[50px] cursor-pointer items-center justify-center rounded-full",
+            open && "fab-menu-open-hide"
+          )}
+          onClick={() => {
+            const firstCard = creditCards[0]?.name ? canonicalPaymentMethod(creditCards[0].name) : ""
+            setTxModal({
+              id: null,
+              flow: "expense",
+              date: todayISO,
+              amount: "",
+              description: "",
+              category: "Food",
+              status: firstCard ? "Pending" : "Paid",
+              source: firstCard || "FPS",
+            })
+          }}
+        >
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </button>
+      ) : null}
       <div
         className={cn("fab-backdrop fixed inset-0 z-40", open && "is-open")}
         onClick={() => setOpen(false)}

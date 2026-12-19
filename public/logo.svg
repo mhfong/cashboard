@@ -1,7 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CashBoard App Icon">
-  <rect width="64" height="64" rx="15" fill="#1e212a"/>
-  <rect x="12" y="13" width="8" height="38" rx="4" fill="#e59960"/>
-  <rect x="26" y="15" width="26" height="8" rx="4" fill="#e2e8f0"/>
-  <rect x="35" y="28" width="17" height="8" rx="4" fill="#a78bfa"/>
-  <rect x="26" y="41" width="26" height="8" rx="4" fill="#94a3b8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="CashBoard App Icon">
+  <defs>
+    <linearGradient id="cb-rainbow" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f6ba86"/>
+      <stop offset="34%" stop-color="#e879a8"/>
+      <stop offset="68%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#56d4c8"/>
+    </linearGradient>
+    <linearGradient id="cb-plate" x1="3" y1="3" x2="61" y2="61" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2a3040"/>
+      <stop offset="55%" stop-color="#1b1f29"/>
+      <stop offset="100%" stop-color="#13161e"/>
+    </linearGradient>
+    <linearGradient id="cb-orange" x1="14" y1="15" x2="21.2" y2="49" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f7c496"/>
+      <stop offset="55%" stop-color="#e59960"/>
+      <stop offset="100%" stop-color="#cf783e"/>
+    </linearGradient>
+    <linearGradient id="cb-top" x1="26.6" y1="16.8" x2="50" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <linearGradient id="cb-mid" x1="34.7" y1="28.4" x2="50" y2="35.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="cb-bot" x1="26.6" y1="40" x2="50" y2="47.2" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#cb-rainbow)"/>
+  <rect x="3" y="3" width="58" height="58" rx="12.5" fill="url(#cb-plate)"/>
+  <rect x="14" y="15" width="7.2" height="34" rx="3.6" fill="url(#cb-orange)"/>
+  <rect x="26.6" y="16.8" width="23.4" height="7.2" rx="3.6" fill="url(#cb-top)"/>
+  <rect x="34.7" y="28.4" width="15.3" height="7.2" rx="3.6" fill="url(#cb-mid)"/>
+  <rect x="26.6" y="40" width="23.4" height="7.2" rx="3.6" fill="url(#cb-bot)"/>
 </svg>

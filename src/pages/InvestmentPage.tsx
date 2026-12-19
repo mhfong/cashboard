@@ -156,7 +156,7 @@ export function InvestmentPage() {
               <div className="flex h-5 items-center justify-center text-center">
                 <span className="text-[11px] font-medium leading-tight text-[#94a3b8] sm:text-xs">{kpi.label}</span>
               </div>
-              <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-gradient-to-b from-[#202532]/90 to-[#161922]/95 px-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:h-12">
+              <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-surface px-2 sm:h-12">
                 <CountUp value={kpi.value} format={kpi.format} className={cn("whitespace-nowrap font-mono text-sm font-semibold leading-none tracking-tight tabular-nums sm:text-base lg:text-lg", kpi.cls)} />
               </div>
             </div>
@@ -436,7 +436,7 @@ export function InvestmentPage() {
                 })
               )}
             </tbody>
-            <tfoot className="border-t border-strong bg-gradient-to-r from-[#222838]/85 via-[#1a1f2b]/85 to-[#161a24]/85 font-mono text-xs">
+            <tfoot className="border-t border-strong bg-canvas/70 font-mono text-xs">
               <tr>
                 <td colSpan={4} className="py-2.5 pr-3 pl-3 font-semibold text-[#94a3b8]">Filtered Totals</td>
                 <td className="px-3 py-2.5 text-right font-bold text-white tabular-nums">{formatHkdInt(sumMV)}</td>
@@ -478,11 +478,11 @@ export function InvestmentPage() {
                 className={cn(
                   "min-h-[40px] rounded-lg border px-1 py-1 text-left transition-all",
                   os.ibCalSelectedDay === day
-                    ? "border-accent-green bg-gradient-to-br from-[#27313d] to-[#1c222e] ring-1 ring-accent-green/45"
+                    ? "border-accent-green bg-elevated"
                     : pnl > 0
-                      ? "border-accent-green/35 bg-gradient-to-br from-accent-green/[0.15] to-canvas hover:border-accent-green/60"
+                      ? "border-accent-green/35 bg-accent-green/[0.1] hover:border-accent-green/60"
                       : pnl < 0
-                        ? "border-accent-red/35 bg-gradient-to-br from-accent-red/[0.15] to-canvas hover:border-accent-red/60"
+                        ? "border-accent-red/35 bg-accent-red/[0.1] hover:border-accent-red/60"
                         : "border-subtle bg-canvas hover:border-strong",
                   pnl > 0 && "text-accent-green",
                   pnl < 0 && "text-accent-red"
@@ -513,8 +513,8 @@ export function InvestmentPage() {
           className={cn(
             "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 font-mono shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
             monthPnl >= 0
-              ? "border-accent-green/35 bg-gradient-to-r from-accent-green/[0.14] via-[#1c2329]/85 to-[#171a23]/95"
-              : "border-accent-red/35 bg-gradient-to-r from-accent-red/[0.15] via-[#261d25]/85 to-[#171a23]/95"
+              ? "border-accent-green/35 bg-elevated/55"
+              : "border-accent-red/35 bg-elevated/55"
           )}
         >
           <div className="flex min-w-0 items-center gap-2">
