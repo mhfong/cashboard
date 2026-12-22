@@ -1,18 +1,12 @@
-import { Eye, EyeClosed, Search } from "lucide-react"
+import { Eye, EyeClosed } from "lucide-react"
 import { Link, useLocation } from "react-router"
 import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
-import { HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
+import { HeaderRedoButton, HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
 import { PAGE_TITLES } from "@/components/layout/nav.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
-export function ShellHeader({
-  onMenu,
-  onOpenCommand,
-}: {
-  onMenu: () => void
-  onOpenCommand?: () => void
-}) {
+export function ShellHeader({ onMenu }: { onMenu: () => void }) {
   const location = useLocation()
   const {
     health,
@@ -22,6 +16,9 @@ export function ShellHeader({
     canUndo,
     lastUndoLabel,
     undoLast,
+    canRedo,
+    lastRedoLabel,
+    redoLast,
     supabaseEnabled,
   } = useOs()
   const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
@@ -70,21 +67,6 @@ export function ShellHeader({
           <span className={cn("h-1.5 w-1.5 rounded-full", supabaseEnabled ? "bg-accent-green shadow-[0_0_8px_#68d391]" : "bg-accent-cyan shadow-[0_0_8px_#56d4c8]")} />
           <span>HKT · {supabaseEnabled ? "SYNCED" : "LOCAL"}</span>
         </div>
-        {onOpenCommand ? (
-          <button
-            type="button"
-            aria-label="Open Command Palette"
-            title="Command Palette (⌘K / Ctrl+K)"
-            onClick={onOpenCommand}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-surface px-2 text-[#94a3b8] transition-colors hover:border-strong hover:bg-elevated hover:text-white sm:px-2.5"
-          >
-            <Search className="h-3.5 w-3.5 text-accent-orange" />
-            <span className="hidden text-[11px] text-[#94a3b8] md:inline">Quick Jump</span>
-            <kbd className="hidden rounded border border-subtle/90 bg-canvas/90 px-1 py-0.2 font-mono text-[10px] text-[#cbd5e1] sm:inline">
-              ⌘K
-            </kbd>
-          </button>
-        ) : null}
         <button
           type="button"
           aria-label={hideAmounts ? "Show $ values" : "Hide $ values"}
@@ -96,6 +78,7 @@ export function ShellHeader({
           {hideAmounts ? <EyeClosed className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
         <HeaderUndoButton canUndo={canUndo} label={lastUndoLabel} onUndo={undoLast} />
+        <HeaderRedoButton canRedo={canRedo} label={lastRedoLabel} onRedo={redoLast} />
         <Link to="/settings" className="cursor-pointer" title="Account & Settings">
           <GradientAvatar initials={initials} sizeClass="h-8 w-8" textClass="text-[11px]" />
         </Link>

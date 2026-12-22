@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
-import { CommandPalette } from "@/components/os/CommandPalette.tsx"
 import { GlobalTransactionOverlays } from "@/components/os/GlobalTransactionOverlays.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
 import { PullToRefresh } from "@/components/os/PullToRefresh.tsx"
@@ -29,7 +28,6 @@ export function AppShell() {
   } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
-  const [cmdOpen, setCmdOpen] = useState(false)
 
   useEffect(() => {
     let rafId = 0
@@ -61,13 +59,7 @@ export function AppShell() {
       return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable
     }
     function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault()
-        setCmdOpen((prev) => !prev)
-        return
-      }
       if (event.key === "Escape") {
-        setCmdOpen(false)
         setTxDrawerId(null)
         setCardModal(null)
         setBudgetModal(null)
@@ -127,12 +119,11 @@ export function AppShell() {
         }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <ShellHeader onMenu={() => setMenuOpen(true)} onOpenCommand={() => setCmdOpen(true)} />
-        <PullToRefresh disabled={menuOpen || cmdOpen || Boolean(txDrawerId || cardModal || budgetModal || txModal)} />
+        <ShellHeader onMenu={() => setMenuOpen(true)} />
+        <PullToRefresh disabled={menuOpen || Boolean(txDrawerId || cardModal || budgetModal || txModal)} />
         <Outlet key={viewEpoch} />
       </div>
       <MobileFab />
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
       <GlobalTransactionOverlays />
     </div>
   )

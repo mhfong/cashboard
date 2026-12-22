@@ -19,25 +19,35 @@ describe("Command Palette & Appearance Studio", () => {
     setVisualFxMode("dynamic")
   })
 
-  it("opens Command Palette via header button or Ctrl+K, filters items, and navigates", async () => {
+  it("removes Search/Quick Jump from header and enables Undo/Redo header buttons", async () => {
     const user = userEvent.setup()
-    renderAt("/dashboard")
+    renderAt("/transactions")
 
-    await user.click(screen.getByRole("button", { name: "Open Command Palette" }))
-    const dialog = screen.getByRole("dialog", { name: "Command Palette" })
-    expect(dialog).toBeInTheDocument()
-
-    const searchInput = within(dialog).getByLabelText("Search commands, pages, cards, or transactions")
-    await user.type(searchInput, "Investment Portfolio")
-    await user.keyboard("{Enter}")
-
-    expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument()
-    expect(await screen.findByRole("heading", { level: 1, name: "Investment" })).toBeInTheDocument()
-
+    expect(screen.queryByRole("button", { name: "Open Command Palette" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Quick Jump")).not.toBeInTheDocument()
     await user.keyboard("{Control>}k{/Control}")
-    expect(screen.getByRole("dialog", { name: "Command Palette" })).toBeInTheDocument()
-    await user.keyboard("{Escape}")
     expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument()
+
+    const undoBtn = screen.getByRole("button", { name: "Undo last change" })
+    const redoBtn = screen.getByRole("button", { name: "Redo last undone change" })
+    expect(undoBtn).toBeDisabled()
+    expect(redoBtn).toBeDisabled()
+
+    await user.click(screen.getByRole("button", { name: "Add New Transaction" }))
+    await user.type(screen.getByLabelText(/Amount \(HK\$\)/), "55")
+    await user.type(screen.getByLabelText("Description"), "Header Redo Coffee")
+    await user.click(screen.getByRole("button", { name: "Add Transaction" }))
+    expect(screen.getAllByText("Header Redo Coffee").length).toBeGreaterThan(0)
+    expect(undoBtn).toBeEnabled()
+    expect(redoBtn).toBeDisabled()
+
+    await user.click(undoBtn)
+    expect(screen.queryByText("Header Redo Coffee")).not.toBeInTheDocument()
+    expect(redoBtn).toBeEnabled()
+
+    await user.click(redoBtn)
+    expect(screen.getAllByText("Header Redo Coffee").length).toBeGreaterThan(0)
+    expect(redoBtn).toBeDisabled()
   })
 
   it("switches Aura color themes and Visual FX mode on Settings and Login", async () => {
