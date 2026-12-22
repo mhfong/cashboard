@@ -428,7 +428,7 @@ function CommandPalettePanel({
                   setActiveIndex(0)
                 }}
                 onKeyDown={onInputKeyDown}
-                className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder-[#7c8ea6] focus:outline-none sm:text-[13px]"
+                className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder-[#7c8ea6] placeholder:text-xs focus:outline-none sm:text-[13px] sm:placeholder:text-[13px]"
               />
               <button
                 type="button"

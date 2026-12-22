@@ -30,6 +30,72 @@ export function AppShell() {
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
 
   useEffect(() => {
+    const MOBILE_MAX_W = 1023
+    const EDGE_ZONE_PX = 36
+    const SWIPE_THRESHOLD_PX = 48
+    let gesture: { mode: "open" | "close"; startX: number; startY: number } | null = null
+
+    function hasOpenOverlay() {
+      return Boolean(txDrawerId || cardModal || budgetModal || txModal)
+    }
+
+    function onTouchStart(event: TouchEvent) {
+      if (window.innerWidth > MOBILE_MAX_W || event.touches.length !== 1 || hasOpenOverlay()) {
+        gesture = null
+        return
+      }
+      const touch = event.touches[0]
+      if (!touch) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('[role="dialog"], [aria-modal="true"], input, textarea, select, [data-cat-holding="true"], [data-cat-dragging="true"]')) {
+        gesture = null
+        return
+      }
+      if (!menuOpen && touch.clientX <= EDGE_ZONE_PX) {
+        gesture = { mode: "open", startX: touch.clientX, startY: touch.clientY }
+      } else if (menuOpen) {
+        gesture = { mode: "close", startX: touch.clientX, startY: touch.clientY }
+      } else {
+        gesture = null
+      }
+    }
+
+    function onTouchMove(event: TouchEvent) {
+      if (!gesture || event.touches.length !== 1) return
+      const touch = event.touches[0]
+      if (!touch) return
+      const dx = touch.clientX - gesture.startX
+      const dy = Math.abs(touch.clientY - gesture.startY)
+      if (dy > 28 && Math.abs(dx) < dy) {
+        gesture = null
+        return
+      }
+      if (gesture.mode === "open" && dx >= SWIPE_THRESHOLD_PX && dx > dy * 1.4) {
+        gesture = null
+        setMenuOpen(true)
+      } else if (gesture.mode === "close" && -dx >= SWIPE_THRESHOLD_PX && -dx > dy * 1.4) {
+        gesture = null
+        setMenuOpen(false)
+      }
+    }
+
+    function resetGesture() {
+      gesture = null
+    }
+
+    window.addEventListener("touchstart", onTouchStart, { passive: true })
+    window.addEventListener("touchmove", onTouchMove, { passive: true })
+    window.addEventListener("touchend", resetGesture, { passive: true })
+    window.addEventListener("touchcancel", resetGesture, { passive: true })
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart)
+      window.removeEventListener("touchmove", onTouchMove)
+      window.removeEventListener("touchend", resetGesture)
+      window.removeEventListener("touchcancel", resetGesture)
+    }
+  }, [budgetModal, cardModal, menuOpen, txDrawerId, txModal])
+
+  useEffect(() => {
     let rafId = 0
     function onPointerMove(event: PointerEvent) {
       if (event.pointerType === "touch") return

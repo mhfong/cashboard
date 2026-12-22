@@ -209,7 +209,7 @@ export function SavingsProjection() {
               Pace {formatHkdInt(proj.eomPaceExpense)}
             </span>
           </div>
-          <div className="mt-1.5 font-mono text-lg font-semibold text-white tabular-nums sm:text-xl">
+          <div className="mt-1.5 font-mono text-lg font-semibold text-accent-red tabular-nums sm:text-xl">
             {formatHkdInt(proj.totalGoalExpense)}
           </div>
           <div className="mt-1 font-mono text-[10px] text-[#64748b] tabular-nums">
@@ -280,7 +280,7 @@ export function SavingsProjection() {
           <div
             className={cn(
               "mt-1.5 font-mono text-lg font-semibold tabular-nums sm:text-xl",
-              goalEnd >= 0 ? "text-white" : "text-accent-red"
+              goalEnd >= 0 ? "text-accent-green" : "text-accent-red"
             )}
           >
             {budgetPlan.basis === "cash" ? formatHkdInt(goalEnd) : formatSignedHkdInt(goalEnd)}

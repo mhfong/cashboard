@@ -280,7 +280,7 @@ export function InvestmentPage() {
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-white placeholder-[#64748b] focus:border-strong focus:outline-none" />
+              <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none" />
             </div>
             <CycleToggle
               value={os.ibPosMarket}
