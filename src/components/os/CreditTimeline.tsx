@@ -1037,7 +1037,7 @@ export function CreditTimeline() {
                     aria-label="Regular expense amount"
                     value={regAmount}
                     onChange={(e) => setRegAmount(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:border-strong focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none"
                   />
                 </label>
                 <div className="block font-medium text-[#94a3b8]">

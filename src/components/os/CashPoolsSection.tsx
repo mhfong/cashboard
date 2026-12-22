@@ -458,7 +458,7 @@ export function CashPoolsSection() {
                     setTransfer((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
                   }
                   className={cn(
-                    "w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:outline-none",
+                    "w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none",
                     transferOverLimit
                       ? "border-accent-red/60 focus:border-accent-red"
                       : "border-subtle focus:border-strong"

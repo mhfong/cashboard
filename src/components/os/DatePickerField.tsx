@@ -207,7 +207,7 @@ export function DatePickerField({
               setViewMonth(dt.getMonth())
             }
           }}
-          className="w-full bg-transparent py-2 pr-8 pl-3 font-mono text-white placeholder-[#64748b] focus:outline-none"
+          className="w-full bg-transparent py-2 pr-8 pl-3 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none"
         />
         <button
           type="button"

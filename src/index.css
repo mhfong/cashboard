@@ -249,6 +249,10 @@
     caret-color: white;
     transition: background-color 9999s ease-out;
   }
+  input::placeholder,
+  textarea::placeholder {
+    font-size: 0.75rem;
+  }
 }
 
 @property --ring-angle {

@@ -224,7 +224,7 @@ export function DescriptionSuggestInput({
             setHighlightIdx(-1)
           }
         }}
-        className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-white placeholder-[#64748b] focus:border-strong focus:outline-none"
+        className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none"
       />
       {menuElement && typeof document !== "undefined" ? createPortal(menuElement, document.body) : null}
     </label>

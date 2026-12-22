@@ -188,7 +188,7 @@ export function TransactionModal({
                   }
                 }}
                 className={cn(
-                  "mt-1 w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-white placeholder-[#64748b] focus:outline-none",
+                  "mt-1 w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none",
                   amountInvalid ? "border-accent-red/60 focus:border-accent-red" : "border-subtle focus:border-strong"
                 )}
               />

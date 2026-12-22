@@ -1580,4 +1580,35 @@ describe("CashBoard shell", () => {
     expect(within(table).getByText("MTR Ride A")).toBeInTheDocument()
     expect(within(table).getByText("Bus Ride B")).toBeInTheDocument()
   })
+
+  it("opens mobile sidebar on left-edge swipe right and closes on swipe left", () => {
+    const origWidth = window.innerWidth
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 })
+    try {
+      renderAt("/dashboard")
+      const sidebar = document.querySelector("aside.premium-sidebar") as HTMLElement
+      expect(sidebar.className).toContain("-translate-x-full")
+
+      // Mid-screen swipe should NOT open the sidebar
+      fireEvent.touchStart(window, { touches: [{ clientX: 140, clientY: 200 }] })
+      fireEvent.touchMove(window, { touches: [{ clientX: 220, clientY: 205 }] })
+      fireEvent.touchEnd(window)
+      expect(sidebar.className).toContain("-translate-x-full")
+
+      // Left-edge swipe right opens the sidebar
+      fireEvent.touchStart(window, { touches: [{ clientX: 14, clientY: 200 }] })
+      fireEvent.touchMove(window, { touches: [{ clientX: 90, clientY: 206 }] })
+      fireEvent.touchEnd(window)
+      expect(sidebar.className).toContain("translate-x-0")
+      expect(sidebar.className).not.toContain("-translate-x-full")
+
+      // Swipe left closes the sidebar
+      fireEvent.touchStart(window, { touches: [{ clientX: 180, clientY: 200 }] })
+      fireEvent.touchMove(window, { touches: [{ clientX: 95, clientY: 204 }] })
+      fireEvent.touchEnd(window)
+      expect(sidebar.className).toContain("-translate-x-full")
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: origWidth })
+    }
+  })
 })

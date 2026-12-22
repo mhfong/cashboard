@@ -128,7 +128,7 @@ export function LoginPage() {
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] transition-colors focus:border-strong focus:outline-none sm:text-sm"
+              className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] placeholder:text-xs transition-colors focus:border-strong focus:outline-none sm:text-sm sm:placeholder:text-sm"
             />
           </div>
           <div>
@@ -145,7 +145,7 @@ export function LoginPage() {
               placeholder="••••••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] transition-colors focus:border-strong focus:outline-none sm:text-sm"
+              className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2.5 text-xs text-white placeholder-[#64748b] placeholder:text-xs transition-colors focus:border-strong focus:outline-none sm:text-sm sm:placeholder:text-sm"
             />
           </div>
           <div className="premium-well flex items-start gap-2.5 rounded-xl border border-subtle p-3 text-[11px] text-[#94a3b8]">
