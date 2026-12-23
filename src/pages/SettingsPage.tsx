@@ -1,17 +1,17 @@
 import { type FormEvent, useState } from "react"
 import { useNavigate } from "react-router"
-import { Check, Sparkles } from "lucide-react"
+import { Check, Moon, Sparkles } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
-import { AURA_THEMES, useAppearance, type VisualFxMode } from "@/os/appearance.ts"
-import { GradientAvatar } from "@/os/BrandMark.tsx"
+import { AURA_THEMES, COLOR_MODES, useAppearance, type VisualFxMode } from "@/os/appearance.ts"
+import { GradientAvatar, SovereignCrest } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
 export function SettingsPage() {
   const os = useOs()
   const navigate = useNavigate()
-  const { aura, fx, setAuraTheme, setVisualFxMode } = useAppearance()
+  const { mode, aura, fx, setColorMode, setAuraTheme, setVisualFxMode } = useAppearance()
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -46,8 +46,8 @@ export function SettingsPage() {
       <form className="init-reveal" style={{ animationDelay: "0.05s" }} onSubmit={onSavePreferences}>
         <section className="saas-card card-tone-orange space-y-4 p-4 sm:p-5">
           <div className="border-b border-subtle pb-3">
-            <h2 className="text-base font-semibold text-white">Profile</h2>
-            <p className="mt-0.5 text-xs text-[#7c8ea6]">Editing your display name immediately updates initials on both gradient-ring avatars</p>
+            <h2 className="text-base font-semibold text-ink">Profile</h2>
+            <p className="mt-0.5 text-xs text-ink-muted">Editing your display name immediately updates initials on both gradient-ring avatars</p>
           </div>
           <div
             className="premium-well flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle/90 p-3.5 sm:p-4"
@@ -64,22 +64,22 @@ export function SettingsPage() {
                     {os.supabaseEnabled ? "● Live Cloud Ledger" : "● Local Preview"}
                   </span>
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-[#94a3b8]">
+                <div className="mt-1 font-mono text-[11px] text-ink-secondary">
                   Avatar initials sync across header &amp; sidebar
                 </div>
               </div>
             </div>
-            <div className="rounded-lg border border-subtle bg-canvas/80 px-2.5 py-1 font-mono text-[10px] tracking-wider text-[#7c8ea6] uppercase">
-              Initials · <strong className="text-white">{os.initials}</strong>
+            <div className="rounded-lg border border-subtle bg-canvas/80 px-2.5 py-1 font-mono text-[10px] tracking-wider text-ink-muted uppercase">
+              Initials · <strong className="text-ink">{os.initials}</strong>
             </div>
           </div>
           <div className="max-w-md space-y-3 text-xs">
             <div>
-              <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-[#94a3b8]">Display Name</label>
-              <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none" />
+              <label htmlFor="settings-display-name" className="mb-1.5 block font-medium text-ink-secondary">Display Name</label>
+              <input id="settings-display-name" value={os.displayName} onChange={(e) => os.setDisplayName(e.target.value)} className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-ink focus:border-strong focus:outline-none" />
             </div>
             <div className="flex flex-col justify-between gap-2.5 pt-1 sm:flex-row sm:items-center">
-              <span className="font-mono text-[11px] text-[#7c8ea6]">
+              <span className="font-mono text-[11px] text-ink-muted">
                 {os.supabaseEnabled ? "Ledger changes save to your account" : "Session-only preview persistence"}
               </span>
               <button
@@ -102,10 +102,10 @@ export function SettingsPage() {
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-accent-orange" />
-              <h2 className="text-base font-semibold text-white">Appearance &amp; Visual FX</h2>
+              <h2 className="text-base font-semibold text-ink">Appearance &amp; Visual FX</h2>
             </div>
-            <p className="mt-0.5 text-xs text-[#7c8ea6]">
-              Customize ambient aurora lighting, conic gradient rings &amp; interactive card spotlight
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Switch between Platinum Gold light &amp; Slate Obsidian dark, plus conic accent auras
             </p>
           </div>
           <CycleToggle
@@ -120,70 +120,135 @@ export function SettingsPage() {
           />
         </div>
 
-        <div role="radiogroup" aria-label="Aura Color Theme" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {AURA_THEMES.map((theme) => {
-            const active = aura === theme.id
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  setAuraTheme(theme.id)
-                  os.toast("Aura Theme Applied", `${theme.label} · ${theme.subtitle}`, "badge-purple")
-                }}
-                className={cn(
-                  "premium-well flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-all",
-                  active
-                    ? "border-accent-orange/70 ring-1 ring-accent-orange/40 shadow-[0_8px_24px_-8px_rgba(229,153,96,0.35)]"
-                    : "border-subtle hover:border-strong"
-                )}
-                style={{ ["--well-glow" as string]: `${theme.swatches[0]}22` }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {theme.swatches.map((hex) => (
-                      <span
-                        key={hex}
-                        className="h-3 w-3 rounded-full ring-1 ring-white/20"
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </div>
-                  {active ? (
-                    <span className="badge-orange inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
-                      <Check className="h-2.5 w-2.5" />
-                      Active
-                    </span>
-                  ) : null}
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white">{theme.label}</div>
-                  <div className="mt-0.5 font-mono text-[10px] text-[#7c8ea6]">{theme.subtitle}</div>
-                </div>
-                <div
-                  className="h-1.5 w-full rounded-full"
-                  style={{
-                    backgroundImage: `linear-gradient(90deg, ${theme.swatches[0]} 0%, ${theme.swatches[1]} 52%, ${theme.swatches[2]} 100%)`,
+        <div className="space-y-2">
+          <div className="font-mono text-[10px] font-semibold tracking-wider text-ink-subtle uppercase">
+            Surface Theme
+          </div>
+          <div role="radiogroup" aria-label="Color Mode" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {COLOR_MODES.map((item) => {
+              const active = mode === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setColorMode(item.id)
+                    os.toast("Surface Theme Applied", `${item.label} · ${item.subtitle}`, "badge-gold")
                   }}
-                />
-              </button>
-            )
-          })}
+                  className={cn(
+                    "premium-well flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-all",
+                    active
+                      ? "border-accent-orange/70 ring-1 ring-accent-orange/40 shadow-[0_8px_24px_-8px_rgba(181,138,48,0.32)]"
+                      : "border-subtle hover:border-strong"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-md", item.id === "light" ? "badge-gold" : "badge-slate")}>
+                        {item.id === "light" ? <SovereignCrest className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {item.swatches.map((hex) => (
+                          <span
+                            key={hex}
+                            className="h-3 w-3 rounded-full ring-1 ring-ink/20"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    {active ? (
+                      <span className="badge-orange inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
+                        <Check className="h-2.5 w-2.5" />
+                        Active
+                      </span>
+                    ) : null}
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-ink">{item.label}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{item.subtitle}</div>
+                  </div>
+                  <div
+                    className="h-2 w-full rounded-full border border-subtle/60"
+                    style={{ backgroundImage: item.barGradient }}
+                  />
+                </button>
+              )
+            })}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle/80 bg-canvas/70 px-3 py-2 font-mono text-[11px] text-[#94a3b8]">
-          <span>Pro tip: Press <kbd className="rounded border border-subtle bg-elevated px-1.5 py-0.2 text-white">⌘K</kbd> or <kbd className="rounded border border-subtle bg-elevated px-1.5 py-0.2 text-white">Ctrl+K</kbd> anywhere to open Command Palette</span>
-          <span className="text-[10px] text-[#64748b]">Saved locally on this device</span>
+        <div className="space-y-2">
+          <div className="font-mono text-[10px] font-semibold tracking-wider text-ink-subtle uppercase">
+            Accent Aura Ring
+          </div>
+          <div role="radiogroup" aria-label="Aura Color Theme" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {AURA_THEMES.map((theme) => {
+              const active = aura === theme.id
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setAuraTheme(theme.id)
+                    os.toast("Aura Theme Applied", `${theme.label} · ${theme.subtitle}`, "badge-purple")
+                  }}
+                  className={cn(
+                    "premium-well flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-all",
+                    active
+                      ? "border-accent-orange/70 ring-1 ring-accent-orange/40 shadow-[0_8px_24px_-8px_rgba(229,153,96,0.35)]"
+                      : "border-subtle hover:border-strong"
+                  )}
+                  style={{ ["--well-glow" as string]: `${theme.swatches[0]}22` }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {theme.swatches.map((hex) => (
+                        <span
+                          key={hex}
+                          className="h-3 w-3 rounded-full ring-1 ring-ink/20"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    {active ? (
+                      <span className="badge-orange inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
+                        <Check className="h-2.5 w-2.5" />
+                        Active
+                      </span>
+                    ) : null}
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-ink">{theme.label}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{theme.subtitle}</div>
+                  </div>
+                  <div
+                    className="h-1.5 w-full rounded-full"
+                    style={{
+                      backgroundImage: `linear-gradient(90deg, ${theme.swatches[0]} 0%, ${theme.swatches[1]} 52%, ${theme.swatches[2]} 100%)`,
+                    }}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-subtle/80 bg-canvas/70 px-3 py-2 font-mono text-[11px] text-ink-secondary">
+          <span>Tip: Toggle Platinum Light / Slate Dark anytime from the header bar</span>
+          <span className="text-[10px] text-ink-subtle">Saved locally on this device</span>
         </div>
       </section>
 
       <form className="init-reveal" style={{ animationDelay: "0.08s" }} onSubmit={onChangePassword}>
         <section className="saas-card card-tone-purple space-y-4 p-4 sm:p-5">
           <div className="border-b border-subtle pb-3">
-            <h2 className="text-base font-semibold text-white">Password</h2>
-            <p className="mt-0.5 text-xs text-[#7c8ea6]">
+            <h2 className="text-base font-semibold text-ink">Password</h2>
+            <p className="mt-0.5 text-xs text-ink-muted">
               {os.supabaseEnabled
                 ? "Enter your current password, then choose a new one."
                 : os.hasSessionPassword
@@ -193,36 +258,36 @@ export function SettingsPage() {
           </div>
           <div className="grid max-w-md gap-3 text-xs">
             <div>
-              <label htmlFor="settings-current-password" className="mb-1.5 block font-medium text-[#94a3b8]">Current password</label>
+              <label htmlFor="settings-current-password" className="mb-1.5 block font-medium text-ink-secondary">Current password</label>
               <input
                 id="settings-current-password"
                 type="password"
                 autoComplete="off"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none"
+                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-ink focus:border-strong focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="settings-new-password" className="mb-1.5 block font-medium text-[#94a3b8]">New password</label>
+              <label htmlFor="settings-new-password" className="mb-1.5 block font-medium text-ink-secondary">New password</label>
               <input
                 id="settings-new-password"
                 type="password"
                 autoComplete="off"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none"
+                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-ink focus:border-strong focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="settings-confirm-password" className="mb-1.5 block font-medium text-[#94a3b8]">Confirm new password</label>
+              <label htmlFor="settings-confirm-password" className="mb-1.5 block font-medium text-ink-secondary">Confirm new password</label>
               <input
                 id="settings-confirm-password"
                 type="password"
                 autoComplete="off"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-white focus:border-strong focus:outline-none"
+                className="w-full rounded-lg border border-subtle bg-canvas px-3.5 py-2 text-ink focus:border-strong focus:outline-none"
               />
             </div>
             <div className="flex justify-end pt-1">
@@ -236,8 +301,8 @@ export function SettingsPage() {
 
       <section className="init-reveal saas-card card-tone-red flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-5" style={{ animationDelay: "0.11s" }}>
         <div>
-          <h2 className="text-sm font-semibold text-white">Session</h2>
-          <p className="mt-0.5 text-xs text-[#7c8ea6]">
+          <h2 className="text-sm font-semibold text-ink">Session</h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
             {os.supabaseEnabled ? "Sign out of your account on this device" : "Return to the login screen for this preview session"}
           </p>
         </div>

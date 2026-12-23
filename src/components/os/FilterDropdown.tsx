@@ -313,9 +313,9 @@ export function FilterDropdown({
               compactRows ? "py-1" : "py-1.5",
               active
                 ? isFirstDefault || !highlightNonDefault
-                  ? "bg-elevated font-semibold text-white"
+                  ? "bg-elevated font-semibold text-ink"
                   : "bg-elevated font-semibold text-accent-blue"
-                : "text-[#94a3b8] hover:bg-elevated/60 hover:text-white"
+                : "text-ink-secondary hover:bg-elevated/60 hover:text-ink"
             )}
           >
             <span className="truncate">{opt.label}</span>
@@ -350,14 +350,14 @@ export function FilterDropdown({
         }}
         className={cn(
           "inline-flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:border-strong focus:border-strong focus:outline-none",
-          isDefault ? "border-subtle bg-canvas text-[#94a3b8] hover:text-white" : activeToneClass,
+          isDefault ? "border-subtle bg-canvas text-ink-secondary hover:text-ink" : activeToneClass,
           buttonClassName
         )}
       >
-        <span className={cn("truncate whitespace-nowrap", !selected && placeholder && "text-[#64748b]")}>
+        <span className={cn("truncate whitespace-nowrap", !selected && placeholder && "text-ink-subtle")}>
           {displayLabel}
         </span>
-        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-[#64748b] transition-transform duration-150", open && "rotate-180")} />
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-150", open && "rotate-180")} />
       </button>
       {menuElement && typeof document !== "undefined" ? createPortal(menuElement, document.body) : null}
     </div>

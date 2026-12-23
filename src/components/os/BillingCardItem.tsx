@@ -61,7 +61,7 @@ function EmvSmartChip() {
         <path d="M9.5 1v20M18.5 1v20M1 7.5h8.5M18.5 7.5H27M1 14.5h8.5M18.5 14.5H27" stroke="#1b1e26" strokeOpacity="0.42" strokeWidth="1" />
         <rect x="9.5" y="6.5" width="9" height="9" rx="1.8" stroke="#1b1e26" strokeOpacity="0.38" strokeWidth="1" />
       </svg>
-      <svg className="hidden h-3.5 w-3.5 shrink-0 text-[#94a3b8]/75 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <svg className="hidden h-3.5 w-3.5 shrink-0 text-ink-secondary/75 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <path d="M6.5 9.5a4 4 0 0 1 0 5" />
         <path d="M10.5 7a7.5 7.5 0 0 1 0 10" />
         <path d="M14.5 4.5a11 11 0 0 1 0 15" />
@@ -185,7 +185,7 @@ export function BillingCardItem({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <EmvSmartChip />
-            <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-white">{card.name}</span>
+            <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-ink">{card.name}</span>
             <button
               type="button"
               title="Edit card details"
@@ -203,7 +203,7 @@ export function BillingCardItem({
               type="button"
               title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : undefined}
               disabled={!canBorrow}
-              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-red cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-red cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
               onClick={(e) => { e.stopPropagation(); onBorrow() }}
             >
               {borrowLabel}
@@ -214,7 +214,7 @@ export function BillingCardItem({
               type="button"
               title={canPay ? `Pay statement due (${formatHkdInt(stmtDue)})` : undefined}
               disabled={!canPay}
-              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canPay ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]")}
+              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canPay ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
               onClick={(e) => { e.stopPropagation(); onPay() }}
             >
               {stmtDue > 0 ? "Pay Due" : "Paid"}
@@ -236,11 +236,11 @@ export function BillingCardItem({
               ) : null}
               <span>{stmtDue > 0 ? dueCountdown : "Settled"}</span>
             </span>
-            <span className="billing-card-text text-[11px] text-[#94a3b8]">Due {card.dueDate}</span>
+            <span className="billing-card-text text-[11px] text-ink-secondary">Due {card.dueDate}</span>
           </div>
-          <div className="billing-card-text text-[11px] font-semibold text-white">
+          <div className="billing-card-text text-[11px] font-semibold text-ink">
             {formatHkdInt(totalSpent)}
-            <span className="font-normal text-[#64748b]"> / {formatHkdInt(limit)}</span>
+            <span className="font-normal text-ink-subtle"> / {formatHkdInt(limit)}</span>
           </div>
         </div>
         <div className={cn("flex h-2 w-full overflow-hidden rounded-full bg-elevated", beforePct > 0 && afterPct > 0 && "gap-0.5")}>
@@ -251,18 +251,18 @@ export function BillingCardItem({
 
       <div className="grid grid-cols-2 divide-x divide-subtle/80 rounded-lg border border-subtle/75 bg-surface/70 font-mono tabular-nums">
         <div className="px-3 py-2">
-          <div className={cn("billing-card-text flex items-center gap-1.5 text-[10px]", isCriticalDue ? "font-semibold text-accent-red" : "text-[#94a3b8]")}>
+          <div className={cn("billing-card-text flex items-center gap-1.5 text-[10px]", isCriticalDue ? "font-semibold text-accent-red" : "text-ink-secondary")}>
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
             <span className="truncate">Before Statement</span>
           </div>
-          <div className={cn("billing-card-text mt-0.5 text-xs font-semibold sm:text-[13px]", isCriticalDue ? "text-accent-red" : "text-white")}>{formatHkdInt(stmtDue)}</div>
+          <div className={cn("billing-card-text mt-0.5 text-xs font-semibold sm:text-[13px]", isCriticalDue ? "text-accent-red" : "text-ink")}>{formatHkdInt(stmtDue)}</div>
         </div>
         <div className="px-3 py-2">
-          <div className="billing-card-text flex items-center gap-1.5 text-[10px] text-[#94a3b8]">
+          <div className="billing-card-text flex items-center gap-1.5 text-[10px] text-ink-secondary">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
             <span className="truncate">After · Cut {card.statementDate.slice(5)}</span>
           </div>
-          <div className="billing-card-text mt-0.5 text-xs font-semibold text-white sm:text-[13px]">{formatHkdInt(postSpent)}</div>
+          <div className="billing-card-text mt-0.5 text-xs font-semibold text-ink sm:text-[13px]">{formatHkdInt(postSpent)}</div>
         </div>
       </div>
 
@@ -271,12 +271,12 @@ export function BillingCardItem({
           type="button"
           aria-expanded={logOpen}
           aria-label={`Toggle ${card.name} transaction log`}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] text-[#94a3b8] transition-colors hover:text-white"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] text-ink-secondary transition-colors hover:text-ink"
           onClick={() => setLogOpen((prev) => !prev)}
         >
           <span className="flex min-w-0 items-center gap-2 font-medium">
             <span>Transaction Log</span>
-            <span className="font-mono text-[10px] text-[#64748b] tabular-nums">
+            <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
               {cycleTxs.before.length + cycleTxs.after.length > 0
                 ? `${cycleTxs.before.length} before · ${cycleTxs.after.length} after`
                 : "No pending entries"}
@@ -292,7 +292,7 @@ export function BillingCardItem({
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
                   <span className="truncate">Before Statement (≤ {card.statementDate})</span>
                 </span>
-                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
+                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-ink-subtle")}>
                   {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : formatSignedHkdDec(0)}
                 </span>
               </div>
@@ -300,8 +300,8 @@ export function BillingCardItem({
                 <ul className="divide-y divide-subtle/50 rounded-md border border-subtle/60 bg-canvas/70">
                   {cycleTxs.before.map((tx) => (
                     <li key={tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5">
-                      <span className="font-mono text-[10px] whitespace-nowrap text-[#64748b] tabular-nums">{tx.date}</span>
-                      <span className="truncate text-[#e2e8f0]" title={tx.description}>{tx.description}</span>
+                      <span className="font-mono text-[10px] whitespace-nowrap text-ink-subtle tabular-nums">{tx.date}</span>
+                      <span className="truncate text-ink-body" title={tx.description}>{tx.description}</span>
                       <span className={cn("font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>
                         {formatSignedHkdDec(tx.amount)}
                       </span>
@@ -309,7 +309,7 @@ export function BillingCardItem({
                   ))}
                 </ul>
               ) : (
-                <p className="font-mono text-[10px] text-[#64748b]">No pending transactions before statement cut.</p>
+                <p className="font-mono text-[10px] text-ink-subtle">No pending transactions before statement cut.</p>
               )}
             </div>
 
@@ -319,7 +319,7 @@ export function BillingCardItem({
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
                   <span className="truncate">After Statement (&gt; {card.statementDate})</span>
                 </span>
-                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.afterNet < 0 ? "text-accent-red" : cycleTxs.afterNet > 0 ? "text-accent-green" : "text-[#64748b]")}>
+                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.afterNet < 0 ? "text-accent-red" : cycleTxs.afterNet > 0 ? "text-accent-green" : "text-ink-subtle")}>
                   {cycleTxs.after.length ? formatSignedHkdDec(cycleTxs.afterNet) : formatSignedHkdDec(0)}
                 </span>
               </div>
@@ -327,8 +327,8 @@ export function BillingCardItem({
                 <ul className="divide-y divide-subtle/50 rounded-md border border-subtle/60 bg-canvas/70">
                   {cycleTxs.after.map((tx) => (
                     <li key={tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5">
-                      <span className="font-mono text-[10px] whitespace-nowrap text-[#64748b] tabular-nums">{tx.date}</span>
-                      <span className="truncate text-[#e2e8f0]" title={tx.description}>{tx.description}</span>
+                      <span className="font-mono text-[10px] whitespace-nowrap text-ink-subtle tabular-nums">{tx.date}</span>
+                      <span className="truncate text-ink-body" title={tx.description}>{tx.description}</span>
                       <span className={cn("font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>
                         {formatSignedHkdDec(tx.amount)}
                       </span>
@@ -336,7 +336,7 @@ export function BillingCardItem({
                   ))}
                 </ul>
               ) : (
-                <p className="font-mono text-[10px] text-[#64748b]">No pending transactions after statement cut.</p>
+                <p className="font-mono text-[10px] text-ink-subtle">No pending transactions after statement cut.</p>
               )}
             </div>
           </div>

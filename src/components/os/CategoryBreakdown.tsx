@@ -276,7 +276,7 @@ export function CategoryBreakdown() {
     <section className="init-reveal saas-card card-tone-purple p-3.5 sm:p-5" style={{ animationDelay: "0.42s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4 lg:flex-row lg:items-center">
         <div>
-          <h2 className="text-sm font-semibold text-white">
+          <h2 className="text-sm font-semibold text-ink">
             {isExpense ? "Category Breakdown & Expense Goals" : "Income Breakdown"}
           </h2>
         </div>
@@ -308,9 +308,9 @@ export function CategoryBreakdown() {
             }}
           />
           <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas p-0.5 font-mono text-[11px]">
-            <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
-            <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-white tabular-nums">{month?.label ?? "Nov 2026"}</span>
-            <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-[#94a3b8] hover:bg-elevated hover:text-white disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
+            <button type="button" aria-label="Previous Month" disabled={os.catMonthIndex <= 0} className="cursor-pointer rounded-md px-2 py-1 text-ink-secondary hover:bg-elevated hover:text-ink disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.max(0, os.catMonthIndex - 1))}>‹</button>
+            <span className="min-w-[74px] px-2 py-1 text-center font-semibold text-ink tabular-nums">{month?.label ?? "Nov 2026"}</span>
+            <button type="button" aria-label="Next Month" disabled={os.catMonthIndex >= history.length - 1} className="cursor-pointer rounded-md px-2 py-1 text-ink-secondary hover:bg-elevated hover:text-ink disabled:opacity-40" onClick={() => os.setCatMonthIndex(Math.min(history.length - 1, os.catMonthIndex + 1))}>›</button>
           </div>
           <button
             type="button"
@@ -332,7 +332,7 @@ export function CategoryBreakdown() {
               className={cn(
                 "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors",
                 proj.hasAnyCustomBudget
-                  ? "border border-subtle bg-surface text-[#cbd5e1] hover:border-strong hover:bg-elevated hover:text-white"
+                  ? "border border-subtle bg-surface text-ink-soft hover:border-strong hover:bg-elevated hover:text-ink"
                   : "badge-orange hover:opacity-90"
               )}
               onClick={() => os.setBudgetModal({})}
@@ -350,7 +350,7 @@ export function CategoryBreakdown() {
               "ml-auto inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg p-1.5 transition-colors",
               editing
                 ? "badge-amber hover:opacity-90"
-                : "border border-subtle bg-surface text-[#94a3b8] hover:border-strong hover:bg-elevated hover:text-white"
+                : "border border-subtle bg-surface text-ink-secondary hover:border-strong hover:bg-elevated hover:text-ink"
             )}
             onClick={(event) => {
               event.stopPropagation()
@@ -387,7 +387,7 @@ export function CategoryBreakdown() {
                       style={{
                         transform: `translate(${isHov ? slice.popTx : 0}px, ${isHov ? slice.popTy : 0}px)`,
                         opacity: isDim ? 0.42 : 1,
-                        filter: isHov ? `drop-shadow(0 0 8px ${slice.item.color}66)` : "none",
+                        filter: isHov ? `drop-shadow(0 0 8px color-mix(in srgb, ${slice.item.color} 42%, transparent))` : "none",
                       }}
                       onMouseEnter={() => os.setPieHoveredId(slice.item.id)}
                       onMouseMove={(e) => showTip(slice.item, e.clientX, e.clientY)}
@@ -395,7 +395,7 @@ export function CategoryBreakdown() {
                     />
                   )
                 }) : (
-                  <circle cx="110" cy="110" r="84" fill="none" stroke="#282c37" strokeWidth="26" />
+                  <circle cx="110" cy="110" r="84" fill="none" stroke="var(--border-subtle)" strokeWidth="26" />
                 )}
               </svg>
             ) : (
@@ -414,15 +414,15 @@ export function CategoryBreakdown() {
                         top: box.y,
                         width: Math.max(0, box.w - 1),
                         height: Math.max(0, box.h - 1),
-                        background: `${box.item.color}26`,
-                        border: `1px solid ${box.item.color}66`,
+                        background: `color-mix(in srgb, ${box.item.color} 15%, transparent)`,
+                        border: `1px solid color-mix(in srgb, ${box.item.color} 42%, transparent)`,
                         opacity: isDim ? 0.45 : 1,
-                        filter: isHov ? "brightness(1.22)" : "none",
+                        filter: isHov ? "brightness(1.08)" : "none",
                       }}
                       onMouseEnter={() => os.setPieHoveredId(box.item.id)}
                       onMouseLeave={() => os.setPieHoveredId(null)}
                     >
-                      <div className={cn("max-w-full truncate leading-tight font-semibold text-white", compact ? "text-[10px]" : "text-xs")}>{box.item.name}</div>
+                      <div className={cn("max-w-full truncate leading-tight font-semibold text-ink", compact ? "text-[10px]" : "text-xs")}>{box.item.name}</div>
                       <div className={cn("mt-0.5 font-mono font-semibold tabular-nums", compact ? "text-[10px]" : "text-[11px]")} style={{ color: box.item.color }}>{pct}%</div>
                     </div>
                   )
@@ -437,12 +437,12 @@ export function CategoryBreakdown() {
               return (
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                   <div className="flex max-w-[54%] flex-col items-center">
-                    <span className="max-w-full truncate text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
+                    <span className="max-w-full truncate text-[10px] font-semibold tracking-wider text-ink-subtle uppercase">
                       {centerLabelText}
                     </span>
                     <span
                       data-testid="donut-center-value"
-                      className="mt-0.5 font-mono leading-tight font-semibold whitespace-nowrap text-white tabular-nums transition-[font-size] duration-150"
+                      className="mt-0.5 font-mono leading-tight font-semibold whitespace-nowrap text-ink tabular-nums transition-[font-size] duration-150"
                       style={{ fontSize: `${centerValuePx}px` }}
                     >
                       {centerValueText}
@@ -460,9 +460,9 @@ export function CategoryBreakdown() {
               )
             })() : null}
             {tooltip ? (
-              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-chrome/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
+              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-surface/95 p-2.5 text-xs shadow-2xl backdrop-blur-md" style={{ left: tooltip.x, top: tooltip.y }}>
                 <div className="mb-1 flex items-center justify-between gap-2 border-b border-subtle pb-1">
-                  <span className="flex items-center gap-1.5 font-medium text-white">
+                  <span className="flex items-center gap-1.5 font-medium text-ink">
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tooltip.item.color }} />
                     <span>{tooltip.item.name}</span>
                   </span>
@@ -470,13 +470,13 @@ export function CategoryBreakdown() {
                     {totalVal > 0 ? ((tooltip.item.value / totalVal) * 100).toFixed(1) : "0.0"}%
                   </span>
                 </div>
-                <div className="space-y-0.5 font-mono text-[11px] text-[#94a3b8] tabular-nums">
-                  <div className="flex justify-between gap-3"><span>Amount:</span><span className="text-white">{formatHkdInt(tooltip.item.value)}</span></div>
+                <div className="space-y-0.5 font-mono text-[11px] text-ink-secondary tabular-nums">
+                  <div className="flex justify-between gap-3"><span>Amount:</span><span className="text-ink">{formatHkdInt(tooltip.item.value)}</span></div>
                   {isExpense && tooltip.item.evaluation ? (
                     tooltip.item.evaluation.mode === "fixed" ? (
                       <div className="flex justify-between gap-3">
                         <span>Fixed Est.:</span>
-                        <span className="text-[#cbd5e1]">{formatHkdInt(tooltip.item.evaluation.effectiveFixed)}</span>
+                        <span className="text-ink-soft">{formatHkdInt(tooltip.item.evaluation.effectiveFixed)}</span>
                       </div>
                     ) : (
                       <>
@@ -499,7 +499,7 @@ export function CategoryBreakdown() {
                       <span>vs Monthly Avg:</span>
                       <span className={(() => {
                         const ratio = Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)
-                        return ratio >= 100 ? "text-accent-green" : ratio >= 80 ? "text-accent-amber" : "text-[#94a3b8]"
+                        return ratio >= 100 ? "text-accent-green" : ratio >= 80 ? "text-accent-amber" : "text-ink-secondary"
                       })()}>
                         {Math.round((tooltip.item.value / tooltip.item.monthlyAvg) * 100)}% of avg
                       </span>
@@ -512,9 +512,9 @@ export function CategoryBreakdown() {
           <div className="w-full space-y-2.5 border-t border-subtle/80 pt-3 text-xs">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[#94a3b8]">Month Total</span>
+                <span className="font-medium text-ink-secondary">Month Total</span>
                 <div className="flex items-center gap-1.5 whitespace-nowrap">
-                  <strong className="font-mono text-white tabular-nums">{formatHkdInt(totalVal)}</strong>
+                  <strong className="font-mono text-ink tabular-nums">{formatHkdInt(totalVal)}</strong>
                   {isExpense && proj.totalGoalExpense > 0 ? (
                     <span
                       className={cn(
@@ -540,7 +540,7 @@ export function CategoryBreakdown() {
                           ? "badge-green"
                           : pctAvg >= 80
                             ? "badge-amber"
-                            : "bg-elevated text-[#94a3b8]"
+                            : "bg-elevated text-ink-secondary"
                       )}
                     >
                       {pctAvg}%
@@ -551,16 +551,16 @@ export function CategoryBreakdown() {
               {isExpense ? (
                 <>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#64748b]">Target (Fixed + Goal)</span>
-                    <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(proj.totalGoalExpense)}</span>
+                    <span className="text-ink-subtle">Target (Fixed + Goal)</span>
+                    <span className="font-mono whitespace-nowrap text-ink-secondary tabular-nums">{formatHkdInt(proj.totalGoalExpense)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#64748b]">Max Cap (Fixed + Limit)</span>
-                    <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(proj.totalLimitExpense)}</span>
+                    <span className="text-ink-subtle">Max Cap (Fixed + Limit)</span>
+                    <span className="font-mono whitespace-nowrap text-ink-secondary tabular-nums">{formatHkdInt(proj.totalLimitExpense)}</span>
                   </div>
                   {isCurrentMonth ? (
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-[#64748b]">Est. EOM Pace</span>
+                      <span className="text-ink-subtle">Est. EOM Pace</span>
                       <span
                         className={cn(
                           "font-mono whitespace-nowrap tabular-nums",
@@ -578,8 +578,8 @@ export function CategoryBreakdown() {
                 </>
               ) : totalAvg > 0 ? (
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-[#64748b]">Monthly Avg</span>
-                  <span className="font-mono whitespace-nowrap text-[#94a3b8] tabular-nums">{formatHkdInt(totalAvg)}</span>
+                  <span className="text-ink-subtle">Monthly Avg</span>
+                  <span className="font-mono whitespace-nowrap text-ink-secondary tabular-nums">{formatHkdInt(totalAvg)}</span>
                 </div>
               ) : null}
             </div>
@@ -677,7 +677,7 @@ export function CategoryBreakdown() {
                           tabIndex={-1}
                           aria-label={`Drag to reorder ${item.name}`}
                           title="Drag to reorder"
-                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-[#94a3b8] active:cursor-grabbing"
+                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-ink-secondary active:cursor-grabbing"
                           onClick={(event) => event.stopPropagation()}
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
@@ -694,7 +694,7 @@ export function CategoryBreakdown() {
                           className={cn(
                             "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors",
                             isHidden
-                              ? "border-subtle bg-elevated text-[#64748b] hover:text-white"
+                              ? "border-subtle bg-elevated text-ink-subtle hover:text-ink"
                               : "border-accent-green/40 bg-accent-green/10 text-accent-green hover:bg-accent-green/20"
                           )}
                           onMouseDown={(event) => event.stopPropagation()}
@@ -711,13 +711,13 @@ export function CategoryBreakdown() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className={cn("truncate text-xs font-semibold text-white", isHidden && "line-through")}>{item.name}</span>
+                          <span className={cn("truncate text-xs font-semibold text-ink", isHidden && "line-through")}>{item.name}</span>
                           {isExpense && isFixed ? (
-                            <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] font-medium text-[#94a3b8]">
+                            <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] font-medium text-ink-secondary">
                               Fixed
                             </span>
                           ) : isExpense && isCrit ? (
-                            <span title="Over limit" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_7px_rgba(240,113,120,0.85)]">
+                            <span title="Over limit" className="inline-flex shrink-0 items-center justify-center text-accent-red drop-shadow-[0_0_6px_color-mix(in_srgb,var(--accent-red)_60%,transparent)]">
                               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
                             </span>
                           ) : isExpense && isWarn ? (
@@ -726,7 +726,7 @@ export function CategoryBreakdown() {
                             </span>
                           ) : null}
                           {!editing ? (
-                            <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-[#94a3b8]")}>{isSelected ? "open →" : "select"}</span>
+                            <span className={cn("pie-leg-cancel-hint shrink-0 font-mono text-[9px]", isSelected ? "font-semibold text-accent-orange" : "text-ink-secondary")}>{isSelected ? "open →" : "select"}</span>
                           ) : null}
                         </div>
                       </div>
@@ -736,16 +736,16 @@ export function CategoryBreakdown() {
                         !isFixed && ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
                           <span className={cn(
                             "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                            isCrit ? "badge-red" : isWarn ? "badge-amber" : item.value > 0 ? "badge-green" : "bg-elevated text-[#64748b]"
+                            isCrit ? "badge-red" : isWarn ? "badge-amber" : item.value > 0 ? "badge-green" : "bg-elevated text-ink-subtle"
                           )}>{ev.ratioPct}%</span>
                         ) : null
                       ) : (
                         <span className={cn(
                           "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                          incomeRatio >= 100 ? "badge-green" : incomeRatio >= 80 ? "badge-amber" : "bg-elevated text-[#64748b]"
+                          incomeRatio >= 100 ? "badge-green" : incomeRatio >= 80 ? "badge-amber" : "bg-elevated text-ink-subtle"
                         )}>{incomeRatio}%</span>
                       )}
-                      <span className="whitespace-nowrap text-xs font-semibold text-white">
+                      <span className="whitespace-nowrap text-xs font-semibold text-ink">
                         {formatHkdInt(item.value)}
                       </span>
                     </div>
@@ -764,17 +764,17 @@ export function CategoryBreakdown() {
                     {isExpense && ev?.goalMarkerPct !== null && ev?.goalMarkerPct !== undefined ? (
                       <span
                         title={`Goal: ${formatHkdInt(ev.goal ?? 0)}`}
-                        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white/80"
+                        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-ink/80"
                         style={{ left: `${ev.goalMarkerPct.toFixed(1)}%` }}
                       />
                     ) : null}
                   </div>
                   {isExpense ? (
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono text-[10px] text-[#64748b] tabular-nums">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono text-[10px] text-ink-subtle tabular-nums">
                       <span
                         className={cn(
                           "flex flex-wrap items-center gap-x-1.5 gap-y-0.5",
-                          isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-[#64748b]"
+                          isCrit ? "text-accent-red" : isWarn ? "text-accent-amber" : "text-ink-subtle"
                         )}
                       >
                         <span className="whitespace-nowrap">{subLeftText}</span>
@@ -796,11 +796,11 @@ export function CategoryBreakdown() {
                           Set goal
                         </button>
                       ) : rightMetaLabel ? (
-                        <span className="ml-auto shrink-0 whitespace-nowrap text-[#64748b]">{rightMetaLabel}</span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-ink-subtle">{rightMetaLabel}</span>
                       ) : null}
                     </div>
                   ) : item.monthlyAvg > 0 ? (
-                    <div className="mt-2 flex items-center justify-end font-mono text-[10px] text-[#64748b] tabular-nums">
+                    <div className="mt-2 flex items-center justify-end font-mono text-[10px] text-ink-subtle tabular-nums">
                       <span>Avg {formatHkdInt(item.monthlyAvg)}</span>
                     </div>
                   ) : null}
@@ -813,7 +813,7 @@ export function CategoryBreakdown() {
       {editing || hasExtraHidden ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
-            <span className="text-[#64748b]">
+            <span className="text-ink-subtle">
               Toggle visibility · drag cards to reorder · at least one stays visible
             </span>
           ) : (

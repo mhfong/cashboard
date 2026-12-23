@@ -9,11 +9,13 @@ import {
   Eye,
   EyeClosed,
   LayoutDashboard,
+  Moon,
   ReceiptText,
   Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   TrendingUp,
   Undo2,
   Wallet,
@@ -71,7 +73,7 @@ function CommandPalettePanel({
 }) {
   const os = useOs()
   const navigate = useNavigate()
-  const { aura, setAuraTheme } = useAppearance()
+  const { mode, aura, toggleColorMode, setAuraTheme } = useAppearance()
   const { openEdit } = useTransactionActions()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
@@ -160,6 +162,20 @@ function CommandPalettePanel({
         onSelect: () => {
           navigate("/dashboard")
           os.setBudgetModal({})
+        },
+      },
+      {
+        id: "act-mode",
+        group: "Quick Actions",
+        title: mode === "light" ? "Switch to Slate Obsidian (Dark)" : "Switch to Platinum Gold (Light)",
+        subtitle: mode === "light" ? "Return to cool-slate dark surfaces" : "Brushed platinum, silver & champagne gold",
+        keywords: "theme light dark platinum silver gold mode appearance",
+        rightBadge: mode === "light" ? "Dark" : "Light",
+        rightClass: "badge-gold",
+        icon: mode === "light" ? <Moon className="h-4 w-4 text-accent-orange" /> : <Sun className="h-4 w-4 text-accent-orange" />,
+        onSelect: () => {
+          toggleColorMode()
+          os.toast("Surface Theme Updated", mode === "light" ? "Slate Obsidian (Dark)" : "Platinum Gold (Light)", "badge-gold")
         },
       },
       {
@@ -257,7 +273,7 @@ function CommandPalettePanel({
         keywords: "go settings profile password appearance theme logout",
         rightBadge: "OS",
         rightClass: "badge-slate",
-        icon: <Settings className="h-4 w-4 text-[#94a3b8]" />,
+        icon: <Settings className="h-4 w-4 text-ink-secondary" />,
         onSelect: () => {
           os.resetPageFilters()
           navigate("/settings")
@@ -326,7 +342,7 @@ function CommandPalettePanel({
     })
 
     return [...actions, ...pages, ...cards, ...categories, ...recentTxs]
-  }, [aura, navigate, openEdit, os, setAuraTheme])
+  }, [aura, mode, navigate, openEdit, os, setAuraTheme, toggleColorMode])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -428,12 +444,12 @@ function CommandPalettePanel({
                   setActiveIndex(0)
                 }}
                 onKeyDown={onInputKeyDown}
-                className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder-[#7c8ea6] placeholder:text-xs focus:outline-none sm:text-[13px] sm:placeholder:text-[13px]"
+                className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder-ink-muted placeholder:text-xs focus:outline-none sm:text-[13px] sm:placeholder:text-[13px]"
               />
               <button
                 type="button"
                 onClick={onClose}
-                className="cursor-pointer rounded border border-subtle bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-[#94a3b8] hover:border-strong hover:text-white"
+                className="cursor-pointer rounded border border-subtle bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary hover:border-strong hover:text-ink"
               >
                 ESC
               </button>
@@ -441,13 +457,13 @@ function CommandPalettePanel({
 
             <div ref={listRef} className="max-h-[58vh] overflow-y-auto p-2">
               {grouped.length === 0 ? (
-                <div className="py-10 text-center font-mono text-xs text-[#7c8ea6]">
+                <div className="py-10 text-center font-mono text-xs text-ink-muted">
                   No commands or transactions match &ldquo;{query.trim()}&rdquo;
                 </div>
               ) : (
                 grouped.map((grp) => (
                   <div key={grp.name} className="mb-2 last:mb-0">
-                    <div className="px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
+                    <div className="px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wider text-ink-subtle uppercase">
                       {grp.name}
                     </div>
                     <div className="space-y-0.5">
@@ -466,8 +482,8 @@ function CommandPalettePanel({
                             className={cn(
                               "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors",
                               isSelected
-                                ? "bg-elevated text-white ring-1 ring-white/[0.08]"
-                                : "text-[#cbd5e1] hover:bg-elevated/50"
+                                ? "bg-elevated text-ink ring-1 ring-ink/[0.08]"
+                                : "text-ink-soft hover:bg-elevated/50"
                             )}
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
@@ -475,11 +491,11 @@ function CommandPalettePanel({
                                 {item.icon}
                               </span>
                               <div className="min-w-0">
-                                <div className="truncate text-xs font-medium text-white">
+                                <div className="truncate text-xs font-medium text-ink">
                                   {item.title}
                                 </div>
                                 {item.subtitle ? (
-                                  <div className="truncate text-[11px] text-[#7c8ea6]">
+                                  <div className="truncate text-[11px] text-ink-muted">
                                     {item.subtitle}
                                   </div>
                                 ) : null}
@@ -504,16 +520,16 @@ function CommandPalettePanel({
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-subtle/80 bg-chrome/60 px-4 py-2 font-mono text-[10px] text-[#64748b]">
+            <div className="flex items-center justify-between border-t border-subtle/80 bg-chrome/60 px-4 py-2 font-mono text-[10px] text-ink-subtle">
               <div className="flex items-center gap-3">
                 <span>
-                  <kbd className="rounded border border-subtle bg-elevated px-1 py-0.2 text-[#cbd5e1]">↑↓</kbd> Navigate
+                  <kbd className="rounded border border-subtle bg-elevated px-1 py-0.2 text-ink-soft">↑↓</kbd> Navigate
                 </span>
                 <span>
-                  <kbd className="rounded border border-subtle bg-elevated px-1 py-0.2 text-[#cbd5e1]">↵</kbd> Select
+                  <kbd className="rounded border border-subtle bg-elevated px-1 py-0.2 text-ink-soft">↵</kbd> Select
                 </span>
               </div>
-              <span className="text-[#94a3b8]">CashBoard Command OS</span>
+              <span className="text-ink-secondary">CashBoard Command OS</span>
             </div>
     </motion.div>
   )

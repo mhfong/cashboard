@@ -17,8 +17,8 @@ export function AlignedReminderBanner({
   const isDashboard = variant === "dashboard"
 
   const shellCls = isCritical
-    ? "bg-[#f07178]/[0.10] border-[#f07178]/45 threshold-row-crit"
-    : "bg-[#68d391]/[0.07] border-[#68d391]/30"
+    ? "bg-accent-red/[0.09] border-accent-red/40 threshold-row-crit"
+    : "bg-accent-green/[0.07] border-accent-green/30"
   const iconCls = isCritical ? "badge-red" : "badge-green"
   const statusBadgeCls = isCritical ? "badge-red" : "badge-green"
   const statusDetail = res.statusLabel.split("·")[1]?.trim() ?? ""
@@ -70,49 +70,49 @@ export function AlignedReminderBanner({
                 {isCritical ? "CRITICAL" : "HEALTHY"}
               </span>
               {statusDetail ? (
-                <span className="font-mono text-[11px] font-medium text-[#cbd5e1]">{statusDetail}</span>
+                <span className="font-mono text-[11px] font-medium text-ink-soft">{statusDetail}</span>
               ) : null}
-              <span className="font-mono text-[10px] tracking-wider text-[#64748b] uppercase">· Next Card Due</span>
+              <span className="font-mono text-[10px] tracking-wider text-ink-subtle uppercase">· Next Card Due</span>
             </div>
             {nextCard ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-sm font-semibold tracking-tight text-white sm:text-base">{nextCard.name}</span>
+                <span className="text-sm font-semibold tracking-tight text-ink sm:text-base">{nextCard.name}</span>
                 <span className={cn("rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold", statusBadgeCls)}>
                   {dueCountdown}
                 </span>
-                <span className="font-mono text-[11px] text-[#94a3b8]">Due {nextCard.dueDate}</span>
+                <span className="font-mono text-[11px] text-ink-secondary">Due {nextCard.dueDate}</span>
               </div>
             ) : (
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-sm font-semibold tracking-tight text-white sm:text-base">All Credit Cards Settled</span>
-                <span className="font-mono text-[11px] text-[#94a3b8]">No statements currently due</span>
+                <span className="text-sm font-semibold tracking-tight text-ink sm:text-base">All Credit Cards Settled</span>
+                <span className="font-mono text-[11px] text-ink-secondary">No statements currently due</span>
               </div>
             )}
           </div>
         </div>
       </div>
       {isDashboard ? null : (
-        <div className="grid grid-cols-2 gap-3 border-t border-white/[0.07] pt-3 font-mono tabular-nums sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle/80">
+        <div className="grid grid-cols-2 gap-3 border-t border-subtle/80 pt-3 font-mono tabular-nums sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle/80">
           <div className="sm:pr-4">
-            <div className="text-[10px] tracking-wider text-[#64748b] uppercase">Latest Due</div>
+            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Latest Due</div>
             <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.dueAmt > 0 ? "text-accent-red" : "text-accent-green")}>
               {formatHkdInt(res.dueAmt)}
             </div>
-            <div className="mt-0.5 truncate text-[10px] text-[#94a3b8]">
+            <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
               {nextCard ? `${nextCard.name} · ${nextCard.dueDate}` : "No upcoming due"}
             </div>
           </div>
           <div className="sm:px-4">
-            <div className="text-[10px] tracking-wider text-[#64748b] uppercase">Total Due</div>
+            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Total Due</div>
             <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.totalUnpaidDue > 0 ? "text-accent-red" : "text-accent-green")}>{formatHkdInt(res.totalUnpaidDue)}</div>
-            <div className="mt-0.5 truncate text-[10px] text-[#94a3b8]">
+            <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
               {res.unpaidCards.length} {res.unpaidCards.length === 1 ? "unpaid card" : "unpaid cards"}
             </div>
           </div>
           <div className="col-span-2 border-t border-subtle/60 pt-2.5 sm:col-span-1 sm:border-t-0 sm:pt-0 sm:pl-4">
-            <div className="text-[10px] tracking-wider text-[#64748b] uppercase">Max Possible Cash</div>
+            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Max Possible Cash</div>
             <div className="mt-0.5 text-sm font-semibold text-accent-green sm:text-[15px]">{formatHkdInt(res.effectiveCash)}</div>
-            <div title={cashSubTitle} className="mt-0.5 truncate text-[10px] text-[#94a3b8]">{cashSub}</div>
+            <div title={cashSubTitle} className="mt-0.5 truncate text-[10px] text-ink-secondary">{cashSub}</div>
           </div>
         </div>
       )}

@@ -73,14 +73,14 @@ export function DisabledPreviewTooltip({
       style={pos ? { left: pos.left, top: pos.top, bottom: pos.bottom, width: WIDTH } : { width: WIDTH }}
       className="pointer-events-none fixed z-[60] max-w-[calc(100vw-24px)] rounded-xl border border-strong bg-surface p-2.5 shadow-2xl"
     >
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-amber" />
         <span>{heading}</span>
       </div>
-      <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-[#cbd5e1]">
+      <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-ink-soft">
         {reasons.map((reason) => (
           <li key={reason} className="flex items-start gap-1.5">
-            <span className="text-[#64748b]">•</span>
+            <span className="text-ink-subtle">•</span>
             <span>{reason}</span>
           </li>
         ))}

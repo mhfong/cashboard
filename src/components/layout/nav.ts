@@ -29,7 +29,7 @@ export const TONE_CLASS: Record<NavTone, string> = {
   blue: "text-accent-blue bg-accent-blue",
   amber: "text-accent-amber bg-accent-amber",
   green: "text-accent-green bg-accent-green",
-  slate: "text-[#94a3b8] bg-[#94a3b8]",
+  slate: "text-ink-secondary bg-accent-slate",
 }
 
 export const NAV_TONE_VARS: Record<NavTone, CSSProperties> = {

@@ -15,7 +15,7 @@ function RequireSession({ children }: { children: ReactNode }) {
   if (!supabaseEnabled) return children
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-[#94a3b8]">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-secondary">
         Loading…
       </div>
     )

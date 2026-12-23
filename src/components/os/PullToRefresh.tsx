@@ -170,8 +170,8 @@ export function PullToRefresh({
         className={cn(
           "flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-medium shadow-xl backdrop-blur-md transition-colors",
           ready || refreshing
-            ? "border-[#68d391]/45 bg-[#161922]/95 text-accent-green"
-            : "border-strong bg-[#161922]/95 text-[#cbd5e1]"
+            ? "border-accent-green/45 bg-surface/95 text-accent-green"
+            : "border-strong bg-surface/95 text-ink-soft"
         )}
       >
         <svg

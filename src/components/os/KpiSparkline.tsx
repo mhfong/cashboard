@@ -54,10 +54,10 @@ export function KpiSparkline({
         stroke={color}
         strokeWidth="1.85"
         strokeLinecap="round"
-        style={{ filter: `drop-shadow(0 2px 5px ${color}66)` }}
+        style={{ filter: `drop-shadow(0 2px 5px color-mix(in srgb, ${color} 40%, transparent))` }}
       />
       <circle cx={geom.last.x} cy={geom.last.y} r="4.6" fill={color} fillOpacity="0.22" />
-      <circle cx={geom.last.x} cy={geom.last.y} r="2.1" fill="#16181d" stroke={color} strokeWidth="1.7" />
+      <circle cx={geom.last.x} cy={geom.last.y} r="2.1" fill="var(--bg-surface)" stroke={color} strokeWidth="1.7" />
     </svg>
   )
 }

@@ -115,7 +115,7 @@ export function DatePickerField({
         <button
           type="button"
           aria-label="Previous Month"
-          className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-white hover:border-strong"
+          className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink hover:border-strong"
           onClick={() => {
             const d = new Date(viewYear, viewMonth - 1, 1)
             setViewYear(d.getFullYear())
@@ -124,11 +124,11 @@ export function DatePickerField({
         >
           ‹
         </button>
-        <span className="font-semibold text-white">{formatMonthYear(viewYear, viewMonth)}</span>
+        <span className="font-semibold text-ink">{formatMonthYear(viewYear, viewMonth)}</span>
         <button
           type="button"
           aria-label="Next Month"
-          className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-white hover:border-strong"
+          className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink hover:border-strong"
           onClick={() => {
             const d = new Date(viewYear, viewMonth + 1, 1)
             setViewYear(d.getFullYear())
@@ -138,7 +138,7 @@ export function DatePickerField({
           ›
         </button>
       </div>
-      <div className="grid grid-cols-7 text-center font-mono text-[10px] tracking-wider text-[#64748b] uppercase">
+      <div className="grid grid-cols-7 text-center font-mono text-[10px] tracking-wider text-ink-subtle uppercase">
         {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
           <div key={d}>{d}</div>
         ))}
@@ -160,10 +160,10 @@ export function DatePickerField({
               className={cn(
                 "h-8 cursor-pointer rounded-md transition-colors",
                 isSelected
-                  ? "bg-accent-orange font-semibold text-[#13151a] shadow-[0_0_10px_rgba(229,153,96,0.3)]"
+                  ? "btn-premium-cta font-semibold"
                   : isToday
                     ? "text-accent-blue hover:bg-elevated"
-                    : "text-[#94a3b8] hover:bg-elevated hover:text-white"
+                    : "text-ink-secondary hover:bg-elevated hover:text-ink"
               )}
             >
               {day}
@@ -187,7 +187,7 @@ export function DatePickerField({
   ) : null
 
   return (
-    <label className="mb-1 block font-medium text-[#94a3b8]">
+    <label className="mb-1 block font-medium text-ink-secondary">
       Date
       <div ref={wrapRef} className="relative mt-1 flex items-center rounded-lg border border-subtle bg-canvas focus-within:border-strong">
         <input
@@ -207,7 +207,7 @@ export function DatePickerField({
               setViewMonth(dt.getMonth())
             }
           }}
-          className="w-full bg-transparent py-2 pr-8 pl-3 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none"
+          className="w-full bg-transparent py-2 pr-8 pl-3 font-mono text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:outline-none"
         />
         <button
           type="button"

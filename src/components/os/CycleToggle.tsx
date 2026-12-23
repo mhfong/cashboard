@@ -46,13 +46,13 @@ export function CycleToggle<T extends string>({
           layoutId={`cycle-pill-${pillId}`}
           aria-hidden="true"
           transition={reduce ? { duration: 0.1 } : { type: "spring", stiffness: 520, damping: 36, mass: 0.7 }}
-          className="absolute inset-0 rounded-md bg-elevated shadow-xs"
+          className="cycle-pill absolute inset-0 rounded-md shadow-xs"
         />
       ) : null}
       <span
         className={cn(
           "relative z-10 transition-colors duration-150",
-          active ? (option.toneClass ?? "font-semibold text-white") : "text-[#64748b]"
+          active ? (option.toneClass ?? "font-semibold text-ink") : "text-ink-subtle"
         )}
       >
         {option.label}
@@ -71,7 +71,7 @@ export function CycleToggle<T extends string>({
         )}
       >
         {prefix ? (
-          <span className="px-1.5 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">{prefix}</span>
+          <span className="px-1.5 font-mono text-[10px] tracking-wider text-ink-subtle uppercase">{prefix}</span>
         ) : null}
         {options.map((option) => {
           const active = option.value === current.value
@@ -82,7 +82,7 @@ export function CycleToggle<T extends string>({
               aria-pressed={active}
               title={title ?? `Switch to ${option.label}`}
               onClick={() => onChange(option.value)}
-              className="relative cursor-pointer rounded-md px-2 py-1 text-center whitespace-nowrap hover:text-white"
+              className="relative cursor-pointer rounded-md px-2 py-1 text-center whitespace-nowrap hover:text-ink"
             >
               {renderOptionContent(option, active)}
             </button>
@@ -104,7 +104,7 @@ export function CycleToggle<T extends string>({
       )}
     >
       {prefix ? (
-        <span className="px-1.5 font-mono text-[10px] tracking-wider text-[#64748b] uppercase">{prefix}</span>
+        <span className="px-1.5 font-mono text-[10px] tracking-wider text-ink-subtle uppercase">{prefix}</span>
       ) : null}
       {options.map((option) => {
         const active = option.value === current.value

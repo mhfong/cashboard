@@ -35,16 +35,16 @@ export function PendingConfirmationsCard({
           <span
             className={cn(
               "h-2 w-2 shrink-0 rounded-full",
-              items.length > 0 ? "bg-accent-amber" : "bg-[#64748b]"
+              items.length > 0 ? "bg-accent-amber" : "bg-ink-subtle"
             )}
           />
-          <h2 className="truncate text-sm font-semibold text-white sm:text-base">Pending to Confirm</h2>
+          <h2 className="truncate text-sm font-semibold text-ink sm:text-base">Pending to Confirm</h2>
           <span
             className={cn(
               "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold",
               items.length > 0
                 ? "badge-amber"
-                : "border border-subtle bg-canvas text-[#64748b]"
+                : "border border-subtle bg-canvas text-ink-subtle"
             )}
           >
             {items.length}
@@ -60,7 +60,7 @@ export function PendingConfirmationsCard({
               Confirm All ({items.length})
             </button>
           ) : items.length === 0 ? (
-            <span className="font-mono text-[11px] text-[#64748b]">No pending transactions</span>
+            <span className="font-mono text-[11px] text-ink-subtle">No pending transactions</span>
           ) : null}
           {onRefresh ? (
             <button
@@ -69,7 +69,7 @@ export function PendingConfirmationsCard({
               aria-label="Sync pending inbox"
               disabled={refreshing}
               onClick={onRefresh}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-canvas text-[#94a3b8] transition-colors hover:border-strong hover:text-white disabled:opacity-50"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-canvas text-ink-secondary transition-colors hover:border-strong hover:text-ink disabled:opacity-50"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
             </button>
@@ -108,7 +108,7 @@ export function PendingConfirmationsCard({
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-xs font-medium text-white sm:text-[13px]">{item.description}</span>
+                      <span className="truncate text-xs font-medium text-ink sm:text-[13px]">{item.description}</span>
                       <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold", ruleTone)}>
                         {item.ruleBadge}
                       </span>
@@ -121,7 +121,7 @@ export function PendingConfirmationsCard({
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#64748b]">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
                       <span className="tabular-nums">{item.date}</span>
                       {timeLabel ? (
                         <>
@@ -158,7 +158,7 @@ export function PendingConfirmationsCard({
                       type="button"
                       title="Edit before confirming"
                       aria-label={`Edit ${item.description}`}
-                      className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#94a3b8] hover:border-strong hover:text-white"
+                      className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-ink-secondary hover:border-strong hover:text-ink"
                       onClick={() => onEdit(item)}
                     >
                       Edit
@@ -167,7 +167,7 @@ export function PendingConfirmationsCard({
                       type="button"
                       title={isRemote ? "Dismiss" : "Skip this month"}
                       aria-label={`Dismiss ${item.description}`}
-                      className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-[#64748b] hover:border-accent-red/50 hover:text-accent-red"
+                      className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-ink-subtle hover:border-accent-red/50 hover:text-accent-red"
                       onClick={() => onDismiss(item)}
                     >
                       ✕
