@@ -127,7 +127,7 @@ describe("CashBoard shell", () => {
     const mix = screen.getByLabelText("Net Balance mix")
     expect(within(mix).getByText("Net Balance")).toBeInTheDocument()
     const netAmount = within(mix).getByText("HK$ 459,100")
-    expect(netAmount).toHaveClass("text-white")
+    expect(netAmount).toHaveClass("text-ink")
     expect(netAmount).not.toHaveClass("text-accent-green")
     expect(within(mix).getByText("Cash")).toBeInTheDocument()
     expect(within(mix).getByText("Investment")).toBeInTheDocument()
@@ -1595,10 +1595,12 @@ describe("CashBoard shell", () => {
       fireEvent.touchEnd(window)
       expect(sidebar.className).toContain("-translate-x-full")
 
-      // Left-edge swipe right opens the sidebar
+      // Left-edge swipe right tracks finger position and opens the sidebar on release
       fireEvent.touchStart(window, { touches: [{ clientX: 14, clientY: 200 }] })
-      fireEvent.touchMove(window, { touches: [{ clientX: 90, clientY: 206 }] })
+      fireEvent.touchMove(window, { touches: [{ clientX: 134, clientY: 206 }] })
+      expect(sidebar.style.transform).toBe("translateX(-120px)")
       fireEvent.touchEnd(window)
+      expect(sidebar.style.transform).toBe("")
       expect(sidebar.className).toContain("translate-x-0")
       expect(sidebar.className).not.toContain("-translate-x-full")
 

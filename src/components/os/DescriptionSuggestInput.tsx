@@ -175,12 +175,12 @@ export function DescriptionSuggestInput({
             )}
           >
             <span className="min-w-0">
-              <span className="block truncate text-xs font-medium text-white">{item.description}</span>
+              <span className="block truncate text-xs font-medium text-ink">{item.description}</span>
               {detail ? (
-                <span className="block truncate font-mono text-[10px] text-[#94a3b8]">{detail}</span>
+                <span className="block truncate font-mono text-[10px] text-ink-secondary">{detail}</span>
               ) : null}
             </span>
-            <span className="shrink-0 font-mono text-[10px] whitespace-nowrap text-[#94a3b8] tabular-nums">
+            <span className="shrink-0 font-mono text-[10px] whitespace-nowrap text-ink-secondary tabular-nums">
               {item.count} {item.count === 1 ? "time" : "times"}
             </span>
           </button>
@@ -190,7 +190,7 @@ export function DescriptionSuggestInput({
   ) : null
 
   return (
-    <label className="mb-1 block font-medium text-[#94a3b8]">
+    <label className="mb-1 block font-medium text-ink-secondary">
       Description
       <input
         ref={inputRef}
@@ -224,7 +224,7 @@ export function DescriptionSuggestInput({
             setHighlightIdx(-1)
           }
         }}
-        className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none"
+        className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:border-strong focus:outline-none"
       />
       {menuElement && typeof document !== "undefined" ? createPortal(menuElement, document.body) : null}
     </label>

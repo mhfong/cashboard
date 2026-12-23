@@ -201,18 +201,18 @@ export function ComboChart({
     <section className="init-reveal saas-card card-tone-orange p-3.5 sm:p-5" style={{ animationDelay: "0.38s" }}>
       <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-4 lg:flex-row lg:items-center">
         <div>
-          <h2 className="text-sm font-semibold text-white">Monthly Income vs. Expense</h2>
+          <h2 className="text-sm font-semibold text-ink">Monthly Income vs. Expense</h2>
           {layout.goalY !== null || (layout.limitY !== null && layout.limitY !== layout.goalY) || (showForecast && futureData.length > 0) ? (
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-ink-secondary">
               {layout.goalY !== null && goalExpense ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 border-t-[1.5px] border-dashed border-[#e59960]" />
+                  <span className="w-3.5 border-t-[1.5px] border-dashed border-accent-orange" />
                   <span>Goal {formatHkdInt(goalExpense)}</span>
                 </span>
               ) : null}
               {layout.limitY !== null && layout.limitY !== layout.goalY && limitExpense ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 border-t-[1.5px] border-dashed border-[#f07178]" />
+                  <span className="w-3.5 border-t-[1.5px] border-dashed border-accent-red" />
                   <span>Limit {formatHkdInt(limitExpense)}</span>
                 </span>
               ) : null}
@@ -238,14 +238,14 @@ export function ComboChart({
           />
           <button
             type="button"
-            className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-white", !showBars && "opacity-40")}
+            className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-ink", !showBars && "opacity-40")}
             onClick={onToggleBars}
           >
             <span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Expense
           </button>
           <button
             type="button"
-            className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-white", !showLine && "opacity-40")}
+            className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-ink", !showLine && "opacity-40")}
             onClick={onToggleLine}
           >
             <span className="h-0.5 w-3 bg-accent-green" />Income
@@ -255,14 +255,14 @@ export function ComboChart({
       <div ref={containerRef} className="relative mt-4 w-full select-none">
         {xAxis.yearRuns.length > 0 ? (
           <div className="mb-1 flex items-center gap-1.5 sm:gap-2">
-            <div className="w-8 shrink-0 text-right font-mono text-[9px] text-[#64748b] uppercase sm:w-11 sm:text-[10px]">Year</div>
+            <div className="w-8 shrink-0 text-right font-mono text-[9px] text-ink-subtle uppercase sm:w-11 sm:text-[10px]">Year</div>
             <div className="flex min-w-0 flex-1 items-center">
               {xAxis.yearRuns.map((run, idx) => (
                 <div
                   key={`${run.year}-${run.startIndex}`}
                   style={{ width: `${(run.count / Math.max(1, data.length)) * 100}%` }}
                   className={cn(
-                    "truncate font-mono text-[10px] font-semibold leading-none text-[#94a3b8] sm:text-[11px]",
+                    "truncate font-mono text-[10px] font-semibold leading-none text-ink-secondary sm:text-[11px]",
                     idx > 0 && "border-l border-subtle pl-1.5"
                   )}
                 >
@@ -281,7 +281,7 @@ export function ComboChart({
                 <span
                   key={v}
                   style={{ top: `${topPct}%` }}
-                  className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none whitespace-nowrap text-[#64748b] tabular-nums sm:text-[11px]"
+                  className="absolute right-0 -translate-y-1/2 font-mono text-[10px] leading-none whitespace-nowrap text-ink-subtle tabular-nums sm:text-[11px]"
                 >
                   {formatChartAxisTick(v)}
                 </span>
@@ -293,14 +293,14 @@ export function ComboChart({
               <svg className="h-full w-full overflow-visible" viewBox={`0 0 ${PLOT_W} ${SVG_H}`} preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="cbExpGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f07178" stopOpacity="0.92" />
-                    <stop offset="55%" stopColor="#e879a8" stopOpacity="0.48" />
-                    <stop offset="100%" stopColor="#f07178" stopOpacity="0.2" />
+                    <stop offset="0%" stopColor="var(--accent-red)" stopOpacity="0.88" />
+                    <stop offset="55%" stopColor="var(--accent-pink)" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="var(--accent-red)" stopOpacity="0.2" />
                   </linearGradient>
                   <linearGradient id="cbIncArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#68d391" stopOpacity="0.28" />
-                    <stop offset="65%" stopColor="#56d4c8" stopOpacity="0.08" />
-                    <stop offset="100%" stopColor="#68d391" stopOpacity="0" />
+                    <stop offset="0%" stopColor="var(--accent-green)" stopOpacity="0.24" />
+                    <stop offset="65%" stopColor="var(--accent-cyan)" stopOpacity="0.07" />
+                    <stop offset="100%" stopColor="var(--accent-green)" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 {axis.ticks.map((v, idx) => {
@@ -312,7 +312,7 @@ export function ComboChart({
                       y1={y}
                       x2={PLOT_W}
                       y2={y}
-                      stroke="#282c37"
+                      stroke="var(--border-subtle)"
                       strokeDasharray={idx < axis.ticks.length - 1 ? "3 3" : undefined}
                     />
                   )
@@ -323,8 +323,8 @@ export function ComboChart({
                     y1={layout.goalY}
                     x2={PLOT_W}
                     y2={layout.goalY}
-                    stroke="#e59960"
-                    strokeOpacity="0.55"
+                    stroke="var(--accent-orange)"
+                    strokeOpacity="0.6"
                     strokeWidth="1.2"
                     strokeDasharray="4 4"
                   />
@@ -335,8 +335,8 @@ export function ComboChart({
                     y1={layout.limitY}
                     x2={PLOT_W}
                     y2={layout.limitY}
-                    stroke="#f07178"
-                    strokeOpacity="0.45"
+                    stroke="var(--accent-red)"
+                    strokeOpacity="0.5"
                     strokeWidth="1.2"
                     strokeDasharray="3 4"
                   />
@@ -349,8 +349,8 @@ export function ComboChart({
                     width={layout.currentOverlayPt.barW}
                     height={layout.currentOverlayPt.expH}
                     rx="4"
-                    fill="rgba(240, 113, 120, 0.14)"
-                    stroke="#f07178"
+                    fill="color-mix(in srgb, var(--accent-red) 14%, transparent)"
+                    stroke="var(--accent-red)"
                     strokeWidth={1}
                     strokeDasharray="3 3"
                   />
@@ -367,8 +367,8 @@ export function ComboChart({
                           width={pt.barW}
                           height={pt.expH}
                           rx="4"
-                          fill={pt.isForecast ? "rgba(240, 113, 120, 0.14)" : "url(#cbExpGrad)"}
-                          stroke={selected ? "#e59960" : "#f07178"}
+                          fill={pt.isForecast ? "color-mix(in srgb, var(--accent-red) 14%, transparent)" : "url(#cbExpGrad)"}
+                          stroke={selected ? "var(--accent-orange)" : "var(--accent-red)"}
                           strokeWidth={selected ? 2 : 1}
                           strokeDasharray={pt.isForecast ? "3 3" : undefined}
                           style={{ animationDelay: `${idx * 30}ms` }}
@@ -383,13 +383,13 @@ export function ComboChart({
                       className="svg-draw-line"
                       d={layout.curve}
                       fill="none"
-                      stroke="#68d391"
+                      stroke="var(--accent-green)"
                       strokeWidth="2.6"
                       strokeLinecap="round"
-                      style={{ filter: "drop-shadow(0 3px 8px rgba(104, 211, 145, 0.42))" }}
+                      style={{ filter: "drop-shadow(0 3px 8px color-mix(in srgb, var(--accent-green) 36%, transparent))" }}
                     />
                     {layout.forecastCurve ? (
-                      <path d={layout.forecastCurve} fill="none" stroke="#68d391" strokeOpacity="0.7" strokeWidth="2.2" strokeDasharray="4 4" strokeLinecap="round" />
+                      <path d={layout.forecastCurve} fill="none" stroke="var(--accent-green)" strokeOpacity="0.72" strokeWidth="2.2" strokeDasharray="4 4" strokeLinecap="round" />
                     ) : null}
                     {layout.currentOverlayPt ? (
                       <circle
@@ -397,8 +397,8 @@ export function ComboChart({
                         cx={layout.currentOverlayPt.x}
                         cy={layout.currentOverlayPt.y}
                         r="3.2"
-                        fill="#16181d"
-                        stroke="#68d391"
+                        fill="var(--bg-surface)"
+                        stroke="var(--accent-green)"
                         strokeOpacity={0.75}
                         strokeWidth="2"
                       />
@@ -408,14 +408,14 @@ export function ComboChart({
                       return (
                         <g key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-dot`}>
                           {isBonus ? (
-                            <circle cx={pt.x} cy={pt.y} r="7" fill="#f5c542" fillOpacity="0.22" />
+                            <circle cx={pt.x} cy={pt.y} r="7" fill="var(--accent-gold)" fillOpacity="0.22" />
                           ) : null}
                           <circle
                             cx={pt.x}
                             cy={pt.y}
                             r={isBonus ? "4" : pt.isForecast ? "3.2" : "3.8"}
-                            fill="#16181d"
-                            stroke={isBonus ? "#f5c542" : "#68d391"}
+                            fill="var(--bg-surface)"
+                            stroke={isBonus ? "var(--accent-gold)" : "var(--accent-green)"}
                             strokeOpacity={isBonus ? 1 : pt.isForecast ? 0.75 : 1}
                             strokeWidth="2"
                           />
@@ -425,7 +425,7 @@ export function ComboChart({
                   </>
                 ) : null}
                 {hovered ? (
-                  <line x1={hovered.x} x2={hovered.x} y1={CHART_TOP} y2={CHART_BOTTOM} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
+                  <line x1={hovered.x} x2={hovered.x} y1={CHART_TOP} y2={CHART_BOTTOM} stroke="var(--border-strong)" strokeWidth="1.2" strokeDasharray="3 3" />
                 ) : null}
                 <rect
                   id="combo-hit-rect"
@@ -465,11 +465,11 @@ export function ComboChart({
                     "absolute top-0 -translate-x-1/2 whitespace-nowrap font-mono leading-none tabular-nums sm:text-[11px]",
                     pt.isForecast
                       ? pt.d.isBonusMonth
-                        ? "cursor-default font-semibold text-[#f5c542]"
-                        : "cursor-default text-accent-orange/75"
+                        ? "cursor-default font-semibold text-accent-gold"
+                        : "cursor-default text-accent-orange/80"
                       : "cursor-pointer",
                     xAxis.mode === "digit" ? "text-[11px]" : "text-[10px]",
-                    !pt.isForecast && (selectedLabel === pt.d.label ? "font-semibold text-[#e2e8f0]" : "text-[#64748b] hover:text-[#94a3b8]")
+                    !pt.isForecast && (selectedLabel === pt.d.label ? "font-semibold text-ink" : "text-ink-subtle hover:text-ink-secondary")
                   )}
                   onClick={() => {
                     if (!pt.isForecast) onSelectMonth?.(pt.d.label)
@@ -483,10 +483,10 @@ export function ComboChart({
         </div>
         {hovered && hover ? (
           <div
-            className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md"
+            className="pointer-events-none absolute z-30 min-w-[215px] rounded-xl border border-strong bg-surface/95 p-3 text-xs shadow-2xl backdrop-blur-md"
             style={{ top: 8, left: hover.leftPx }}
           >
-            <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-ink-secondary">
               <span>{comboMonthTitle(hovered.d.label)}</span>
               {hovered.isForecast ? (
                 hovered.d.isBonusMonth && hovered.d.bonusIncome ? (
@@ -498,21 +498,21 @@ export function ComboChart({
             </div>
             <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
               <div className="flex items-center justify-between gap-4">
-                <span className="flex items-center gap-1.5 text-[#e2e8f0]"><span className="h-2 w-2 rounded-full bg-accent-green" />Income</span>
+                <span className="flex items-center gap-1.5 text-ink-body"><span className="h-2 w-2 rounded-full bg-accent-green" />Income</span>
                 <span className="font-semibold text-accent-green">{formatHkdInt(hovered.d.income)}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <span className="flex items-center gap-1.5 text-[#e2e8f0]"><span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Expense</span>
+                <span className="flex items-center gap-1.5 text-ink-body"><span className="h-2.5 w-2.5 rounded-xs bg-accent-red" />Expense</span>
                 <span className="font-semibold text-accent-red">{formatHkdInt(hovered.d.expense)}</span>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-subtle pt-1">
-                <span className="text-[#94a3b8]">Net Surplus</span>
-                <span className="font-semibold text-white">{formatComboNet(net)}</span>
+                <span className="text-ink-secondary">Net Surplus</span>
+                <span className="font-semibold text-ink">{formatComboNet(net)}</span>
               </div>
               {hovered.isForecast && hovered.d.seasonalFactor !== undefined && Math.abs(hovered.d.seasonalFactor - 1) >= 0.02 ? (
-                <div className="flex items-center justify-between gap-2 text-[10px] text-[#94a3b8]">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-ink-secondary">
                   <span>Behaviour Spend</span>
-                  <span className="text-[#cbd5e1]">
+                  <span className="text-ink-soft">
                     Seasonal {hovered.d.seasonalFactor > 1 ? "+" : ""}{Math.round((hovered.d.seasonalFactor - 1) * 100)}%
                   </span>
                 </div>
@@ -523,7 +523,7 @@ export function ComboChart({
                     <span>Forecast EOM</span>
                     <span>{formatComboNet(currentOverlay.income - currentOverlay.expense)}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[#94a3b8]">
+                  <div className="flex items-center justify-between gap-2 text-ink-secondary">
                     <span>Inc {formatHkdInt(currentOverlay.income)}</span>
                     <span>Exp {formatHkdInt(currentOverlay.expense)}</span>
                   </div>

@@ -8,6 +8,8 @@ import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { KpiSparkline } from "@/components/os/KpiSparkline.tsx"
 import { SavingsProjection } from "@/components/os/SavingsProjection.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
+import { useAppearance } from "@/os/appearance.ts"
+import { SovereignCrest } from "@/os/BrandMark.tsx"
 import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { computeKpiDeltas, currentMonthExpense, pctDelta } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
@@ -33,10 +35,10 @@ const KPI_META: Record<
     label: "Net Balance",
     badge: "badge-slate",
     tone: "card-tone-titanium",
-    iconColor: "text-[#e2e8f0]",
-    ringA: "#e2e8f0",
-    ringB: "#76b9f0",
-    ringGlow: "rgba(226, 232, 240, 0.5)",
+    iconColor: "text-accent-orange",
+    ringA: "var(--kpi-net-a)",
+    ringB: "var(--kpi-net-b)",
+    ringGlow: "var(--kpi-net-glow)",
     valueKey: "netBalance",
     icon: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" /><path d="M16 14h.01" /><rect x="14" y="11.5" width="7" height="5" rx="1.5" />',
   },
@@ -45,9 +47,9 @@ const KPI_META: Record<
     badge: "badge-green",
     tone: "card-tone-green",
     iconColor: "text-accent-green",
-    ringA: "#68d391",
-    ringB: "#34d399",
-    ringGlow: "rgba(104, 211, 145, 0.52)",
+    ringA: "var(--accent-green)",
+    ringB: "var(--accent-emerald)",
+    ringGlow: "color-mix(in srgb, var(--accent-green) 42%, transparent)",
     valueKey: "totalCash",
     icon: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" />',
   },
@@ -56,9 +58,9 @@ const KPI_META: Record<
     badge: "badge-amber",
     tone: "card-tone-amber",
     iconColor: "text-accent-amber",
-    ringA: "#ecc46b",
-    ringB: "#e59960",
-    ringGlow: "rgba(236, 196, 107, 0.52)",
+    ringA: "var(--accent-amber)",
+    ringB: "var(--accent-orange)",
+    ringGlow: "color-mix(in srgb, var(--accent-amber) 42%, transparent)",
     valueKey: "totalDebt",
     valueClass: "text-accent-red",
     icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M7 15h4" />',
@@ -68,9 +70,9 @@ const KPI_META: Record<
     badge: "badge-cyan",
     tone: "card-tone-cyan",
     iconColor: "text-accent-cyan",
-    ringA: "#56d4c8",
-    ringB: "#22d3ee",
-    ringGlow: "rgba(34, 211, 238, 0.52)",
+    ringA: "var(--accent-cyan)",
+    ringB: "var(--accent-blue)",
+    ringGlow: "color-mix(in srgb, var(--accent-cyan) 42%, transparent)",
     valueKey: "investmentBalance",
     icon: '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
   },
@@ -79,9 +81,9 @@ const KPI_META: Record<
     badge: "badge-purple",
     tone: "card-tone-purple",
     iconColor: "text-accent-purple",
-    ringA: "#a78bfa",
-    ringB: "#e879a8",
-    ringGlow: "rgba(167, 139, 250, 0.54)",
+    ringA: "var(--accent-purple)",
+    ringB: "var(--accent-pink)",
+    ringGlow: "color-mix(in srgb, var(--accent-purple) 42%, transparent)",
     valueKey: "monthlySaving",
     valueClass: "text-accent-green",
     icon: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" />',
@@ -91,9 +93,9 @@ const KPI_META: Record<
     badge: "badge-red",
     tone: "card-tone-red",
     iconColor: "text-accent-red",
-    ringA: "#f07178",
-    ringB: "#f43f5e",
-    ringGlow: "rgba(244, 63, 94, 0.52)",
+    ringA: "var(--accent-red)",
+    ringB: "var(--accent-pink)",
+    ringGlow: "color-mix(in srgb, var(--accent-red) 42%, transparent)",
     valueKey: "monthlyExpense",
     valueClass: "text-accent-red",
     icon: '<rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" />',
@@ -111,6 +113,7 @@ function cumulativeSeries(endValue: number, deltas: readonly number[], scale = 1
 
 export function DashboardPage() {
   const os = useOs()
+  const isLight = useAppearance().mode === "light"
   const selectedComboLabel = yearMonthToComboLabel(os.catMonthlyHistory[os.catMonthIndex]?.key ?? "")
   const kpiDeltas = computeKpiDeltas(os.kpis, os.transactions, os.todayISO)
   const proj = os.projection
@@ -197,7 +200,8 @@ export function DashboardPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-[11px] font-medium text-[#94a3b8] sm:text-xs">{meta.label}</span>
+                  {isLight && id === "net-balance" ? <SovereignCrest className="h-3.5 w-3.5" /> : null}
+                  <span className="truncate text-[11px] font-medium text-ink-secondary sm:text-xs">{meta.label}</span>
                 </div>
                 <span
                   className={cn("kpi-icon-ring flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-8 sm:w-8", meta.iconColor)}
@@ -220,7 +224,7 @@ export function DashboardPage() {
                       value={value}
                       className={cn(
                         "block whitespace-nowrap font-mono text-base font-semibold leading-none tracking-tight tabular-nums sm:text-xl xl:text-[25px]",
-                        meta.valueClass ?? "text-white"
+                        meta.valueClass ?? "text-ink"
                       )}
                     />
                   </div>
@@ -259,7 +263,7 @@ export function DashboardPage() {
                       <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums sm:px-2 sm:text-[11px]", delta.up ? "badge-green" : "badge-red")}>
                         {delta.up ? "▲" : "▼"} {delta.pct > 0 ? "+" : ""}{delta.pct}%
                       </span>
-                      <span className="truncate text-[#64748b]">{deltaLabel}</span>
+                      <span className="truncate text-ink-subtle">{deltaLabel}</span>
                     </div>
                   )}
                 </div>

@@ -127,26 +127,26 @@ export function InvestmentPage() {
       {os.supabaseEnabled && data.positions.length === 0 ? (
         <section
           aria-label="Brokerage sync status"
-          className="init-reveal flex items-start gap-3 rounded-xl border border-accent-blue/35 bg-accent-blue/[0.07] px-4 py-3 text-xs text-[#cbd5e1]"
+          className="init-reveal flex items-start gap-3 rounded-xl border border-accent-blue/35 bg-accent-blue/[0.07] px-4 py-3 text-xs text-ink-soft"
           style={{ animationDelay: "0.02s" }}
         >
           <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent-blue" />
           <div>
-            <span className="font-semibold text-white">Brokerage sync not connected.</span>{" "}
+            <span className="font-semibold text-ink">Brokerage sync not connected.</span>{" "}
             Live portfolio holdings and trade fills are not synced from IBKR yet — cash deposits and withdrawals are still tracked in your ledger.
           </div>
         </section>
       ) : null}
       <section className="init-reveal saas-card card-tone-green space-y-4 p-4 sm:space-y-5 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="border-b border-subtle pb-3">
-          <h2 className="text-base font-semibold text-white">Portfolio Summary</h2>
+          <h2 className="text-base font-semibold text-ink">Portfolio Summary</h2>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {[
-            { label: "Net Liq Value", value: data.nlv, format: "hkd" as const, cls: "text-white", glow: "rgba(118, 185, 240, 0.14)" },
-            { label: "Total Deposit", value: data.deposit, format: "hkd" as const, cls: "text-white", glow: "rgba(167, 139, 250, 0.13)" },
+            { label: "Net Liq Value", value: data.nlv, format: "hkd" as const, cls: "text-ink", glow: "rgba(118, 185, 240, 0.14)" },
+            { label: "Total Deposit", value: data.deposit, format: "hkd" as const, cls: "text-ink", glow: "rgba(167, 139, 250, 0.13)" },
             { label: "Total PnL", value: data.totalPnl, format: "signed-hkd" as const, cls: "text-accent-green", glow: "rgba(104, 211, 145, 0.16)" },
-            { label: "Win Rate %", value: data.winRate, format: "percent" as const, cls: "text-white", glow: "rgba(86, 212, 200, 0.14)" },
+            { label: "Win Rate %", value: data.winRate, format: "percent" as const, cls: "text-ink", glow: "rgba(86, 212, 200, 0.14)" },
           ].map((kpi) => (
             <div
               key={kpi.label}
@@ -154,7 +154,7 @@ export function InvestmentPage() {
               style={{ ["--well-glow" as string]: kpi.glow }}
             >
               <div className="flex h-5 items-center justify-center text-center">
-                <span className="text-[11px] font-medium leading-tight text-[#94a3b8] sm:text-xs">{kpi.label}</span>
+                <span className="text-[11px] font-medium leading-tight text-ink-secondary sm:text-xs">{kpi.label}</span>
               </div>
               <div className="flex h-10 items-center justify-center rounded-lg border border-subtle/80 bg-surface px-2 sm:h-12">
                 <CountUp value={kpi.value} format={kpi.format} className={cn("whitespace-nowrap font-mono text-sm font-semibold leading-none tracking-tight tabular-nums sm:text-base lg:text-lg", kpi.cls)} />
@@ -168,13 +168,13 @@ export function InvestmentPage() {
         >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-white">Performance Trend</div>
+              <div className="text-xs font-semibold text-ink">Performance Trend</div>
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 font-mono tabular-nums">
                 <span className={cn("text-2xl font-bold tracking-tight sm:text-3xl", (latest?.ret ?? 0) >= 0 ? "text-accent-green" : "text-accent-red")}>
                   ({(latest?.ret ?? 0) >= 0 ? "+" : ""}{(latest?.ret ?? 0).toFixed(2)}%)
                 </span>
                 <span className={cn("text-xs font-semibold", (latest?.pnl ?? 0) >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(latest?.pnl ?? 0)}</span>
-                <span className="text-[11px] text-[#64748b]">{cfg.label}</span>
+                <span className="text-[11px] text-ink-subtle">{cfg.label}</span>
               </div>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
@@ -190,10 +190,10 @@ export function InvestmentPage() {
                 className="self-start bg-surface font-mono sm:self-end"
                 onChange={os.setIbPerfRange}
               />
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[#94a3b8] sm:text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-ink-secondary sm:text-[11px]">
                 <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-2.5 bg-accent-green" />Profit (&gt;0%)</span>
                 <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-2.5 bg-accent-red" />Drawdown (&lt;0%)</span>
-                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 border-t border-dashed border-[#94a3b8]" />0% Base</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 border-t border-dashed border-ink-secondary" />0% Base</span>
               </div>
             </div>
           </div>
@@ -203,12 +203,12 @@ export function InvestmentPage() {
                 <clipPath id={`${chart.uid}-above`}><rect x="0" y="0" width={chart.w} height={chart.zeroY} /></clipPath>
                 <clipPath id={`${chart.uid}-below`}><rect x="0" y={chart.zeroY} width={chart.w} height={Math.max(0, chart.h - chart.zeroY)} /></clipPath>
                 <linearGradient id={`${chart.uid}-gPos`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#68d391" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#68d391" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="var(--accent-green)" stopOpacity="0.26" />
+                  <stop offset="100%" stopColor="var(--accent-green)" stopOpacity="0.02" />
                 </linearGradient>
                 <linearGradient id={`${chart.uid}-gNeg`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f07178" stopOpacity="0.04" />
-                  <stop offset="100%" stopColor="#f07178" stopOpacity="0.28" />
+                  <stop offset="0%" stopColor="var(--accent-red)" stopOpacity="0.04" />
+                  <stop offset="100%" stopColor="var(--accent-red)" stopOpacity="0.26" />
                 </linearGradient>
               </defs>
               {chart.ticks.map((tv) => {
@@ -216,26 +216,26 @@ export function InvestmentPage() {
                 const lbl = `${tv > 0 ? "+" : ""}${Math.round(tv)}%`
                 return (
                   <g key={tv}>
-                    <line x1={chart.padL} y1={ty} x2={chart.w - chart.padR} y2={ty} stroke="#282c37" strokeDasharray="3 3" />
-                    <text x="2" y={ty + 3.5} fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill={tv < 0 ? "#f07178" : "#64748b"}>{lbl}</text>
+                    <line x1={chart.padL} y1={ty} x2={chart.w - chart.padR} y2={ty} stroke="var(--border-subtle)" strokeDasharray="3 3" />
+                    <text x="2" y={ty + 3.5} fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill={tv < 0 ? "var(--accent-red)" : "var(--text-subtle)"}>{lbl}</text>
                   </g>
                 )
               })}
-              <line x1={chart.padL} y1={chart.zeroY} x2={chart.w - chart.padR} y2={chart.zeroY} stroke="#64748b" strokeWidth="1" strokeDasharray="4 3" />
+              <line x1={chart.padL} y1={chart.zeroY} x2={chart.w - chart.padR} y2={chart.zeroY} stroke="var(--text-subtle)" strokeWidth="1" strokeDasharray="4 3" />
               <path d={chart.area} fill={`url(#${chart.uid}-gPos)`} clipPath={`url(#${chart.uid}-above)`} />
               <path d={chart.area} fill={`url(#${chart.uid}-gNeg)`} clipPath={`url(#${chart.uid}-below)`} />
-              <path d={chart.curve} fill="none" stroke="#68d391" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-above)`} style={{ filter: "drop-shadow(0 3px 8px rgba(104, 211, 145, 0.4))" }} />
-              <path d={chart.curve} fill="none" stroke="#f07178" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-below)`} style={{ filter: "drop-shadow(0 3px 8px rgba(240, 113, 120, 0.4))" }} />
+              <path d={chart.curve} fill="none" stroke="var(--accent-green)" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-above)`} style={{ filter: "drop-shadow(0 3px 8px color-mix(in srgb, var(--accent-green) 36%, transparent))" }} />
+              <path d={chart.curve} fill="none" stroke="var(--accent-red)" strokeWidth="2.5" strokeLinecap="round" clipPath={`url(#${chart.uid}-below)`} style={{ filter: "drop-shadow(0 3px 8px color-mix(in srgb, var(--accent-red) 36%, transparent))" }} />
               {chart.pts.map((pt, idx) => (
                 <g key={pt.d.date}>
-                  <circle cx={pt.x} cy={pt.y} r="3.4" fill="#16181d" stroke={pt.d.ret >= 0 ? "#68d391" : "#f07178"} strokeWidth="2" />
+                  <circle cx={pt.x} cy={pt.y} r="3.4" fill="var(--bg-surface)" stroke={pt.d.ret >= 0 ? "var(--accent-green)" : "var(--accent-red)"} strokeWidth="2" />
                   {idx % chart.labelStep === 0 || idx === chart.pts.length - 1 ? (
-                    <text x={pt.x} y={chart.h - 6} textAnchor="middle" fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="#64748b">{pt.d.date}</text>
+                    <text x={pt.x} y={chart.h - 6} textAnchor="middle" fontSize="10" fontFamily="JetBrains Mono, ui-monospace, monospace" fill="var(--text-subtle)">{pt.d.date}</text>
                   ) : null}
                 </g>
               ))}
               {hovered ? (
-                <line x1={hovered.x} x2={hovered.x} y1={chart.padT} y2={chart.h - chart.padB} stroke="#3a4050" strokeWidth="1.2" strokeDasharray="3 3" />
+                <line x1={hovered.x} x2={hovered.x} y1={chart.padT} y2={chart.h - chart.padB} stroke="var(--border-strong)" strokeWidth="1.2" strokeDasharray="3 3" />
               ) : null}
               <rect
                 id="ib-hit-rect"
@@ -252,12 +252,12 @@ export function InvestmentPage() {
               />
             </svg>
             {hovered && hover ? (
-              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-chrome/95 p-3 text-xs shadow-2xl backdrop-blur-md" style={{ top: 8, left: hover.leftPx }}>
-                <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-[#94a3b8]">{hovered.d.date}</div>
+              <div className="pointer-events-none absolute z-30 min-w-[195px] rounded-xl border border-strong bg-surface/95 p-3 text-xs shadow-2xl backdrop-blur-md" style={{ top: 8, left: hover.leftPx }}>
+                <div className="mb-2 border-b border-subtle pb-1.5 font-mono text-[11px] text-ink-secondary">{hovered.d.date}</div>
                 <div className="space-y-1.5 font-mono text-[11px] tabular-nums">
                   <div className="flex justify-between gap-4"><span>Return %</span><span className={cn("font-semibold", hovered.d.ret >= 0 ? "text-accent-green" : "text-accent-red")}>{hovered.d.ret >= 0 ? "+" : ""}{hovered.d.ret.toFixed(2)}%</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-[#94a3b8]">Period PnL</span><span className={cn("font-semibold", hovered.d.pnl >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(hovered.d.pnl)}</span></div>
-                  <div className="flex justify-between gap-4 border-t border-subtle pt-1"><span className="text-[#94a3b8]">Net Liq Value</span><span className="font-semibold text-white">{formatHkdInt(hovered.d.nlv)}</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-ink-secondary">Period PnL</span><span className={cn("font-semibold", hovered.d.pnl >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(hovered.d.pnl)}</span></div>
+                  <div className="flex justify-between gap-4 border-t border-subtle pt-1"><span className="text-ink-secondary">Net Liq Value</span><span className="font-semibold text-ink">{formatHkdInt(hovered.d.nlv)}</span></div>
                 </div>
               </div>
             ) : null}
@@ -269,18 +269,18 @@ export function InvestmentPage() {
         <div className="flex flex-col justify-between gap-3 border-b border-subtle pb-3.5 lg:flex-row lg:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-white">My Positions</h2>
+              <h2 className="text-base font-semibold text-ink">My Positions</h2>
               <span className="rounded badge-blue px-2 py-0.5 font-mono text-[10px]">{positions.length} Holdings</span>
             </div>
-            <p className="mt-0.5 hidden text-xs text-[#64748b] sm:block">Live holdings valuation, daily movement, average cost & unrealized performance (click headers to sort)</p>
+            <p className="mt-0.5 hidden text-xs text-ink-subtle sm:block">Live holdings valuation, daily movement, average cost & unrealized performance (click headers to sort)</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto">
             <div className="relative w-full sm:w-52">
-              <svg className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <svg className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none" />
+              <input value={os.ibPosSearch} onChange={(e) => os.setIbPosSearch(e.target.value)} placeholder="Filter symbol..." className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-2.5 pl-8 text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:border-strong focus:outline-none" />
             </div>
             <CycleToggle
               value={os.ibPosMarket}
@@ -298,7 +298,7 @@ export function InvestmentPage() {
         </div>
         <div className="space-y-3 md:hidden">
           <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-            <span className="text-[#64748b]">Tap any holding for details</span>
+            <span className="text-ink-subtle">Tap any holding for details</span>
             <FilterDropdown
               value={sortKey}
               options={[
@@ -311,12 +311,12 @@ export function InvestmentPage() {
               ariaLabel="Sort positions"
               highlightNonDefault={false}
               menuAlign="right"
-              buttonClassName="px-2 py-1 text-[11px] text-[#e2e8f0]"
+              buttonClassName="px-2 py-1 text-[11px] text-ink-body"
               onChange={(next) => setSortKey(next as typeof sortKey)}
             />
           </div>
           {positions.length === 0 ? (
-            <div className="rounded-xl border border-subtle bg-canvas px-4 py-8 text-center font-mono text-xs text-[#7c8ea6]">
+            <div className="rounded-xl border border-subtle bg-canvas px-4 py-8 text-center font-mono text-xs text-ink-muted">
               No holdings match your current filter.
             </div>
           ) : (
@@ -338,34 +338,34 @@ export function InvestmentPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-sm font-semibold text-white">{p.symbol}</span>
-                        <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
-                        <ChevronDown className={cn("h-3.5 w-3.5 text-[#7c8ea6] transition-transform duration-150", isOpen && "rotate-180 text-white")} />
+                        <span className="font-mono text-sm font-semibold text-ink">{p.symbol}</span>
+                        <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-ink-secondary">{p.market}</span>
+                        <ChevronDown className={cn("h-3.5 w-3.5 text-ink-muted transition-transform duration-150", isOpen && "rotate-180 text-ink")} />
                       </div>
-                      <div className="truncate text-[11px] text-[#7c8ea6]">{p.name}</div>
+                      <div className="truncate text-[11px] text-ink-muted">{p.name}</div>
                     </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
-                      <div className="text-sm font-semibold text-white">{formatHkdInt(p.marketValueHKD)}</div>
-                      <div className="text-[10px] text-[#94a3b8]">{p.totalPct.toFixed(1)}% of port</div>
+                      <div className="text-sm font-semibold text-ink">{formatHkdInt(p.marketValueHKD)}</div>
+                      <div className="text-[10px] text-ink-secondary">{p.totalPct.toFixed(1)}% of port</div>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-2 border-t border-subtle/70 pt-2 font-mono text-[11px] tabular-nums">
-                    <div><div className="text-[10px] text-[#7c8ea6]">Qty / Last</div><div className="text-white">{p.qty} · {formatQuote(p.ccy, p.lastPrice)}</div></div>
-                    <div className="text-center"><div className="text-[10px] text-[#7c8ea6]">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
-                    <div className="text-right"><div className="text-[10px] text-[#7c8ea6]">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
+                    <div><div className="text-[10px] text-ink-muted">Qty / Last</div><div className="text-ink">{p.qty} · {formatQuote(p.ccy, p.lastPrice)}</div></div>
+                    <div className="text-center"><div className="text-[10px] text-ink-muted">Daily PnL</div><div className={cn("font-semibold", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</div></div>
+                    <div className="text-right"><div className="text-[10px] text-ink-muted">Unrealized</div><div className={cn("font-semibold", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</div></div>
                   </div>
                   {isOpen ? (
                     <div className="grid grid-cols-3 gap-2 rounded-lg border border-subtle/80 bg-surface/80 p-2.5 font-mono text-[11px] tabular-nums">
                       <div>
-                        <div className="text-[10px] text-[#7c8ea6]">Avg Cost</div>
-                        <div className="text-[#e2e8f0]">{formatQuote(p.ccy, p.avgPrice)}</div>
+                        <div className="text-[10px] text-ink-muted">Avg Cost</div>
+                        <div className="text-ink-body">{formatQuote(p.ccy, p.avgPrice)}</div>
                       </div>
                       <div className="text-center">
-                        <div className="text-[10px] text-[#7c8ea6]">Cost Basis</div>
-                        <div className="text-[#e2e8f0]">{formatQuote(p.ccy, costBasis)}</div>
+                        <div className="text-[10px] text-ink-muted">Cost Basis</div>
+                        <div className="text-ink-body">{formatQuote(p.ccy, costBasis)}</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-[10px] text-[#7c8ea6]">Return</div>
+                        <div className="text-[10px] text-ink-muted">Return</div>
                         <div className={cn("font-semibold", priceReturnPct >= 0 ? "text-accent-green" : "text-accent-red")}>
                           {priceReturnPct >= 0 ? "+" : ""}{priceReturnPct.toFixed(1)}%
                         </div>
@@ -377,39 +377,39 @@ export function InvestmentPage() {
             })
           )}
           <div className="flex items-center justify-between rounded-xl border border-strong bg-surface p-3 font-mono text-xs tabular-nums">
-            <span className="font-semibold text-[#94a3b8]">Totals ({positions.length})</span>
-            <span className="font-bold text-white">{formatHkdInt(sumMV)}</span>
+            <span className="font-semibold text-ink-secondary">Totals ({positions.length})</span>
+            <span className="font-bold text-ink">{formatHkdInt(sumMV)}</span>
             <span className={cn("font-bold", sumUnr >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumUnr)}</span>
           </div>
         </div>
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-subtle text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
+              <tr className="border-b border-subtle text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                 <th className="py-2.5 pr-3 pl-3">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("symbol")}>Symbol <span className="font-mono text-[10px]">{sortMark("symbol")}</span></button>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-ink" onClick={() => toggleSort("symbol")}>Symbol <span className="font-mono text-[10px]">{sortMark("symbol")}</span></button>
                 </th>
                 <th className="px-3 py-2.5 text-right">Qty</th>
                 <th className="px-3 py-2.5 text-right">Avg Price</th>
                 <th className="px-3 py-2.5 text-right">Last Price</th>
                 <th className="px-3 py-2.5 text-right">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("marketValueHKD")}>Market Value <span className="font-mono text-[10px]">{sortMark("marketValueHKD")}</span></button>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-ink" onClick={() => toggleSort("marketValueHKD")}>Market Value <span className="font-mono text-[10px]">{sortMark("marketValueHKD")}</span></button>
                 </th>
                 <th className="px-3 py-2.5 text-right">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("dailyPnlHKD")}>Daily PnL <span className="font-mono text-[10px]">{sortMark("dailyPnlHKD")}</span></button>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-ink" onClick={() => toggleSort("dailyPnlHKD")}>Daily PnL <span className="font-mono text-[10px]">{sortMark("dailyPnlHKD")}</span></button>
                 </th>
                 <th className="px-3 py-2.5 text-right">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("unrealizedPnlHKD")}>Unrealized PnL <span className="font-mono text-[10px]">{sortMark("unrealizedPnlHKD")}</span></button>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-ink" onClick={() => toggleSort("unrealizedPnlHKD")}>Unrealized PnL <span className="font-mono text-[10px]">{sortMark("unrealizedPnlHKD")}</span></button>
                 </th>
                 <th className="py-2.5 pr-2 pl-3 text-right">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-white" onClick={() => toggleSort("totalPct")}>Total % <span className="font-mono text-[10px]">{sortMark("totalPct")}</span></button>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1 uppercase hover:text-ink" onClick={() => toggleSort("totalPct")}>Total % <span className="font-mono text-[10px]">{sortMark("totalPct")}</span></button>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-subtle/60 text-xs">
               {positions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center font-mono text-xs text-[#7c8ea6]">
+                  <td colSpan={8} className="px-3 py-8 text-center font-mono text-xs text-ink-muted">
                     No holdings match your current filter.
                   </td>
                 </tr>
@@ -419,18 +419,18 @@ export function InvestmentPage() {
                     <tr key={p.symbol} className="transition-colors hover:bg-elevated/50">
                       <td className="py-3 pr-3 pl-3">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold text-white">{p.symbol}</span>
-                          <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-[#94a3b8]">{p.market}</span>
+                          <span className="font-mono font-semibold text-ink">{p.symbol}</span>
+                          <span className="rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[9px] text-ink-secondary">{p.market}</span>
                         </div>
-                        <div className="max-w-[200px] truncate text-[11px] text-[#7c8ea6]">{p.name}</div>
+                        <div className="max-w-[200px] truncate text-[11px] text-ink-muted">{p.name}</div>
                       </td>
-                      <td className="px-3 py-3 text-right font-mono text-[#e2e8f0] tabular-nums">{p.qty.toLocaleString()}</td>
-                      <td className="px-3 py-3 text-right font-mono text-[#94a3b8] tabular-nums">{formatQuote(p.ccy, p.avgPrice)}</td>
-                      <td className="px-3 py-3 text-right font-mono text-white tabular-nums">{formatQuote(p.ccy, p.lastPrice)}</td>
-                      <td className="px-3 py-3 text-right font-mono font-semibold text-white tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
+                      <td className="px-3 py-3 text-right font-mono text-ink-body tabular-nums">{p.qty.toLocaleString()}</td>
+                      <td className="px-3 py-3 text-right font-mono text-ink-secondary tabular-nums">{formatQuote(p.ccy, p.avgPrice)}</td>
+                      <td className="px-3 py-3 text-right font-mono text-ink tabular-nums">{formatQuote(p.ccy, p.lastPrice)}</td>
+                      <td className="px-3 py-3 text-right font-mono font-semibold text-ink tabular-nums">{formatHkdInt(p.marketValueHKD)}</td>
                       <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.dailyPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.dailyPnlHKD)}</td>
                       <td className={cn("px-3 py-3 text-right font-mono font-semibold tabular-nums", p.unrealizedPnlHKD >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(p.unrealizedPnlHKD)}</td>
-                      <td className="py-3 pr-2 pl-3 text-right font-mono text-[#94a3b8] tabular-nums">{p.totalPct.toFixed(1)}%</td>
+                      <td className="py-3 pr-2 pl-3 text-right font-mono text-ink-secondary tabular-nums">{p.totalPct.toFixed(1)}%</td>
                     </tr>
                   )
                 })
@@ -438,11 +438,11 @@ export function InvestmentPage() {
             </tbody>
             <tfoot className="border-t border-strong bg-canvas/70 font-mono text-xs">
               <tr>
-                <td colSpan={4} className="py-2.5 pr-3 pl-3 font-semibold text-[#94a3b8]">Filtered Totals</td>
-                <td className="px-3 py-2.5 text-right font-bold text-white tabular-nums">{formatHkdInt(sumMV)}</td>
+                <td colSpan={4} className="py-2.5 pr-3 pl-3 font-semibold text-ink-secondary">Filtered Totals</td>
+                <td className="px-3 py-2.5 text-right font-bold text-ink tabular-nums">{formatHkdInt(sumMV)}</td>
                 <td className={cn("px-3 py-2.5 text-right font-bold tabular-nums", sumDay >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumDay)}</td>
                 <td className={cn("px-3 py-2.5 text-right font-bold tabular-nums", sumUnr >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(sumUnr)}</td>
-                <td className="py-2.5 pr-2 pl-3 text-right font-bold text-white tabular-nums">{sumPct.toFixed(1)}%</td>
+                <td className="py-2.5 pr-2 pl-3 text-right font-bold text-ink tabular-nums">{sumPct.toFixed(1)}%</td>
               </tr>
             </tfoot>
           </table>
@@ -453,18 +453,18 @@ export function InvestmentPage() {
         <div className="flex flex-col justify-between gap-2.5 border-b border-subtle pb-3.5 sm:flex-row sm:items-center">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-white">Trading Calendar</h2>
+              <h2 className="text-sm font-semibold text-ink">Trading Calendar</h2>
               <span className="rounded badge-purple px-2 py-0.5 font-mono text-[10px]">Daily Realized PnL</span>
             </div>
-            <p className="mt-0.5 hidden text-xs text-[#64748b] sm:block">Select any trading day to inspect executed fills and review monthly performance below</p>
+            <p className="mt-0.5 hidden text-xs text-ink-subtle sm:block">Select any trading day to inspect executed fills and review monthly performance below</p>
           </div>
           <div className="flex items-center gap-1.5 font-mono text-xs">
-            <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1" onClick={() => { const d = new Date(os.ibCalYear, os.ibCalMonth - 1, 1); os.setIbCalYear(d.getFullYear()); os.setIbCalMonth(d.getMonth()) }}>‹</button>
-            <span className="min-w-[116px] text-center font-semibold text-white">{formatMonthYear(os.ibCalYear, os.ibCalMonth)}</span>
-            <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1" onClick={() => { const d = new Date(os.ibCalYear, os.ibCalMonth + 1, 1); os.setIbCalYear(d.getFullYear()); os.setIbCalMonth(d.getMonth()) }}>›</button>
+            <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink" onClick={() => { const d = new Date(os.ibCalYear, os.ibCalMonth - 1, 1); os.setIbCalYear(d.getFullYear()); os.setIbCalMonth(d.getMonth()) }}>‹</button>
+            <span className="min-w-[116px] text-center font-semibold text-ink">{formatMonthYear(os.ibCalYear, os.ibCalMonth)}</span>
+            <button type="button" className="rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink" onClick={() => { const d = new Date(os.ibCalYear, os.ibCalMonth + 1, 1); os.setIbCalYear(d.getFullYear()); os.setIbCalMonth(d.getMonth()) }}>›</button>
           </div>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center font-mono text-[10px] text-[#64748b] uppercase">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d) => <div key={d}>{d}</div>)}</div>
+        <div className="grid grid-cols-7 gap-1 text-center font-mono text-[10px] text-ink-subtle uppercase">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d) => <div key={d}>{d}</div>)}</div>
         <div className="grid grid-cols-7 gap-1 font-mono text-xs">
           {cells.map((day, i) => {
             if (!day) return <div key={`e${i}`} className="min-h-[40px]" />
@@ -483,7 +483,7 @@ export function InvestmentPage() {
                       ? "border-accent-green/35 bg-accent-green/[0.1] hover:border-accent-green/60"
                       : pnl < 0
                         ? "border-accent-red/35 bg-accent-red/[0.1] hover:border-accent-red/60"
-                        : "border-subtle bg-canvas hover:border-strong",
+                        : "border-subtle bg-canvas text-ink-secondary hover:border-strong",
                   pnl > 0 && "text-accent-green",
                   pnl < 0 && "text-accent-red"
                 )}
@@ -497,13 +497,13 @@ export function InvestmentPage() {
         </div>
         <div className="rounded-xl border border-subtle bg-canvas p-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-[#94a3b8]">Executions for <strong className="font-mono text-white">{selectedIso}</strong></span>
+            <span className="text-ink-secondary">Executions for <strong className="font-mono text-ink">{selectedIso}</strong></span>
             <span className="font-mono text-xs tabular-nums">{formatSignedHkdInt(dayPnl)}</span>
           </div>
           <div className="space-y-1.5 text-xs">
-            {dayTrades.length === 0 ? <div className="text-[#64748b]">0 trades</div> : dayTrades.map((t, i) => (
+            {dayTrades.length === 0 ? <div className="text-ink-subtle">0 trades</div> : dayTrades.map((t, i) => (
               <div key={`${t.symbol}-${i}`} className="flex items-center justify-between rounded-lg border border-subtle bg-surface px-3 py-1.5">
-                <span className="font-mono text-white">{t.side} {t.symbol} × {t.qty}</span>
+                <span className="font-mono text-ink">{t.side} {t.symbol} × {t.qty}</span>
                 <span className={cn("font-mono", t.pnl >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(t.pnl)}</span>
               </div>
             ))}
@@ -511,7 +511,7 @@ export function InvestmentPage() {
         </div>
         <div
           className={cn(
-            "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 font-mono shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
+            "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 font-mono",
             monthPnl >= 0
               ? "border-accent-green/35 bg-elevated/55"
               : "border-accent-red/35 bg-elevated/55"
@@ -519,7 +519,7 @@ export function InvestmentPage() {
         >
           <div className="flex min-w-0 items-center gap-2">
             <span className={cn("h-2 w-2 shrink-0 rounded-full", monthPnl >= 0 ? "bg-accent-green" : "bg-accent-red")} />
-            <span className="truncate text-xs font-semibold tracking-wider text-[#94a3b8] uppercase">{formatMonthYear(os.ibCalYear, os.ibCalMonth)} · Month PnL</span>
+            <span className="truncate text-xs font-semibold tracking-wider text-ink-secondary uppercase">{formatMonthYear(os.ibCalYear, os.ibCalMonth)} · Month PnL</span>
           </div>
           <div className={cn("shrink-0 text-base font-bold tabular-nums sm:text-lg", monthPnl >= 0 ? "text-accent-green" : "text-accent-red")}>{formatSignedHkdInt(monthPnl)}</div>
         </div>

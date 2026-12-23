@@ -73,10 +73,10 @@ function ToastItem({
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-xs font-semibold text-white">{toast.title}</span>
+            <span className="min-w-0 truncate text-xs font-semibold text-ink">{toast.title}</span>
             <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] ${toast.badge}`}>CashBoard</span>
           </div>
-          {toast.message ? <div className="mt-1 text-[11px] leading-snug text-[#94a3b8]">{toast.message}</div> : null}
+          {toast.message ? <div className="mt-1 text-[11px] leading-snug text-ink-secondary">{toast.message}</div> : null}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {toast.onUndo ? (
@@ -98,7 +98,7 @@ function ToastItem({
             type="button"
             aria-label="Dismiss notice"
             title="Dismiss"
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#7c8ea6] transition-colors hover:bg-elevated hover:text-white"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-elevated hover:text-ink"
             onClick={() => dismissToast(toast.id)}
           >
             <X className="h-3.5 w-3.5" strokeWidth={2.1} />

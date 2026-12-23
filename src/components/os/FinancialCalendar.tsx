@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from "react"
 import { useNavigate } from "react-router"
+import { useAppearance } from "@/os/appearance.ts"
 import { formatCompactCalendarHkd, formatHkdInt, formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, getCardBorrowDate, getCardStatementDue, isExcludedKpiCategory, timelineCycleForCard } from "@/os/logic.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
@@ -88,6 +89,8 @@ function buildCalendarMonthData(
 export function FinancialCalendar() {
   const navigate = useNavigate()
   const os = useOs()
+  const { mode } = useAppearance()
+  const isLight = mode === "light"
   const today = parseIsoDate(os.todayISO)
   const selectedIso = toIsoDate(new Date(os.calYear, os.calMonth, os.selectedCalDay))
   const monShort = MONTH_SHORT[os.calMonth] ?? "Nov"
@@ -143,15 +146,15 @@ export function FinancialCalendar() {
     <section id="financial-calendar-section" className="init-reveal saas-card card-tone-blue flex flex-col justify-between gap-3.5 p-4 sm:p-5" style={{ animationDelay: "0.54s" }}>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle pb-3">
-          <h2 className="text-sm font-semibold text-white">Financial Calendar</h2>
+          <h2 className="text-sm font-semibold text-ink">Financial Calendar</h2>
           <div className="flex items-center gap-1.5 font-mono text-xs">
-            <button type="button" aria-label="Previous Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-[#94a3b8] hover:bg-[#2c3140] hover:text-white" onClick={() => shift(-1)}>‹</button>
-            <span className="min-w-[116px] rounded-lg border border-subtle bg-canvas px-2.5 py-1 text-center font-semibold text-white">{formatMonthYear(os.calYear, os.calMonth)}</span>
-            <button type="button" aria-label="Next Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-[#94a3b8] hover:bg-[#2c3140] hover:text-white" onClick={() => shift(1)}>›</button>
+            <button type="button" aria-label="Previous Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink-secondary hover:bg-elevated-hover hover:text-ink" onClick={() => shift(-1)}>‹</button>
+            <span className="min-w-[116px] rounded-lg border border-subtle bg-canvas px-2.5 py-1 text-center font-semibold text-ink">{formatMonthYear(os.calYear, os.calMonth)}</span>
+            <button type="button" aria-label="Next Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink-secondary hover:bg-elevated-hover hover:text-ink" onClick={() => shift(1)}>›</button>
             <button type="button" title="Jump to Today" className="cursor-pointer rounded-lg border border-subtle bg-surface px-2 py-1 text-accent-orange hover:bg-elevated" onClick={() => { os.setCalYear(today.getFullYear()); os.setCalMonth(today.getMonth()); os.setSelectedCalDay(today.getDate()) }}>Today</button>
           </div>
         </div>
-        <div className="mt-3 grid grid-cols-7 gap-1 text-center font-mono text-[10px] tracking-wider text-[#64748b] uppercase sm:gap-1.5">
+        <div className="mt-3 grid grid-cols-7 gap-1 text-center font-mono text-[10px] tracking-wider text-ink-subtle uppercase sm:gap-1.5">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d}>{d}</div>)}
         </div>
         <div className="mt-1.5 grid grid-cols-7 gap-1 font-mono text-xs sm:gap-1.5">
@@ -169,45 +172,65 @@ export function FinancialCalendar() {
               os.calYear === today.getFullYear() &&
               os.calMonth === today.getMonth() &&
               d === today.getDate()
-            let cellBg = "bg-canvas hover:bg-surface border-subtle text-[#94a3b8]"
+            let cellBg = "bg-canvas hover:bg-surface border-subtle text-ink-secondary"
             let cellStyle: CSSProperties = {}
             let metric: React.ReactNode = <span className="h-3.5" />
             if (spend > 0 && net <= 0) {
               const ratio = maxSpend > 0 ? Math.min(1, spend / maxSpend) : 0.5
               const intensity = Math.pow(ratio, 0.78)
-              const bgAlpha = (0.08 + intensity * 0.60).toFixed(3)
-              const borderAlpha = (0.24 + intensity * 0.72).toFixed(3)
-              const glowAlpha = (intensity * 0.34).toFixed(3)
+              const highContrast = isLight ? intensity >= 0.72 : intensity >= 0.55
+              const bgAlpha = (
+                isLight
+                  ? (highContrast ? 0.86 + ((intensity - 0.72) / 0.28) * 0.1 : 0.08 + (intensity / 0.72) * 0.22)
+                  : 0.09 + intensity * 0.68
+              ).toFixed(3)
+              const borderAlpha = (0.24 + intensity * 0.66).toFixed(3)
+              const glowAlpha = (intensity * (isLight ? 0.2 : 0.28)).toFixed(3)
               cellStyle = {
-                backgroundColor: `rgba(240,113,120,${bgAlpha})`,
-                borderColor: isSelected ? "#e2e8f0" : `rgba(240,113,120,${borderAlpha})`,
-                ...(intensity >= 0.45 ? { boxShadow: `0 0 12px rgba(240,113,120,${glowAlpha}), inset 0 0 12px rgba(240,113,120,${(intensity * 0.20).toFixed(3)})` } : {}),
+                backgroundColor: `rgba(var(--heat-red-rgb), ${bgAlpha})`,
+                borderColor: isSelected ? "var(--text-heading)" : `rgba(var(--heat-red-rgb), ${borderAlpha})`,
+                ...(intensity >= 0.45 ? { boxShadow: `0 0 12px rgba(var(--heat-red-rgb), ${glowAlpha}), inset 0 0 10px rgba(var(--heat-red-rgb), ${(intensity * 0.16).toFixed(3)})` } : {}),
               }
-              cellBg = isSelected ? "text-white ring-1 ring-white/80" : (intensity >= 0.55 ? "text-white hover:brightness-110" : "text-[#e2e8f0] hover:brightness-110")
+              cellBg = isSelected
+                ? (highContrast ? "text-white ring-1 ring-ink/80" : "text-ink ring-1 ring-ink/80")
+                : (highContrast ? "text-white hover:brightness-105" : "text-ink hover:brightness-98")
               metric = (
-                <span className={cn("max-w-full truncate text-[9px] leading-none tabular-nums sm:text-[11px]", intensity >= 0.55 ? "font-bold text-white" : "font-semibold text-accent-red")}>
+                <span
+                  className={cn("max-w-full truncate text-[9px] leading-none tabular-nums sm:text-[11px]", highContrast ? "font-bold text-white" : "font-semibold")}
+                  style={highContrast ? undefined : { color: "var(--heat-red-text)" }}
+                >
                   {formatCompactCalendarHkd(spend, "-")}
                 </span>
               )
             } else if (income > 0 && net > 0) {
               const ratio = maxIncome > 0 ? Math.min(1, income / maxIncome) : 0.5
               const intensity = Math.pow(ratio, 0.78)
-              const bgAlpha = (0.08 + intensity * 0.56).toFixed(3)
-              const borderAlpha = (0.24 + intensity * 0.72).toFixed(3)
-              const glowAlpha = (intensity * 0.32).toFixed(3)
+              const highContrast = isLight ? intensity >= 0.72 : intensity >= 0.55
+              const bgAlpha = (
+                isLight
+                  ? (highContrast ? 0.86 + ((intensity - 0.72) / 0.28) * 0.1 : 0.08 + (intensity / 0.72) * 0.22)
+                  : 0.09 + intensity * 0.66
+              ).toFixed(3)
+              const borderAlpha = (0.24 + intensity * 0.66).toFixed(3)
+              const glowAlpha = (intensity * (isLight ? 0.2 : 0.26)).toFixed(3)
               cellStyle = {
-                backgroundColor: `rgba(104,211,145,${bgAlpha})`,
-                borderColor: isSelected ? "#e2e8f0" : `rgba(104,211,145,${borderAlpha})`,
-                ...(intensity >= 0.45 ? { boxShadow: `0 0 12px rgba(104,211,145,${glowAlpha}), inset 0 0 12px rgba(104,211,145,${(intensity * 0.20).toFixed(3)})` } : {}),
+                backgroundColor: `rgba(var(--heat-green-rgb), ${bgAlpha})`,
+                borderColor: isSelected ? "var(--text-heading)" : `rgba(var(--heat-green-rgb), ${borderAlpha})`,
+                ...(intensity >= 0.45 ? { boxShadow: `0 0 12px rgba(var(--heat-green-rgb), ${glowAlpha}), inset 0 0 10px rgba(var(--heat-green-rgb), ${(intensity * 0.16).toFixed(3)})` } : {}),
               }
-              cellBg = isSelected ? "text-white ring-1 ring-white/80" : (intensity >= 0.55 ? "text-white hover:brightness-110" : "text-[#e2e8f0] hover:brightness-110")
+              cellBg = isSelected
+                ? (highContrast ? "text-white ring-1 ring-ink/80" : "text-ink ring-1 ring-ink/80")
+                : (highContrast ? "text-white hover:brightness-105" : "text-ink hover:brightness-98")
               metric = (
-                <span className={cn("max-w-full truncate text-[9px] leading-none tabular-nums sm:text-[11px]", intensity >= 0.55 ? "font-bold text-white" : "font-semibold text-accent-green")}>
+                <span
+                  className={cn("max-w-full truncate text-[9px] leading-none tabular-nums sm:text-[11px]", highContrast ? "font-bold text-white" : "font-semibold")}
+                  style={highContrast ? undefined : { color: "var(--heat-green-text)" }}
+                >
                   {formatCompactCalendarHkd(income, "+")}
                 </span>
               )
             } else if (isSelected) {
-              cellBg = "bg-elevated border-strong text-white"
+              cellBg = "bg-elevated border-strong text-ink"
             } else if (isToday) {
               cellBg = "bg-surface border-strong text-accent-orange"
             }
@@ -223,9 +246,9 @@ export function FinancialCalendar() {
                 <div className="flex items-center justify-between gap-0.5 leading-none">
                   <span className={cn("text-[11px] sm:text-xs", isSelected || rank || income > 0 ? "font-bold" : isToday ? "font-semibold text-accent-orange" : "font-medium")}>{d}</span>
                   {rank === 1 ? (
-                    <span className="rounded border border-accent-red/70 bg-chrome/85 px-1 text-[8px] font-bold leading-tight text-accent-red sm:text-[9px]">#1</span>
+                    <span className="rounded border border-accent-red/70 bg-surface/90 px-1 text-[8px] font-bold leading-tight text-accent-red sm:text-[9px]">#1</span>
                   ) : rank > 1 ? (
-                    <span className="rounded border border-accent-red/40 bg-chrome/75 px-1 text-[8px] font-semibold leading-tight text-accent-red sm:text-[9px]">#{rank}</span>
+                    <span className="rounded border border-accent-red/40 bg-surface/85 px-1 text-[8px] font-semibold leading-tight text-accent-red sm:text-[9px]">#{rank}</span>
                   ) : null}
                 </div>
                 <div className="flex items-center justify-center sm:justify-start">{metric}</div>
@@ -237,7 +260,7 @@ export function FinancialCalendar() {
       <div className="space-y-2.5 border-t border-subtle pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[#94a3b8]"><strong className="font-mono text-white">{monShort} {os.selectedCalDay}, {os.calYear}</strong></span>
+            <span className="text-ink-secondary"><strong className="font-mono text-ink">{monShort} {os.selectedCalDay}, {os.calYear}</strong></span>
             {selSpend > 0 && selIncome <= selSpend ? (
               <span className="rounded badge-red px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums">{selRank ? `#${selRank} Expense · ` : "Expense · "}-{formatHkdInt(selSpend)}</span>
             ) : selIncome > 0 ? (
@@ -250,7 +273,7 @@ export function FinancialCalendar() {
         </div>
         <div className="space-y-1.5 text-xs">
           {!selTxs.length && !selEvents.filter((ev) => ev.kind !== "invest").length ? (
-            <div className="rounded-lg border border-subtle bg-canvas px-3 py-2.5 text-[#64748b]">No expenses or scheduled events on this day.</div>
+            <div className="rounded-lg border border-subtle bg-canvas px-3 py-2.5 text-ink-subtle">No expenses or scheduled events on this day.</div>
           ) : (
             <>
               {selTxs.map((tx) => {
@@ -267,8 +290,8 @@ export function FinancialCalendar() {
                         <CategoryIcon name={tx.category} className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0 text-left">
-                        <div className="truncate font-medium text-[#e2e8f0]">{tx.description}</div>
-                        <div className="truncate font-mono text-[10px] text-[#64748b]">{tx.category} · {tx.source}</div>
+                        <div className="truncate font-medium text-ink-body">{tx.description}</div>
+                        <div className="truncate font-mono text-[10px] text-ink-subtle">{tx.category} · {tx.source}</div>
                       </div>
                     </div>
                     <span className={cn("shrink-0 font-mono text-[11px] font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>
@@ -279,7 +302,7 @@ export function FinancialCalendar() {
               })}
               {selEvents.filter((ev) => ev.kind !== "invest").map((ev, i) => (
                 <div key={`${ev.title}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-subtle bg-canvas px-3 py-2">
-                  <span className="flex min-w-0 items-center gap-2 truncate font-medium text-[#e2e8f0]">
+                  <span className="flex min-w-0 items-center gap-2 truncate font-medium text-ink-body">
                     <span className={cn("h-2 w-2 shrink-0 rounded-full", DOT[ev.color] || "bg-accent-blue")} />
                     <span className="truncate">{ev.title}</span>
                   </span>

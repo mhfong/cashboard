@@ -196,10 +196,10 @@ export function CashPoolsSection() {
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-white">Cash Pools</h2>
+            <h2 className="text-base font-semibold text-ink">Cash Pools</h2>
             <span className="rounded badge-green px-2 py-0.5 font-mono text-[10px]">4 Pools</span>
           </div>
-          <p className="mt-0.5 text-xs text-[#64748b]">
+          <p className="mt-0.5 text-xs text-ink-subtle">
             Split cash flow by wallet · Sum equals Dashboard Cash Flow
           </p>
         </div>
@@ -207,7 +207,7 @@ export function CashPoolsSection() {
           className="premium-well ml-auto flex shrink-0 items-baseline gap-2 rounded-lg border border-accent-green/25 px-3 py-1.5 font-mono"
           style={{ ["--well-glow" as string]: "rgba(104, 211, 145, 0.14)" }}
         >
-          <span className="text-[10px] tracking-wide text-[#94a3b8] uppercase">Cash Flow</span>
+          <span className="text-[10px] tracking-wide text-ink-secondary uppercase">Cash Flow</span>
           <span className="text-sm font-semibold text-accent-green tabular-nums">
             {formatHkdDec(totalCash)}
           </span>
@@ -222,8 +222,8 @@ export function CashPoolsSection() {
           barClass="bg-gradient-to-r from-[#4b94d8] to-[#76b9f0]"
           poolRim="rgba(118, 185, 240, 0.4)"
           poolGlow="rgba(118, 185, 240, 0.13)"
-          ringA="#76b9f0"
-          ringB="#56d4c8"
+          ringA="var(--accent-blue)"
+          ringB="var(--accent-cyan)"
           icon={<Landmark className="h-4 w-4 text-accent-blue" />}
           balance={savingBal}
           share={sharePct(savingBal)}
@@ -234,14 +234,14 @@ export function CashPoolsSection() {
             <>
               <button
                 type="button"
-                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-ink-soft transition-colors hover:border-strong hover:text-ink"
                 onClick={() => openTransfer("saving", "payme")}
               >
                 To PayMe
               </button>
               <button
                 type="button"
-                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-ink-soft transition-colors hover:border-strong hover:text-ink"
                 onClick={() => openTransfer("saving", "cash")}
               >
                 Withdraw Cash
@@ -254,11 +254,11 @@ export function CashPoolsSection() {
           title="Octopus Card"
           badgeLabel="Octopus"
           badgeClass="badge-orange"
-          barClass="bg-gradient-to-r from-[#d47e43] to-[#f4ba86]"
+          barClass="bg-gradient-to-r from-[#b8862e] to-[#dfbd6b]"
           poolRim="rgba(229, 153, 96, 0.42)"
           poolGlow="rgba(229, 153, 96, 0.13)"
-          ringA="#f6ba86"
-          ringB="#e879a8"
+          ringA="var(--accent-orange)"
+          ringB="var(--accent-pink)"
           icon={<Radio className="h-4 w-4 text-accent-orange" />}
           balance={octopusBal}
           share={sharePct(octopusBal)}
@@ -268,13 +268,13 @@ export function CashPoolsSection() {
           extra={
             <div className="flex items-center justify-between gap-2 rounded-lg border border-subtle/75 bg-surface/70 px-2.5 py-1 font-mono text-[11px] tabular-nums">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="shrink-0 text-[#64748b]">Card</span>
-                <span className={cn("truncate font-semibold", linkedCard ? "text-white" : "text-[#64748b]")}>
+                <span className="shrink-0 text-ink-subtle">Card</span>
+                <span className={cn("truncate font-semibold", linkedCard ? "text-ink" : "text-ink-subtle")}>
                   {linkedCard ? linkedCard.name : "Not linked"}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="text-[#64748b]">Auto</span>
+                <span className="text-ink-subtle">Auto</span>
                 <span className="font-semibold text-accent-orange">
                   {os.octopusConfig.autoAddAmount > 0
                     ? formatHkdInt(os.octopusConfig.autoAddAmount)
@@ -292,8 +292,8 @@ export function CashPoolsSection() {
           barClass="bg-gradient-to-r from-[#d8535d] to-[#f07178]"
           poolRim="rgba(240, 113, 120, 0.42)"
           poolGlow="rgba(240, 113, 120, 0.13)"
-          ringA="#f07178"
-          ringB="#e59960"
+          ringA="var(--accent-red)"
+          ringB="var(--accent-orange)"
           icon={
             <svg
               aria-hidden="true"
@@ -318,7 +318,7 @@ export function CashPoolsSection() {
             <>
               <button
                 type="button"
-                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-ink-soft transition-colors hover:border-strong hover:text-ink"
                 onClick={() => openTransfer("saving", "payme")}
               >
                 Add Value
@@ -329,8 +329,8 @@ export function CashPoolsSection() {
                 className={cn(
                   "rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition-colors",
                   paymeBal > 0
-                    ? "cursor-pointer border border-subtle bg-elevated text-[#cbd5e1] hover:border-strong hover:text-white"
-                    : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                    ? "cursor-pointer border border-subtle bg-elevated text-ink-soft hover:border-strong hover:text-ink"
+                    : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle"
                 )}
                 onClick={() => openTransfer("payme", "saving")}
               >
@@ -347,8 +347,8 @@ export function CashPoolsSection() {
           barClass="bg-gradient-to-r from-[#45b876] to-[#68d391]"
           poolRim="rgba(104, 211, 145, 0.42)"
           poolGlow="rgba(104, 211, 145, 0.13)"
-          ringA="#68d391"
-          ringB="#56d4c8"
+          ringA="var(--accent-green)"
+          ringB="var(--accent-cyan)"
           icon={<Banknote className="h-4 w-4 text-accent-green" />}
           balance={cashBal}
           share={sharePct(cashBal)}
@@ -359,7 +359,7 @@ export function CashPoolsSection() {
             <>
               <button
                 type="button"
-                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+                className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2.5 py-1 font-mono text-[11px] font-medium text-ink-soft transition-colors hover:border-strong hover:text-ink"
                 onClick={() => openTransfer("saving", "cash")}
               >
                 Withdraw
@@ -370,8 +370,8 @@ export function CashPoolsSection() {
                 className={cn(
                   "rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition-colors",
                   cashBal > 0
-                    ? "cursor-pointer border border-subtle bg-elevated text-[#cbd5e1] hover:border-strong hover:text-white"
-                    : "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                    ? "cursor-pointer border border-subtle bg-elevated text-ink-soft hover:border-strong hover:text-ink"
+                    : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle"
                 )}
                 onClick={() => openTransfer("cash", "saving")}
               >
@@ -394,14 +394,14 @@ export function CashPoolsSection() {
           >
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">{transfer.title}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                <h3 className="text-sm font-semibold text-ink">{transfer.title}</h3>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
                   {CASH_POOL_META[transfer.from].label} → {CASH_POOL_META[transfer.to].label}
                 </p>
               </div>
               <button
                 type="button"
-                className="cursor-pointer font-mono text-[#94a3b8] hover:text-white"
+                className="cursor-pointer font-mono text-ink-secondary hover:text-ink"
                 onClick={() => setTransfer(null)}
               >
                 ✕
@@ -416,13 +416,13 @@ export function CashPoolsSection() {
             >
               <div className="grid grid-cols-2 divide-x divide-subtle/80 rounded-lg border border-subtle bg-canvas font-mono tabular-nums">
                 <div className="px-3 py-2">
-                  <div className="text-[10px] text-[#94a3b8]">From · {CASH_POOL_META[transfer.from].label}</div>
-                  <div className="mt-0.5 text-xs font-semibold text-white">
+                  <div className="text-[10px] text-ink-secondary">From · {CASH_POOL_META[transfer.from].label}</div>
+                  <div className="mt-0.5 text-xs font-semibold text-ink">
                     {formatHkdDec(transferSourceBal)}
                   </div>
                 </div>
                 <div className="px-3 py-2">
-                  <div className="text-[10px] text-[#94a3b8]">To · {CASH_POOL_META[transfer.to].label}</div>
+                  <div className="text-[10px] text-ink-secondary">To · {CASH_POOL_META[transfer.to].label}</div>
                   <div className="mt-0.5 text-xs font-semibold text-accent-green">
                     {formatHkdDec(transferDestBal)}
                   </div>
@@ -430,7 +430,7 @@ export function CashPoolsSection() {
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center justify-between font-medium text-[#94a3b8]">
+                <div className="flex items-center justify-between font-medium text-ink-secondary">
                   <label htmlFor="pool-transfer-amount">Transfer Amount (HK$)</label>
                   {transferSourceBal > 0 ? (
                     <button
@@ -458,7 +458,7 @@ export function CashPoolsSection() {
                     setTransfer((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
                   }
                   className={cn(
-                    "w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none",
+                    "w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:outline-none",
                     transferOverLimit
                       ? "border-accent-red/60 focus:border-accent-red"
                       : "border-subtle focus:border-strong"
@@ -475,7 +475,7 @@ export function CashPoolsSection() {
               <div className="flex justify-end gap-2 border-t border-subtle pt-2">
                 <button
                   type="button"
-                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink"
                   onClick={() => setTransfer(null)}
                 >
                   Cancel
@@ -486,7 +486,7 @@ export function CashPoolsSection() {
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-semibold",
                     transferInvalid
-                      ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                      ? "cursor-not-allowed border border-subtle bg-surface text-ink-subtle"
                       : "btn-premium-cta cursor-pointer"
                   )}
                 >
@@ -513,10 +513,10 @@ export function CashPoolsSection() {
           >
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-semibold text-ink">
                   Edit {CASH_POOL_META[editDraft.pool].label}
                 </h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
                   {editDraft.pool === "octopus"
                     ? "Update balance, linked credit card & auto add value"
                     : "Adjust pool balance to match actual account"}
@@ -524,7 +524,7 @@ export function CashPoolsSection() {
               </div>
               <button
                 type="button"
-                className="cursor-pointer font-mono text-[#94a3b8] hover:text-white"
+                className="cursor-pointer font-mono text-ink-secondary hover:text-ink"
                 onClick={() => setEditDraft(null)}
               >
                 ✕
@@ -537,7 +537,7 @@ export function CashPoolsSection() {
                 submitEdit()
               }}
             >
-              <label className="block font-medium text-[#94a3b8]">
+              <label className="block font-medium text-ink-secondary">
                 Pool Balance (HK$)
                 <input
                   required
@@ -548,13 +548,13 @@ export function CashPoolsSection() {
                   onChange={(e) =>
                     setEditDraft((prev) => (prev ? { ...prev, balance: e.target.value } : prev))
                   }
-                  className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none"
                 />
               </label>
 
               {editDraft.pool === "octopus" ? (
                 <>
-                  <div className="block font-medium text-[#94a3b8]">
+                  <div className="block font-medium text-ink-secondary">
                     Linked Credit Card (Auto Add Value)
                     <FilterDropdown
                       value={editDraft.linkedCardId}
@@ -562,21 +562,21 @@ export function CashPoolsSection() {
                       ariaLabel="Linked Credit Card"
                       highlightNonDefault={false}
                       className="mt-1 w-full"
-                      buttonClassName="w-full px-3 py-2 text-xs text-white"
+                      buttonClassName="w-full px-3 py-2 text-xs text-ink"
                       onChange={(linkedCardId) =>
                         setEditDraft((prev) => (prev ? { ...prev, linkedCardId } : prev))
                       }
                     />
                   </div>
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 font-medium text-[#94a3b8]">
+                    <div className="flex items-center justify-between gap-2 font-medium text-ink-secondary">
                       <label htmlFor="octopus-auto-add-amount">Auto Add Value Amount (HK$)</label>
                       <span className="flex items-center gap-1">
                         {OCTOPUS_PRESETS.map((preset) => (
                           <button
                             key={preset}
                             type="button"
-                            className="cursor-pointer rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-[#cbd5e1] hover:border-strong hover:text-white"
+                            className="cursor-pointer rounded border border-subtle bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-soft hover:border-strong hover:text-ink"
                             onClick={() =>
                               setEditDraft((prev) =>
                                 prev ? { ...prev, autoAddAmount: String(preset) } : prev
@@ -600,7 +600,7 @@ export function CashPoolsSection() {
                           prev ? { ...prev, autoAddAmount: e.target.value } : prev
                         )
                       }
-                      className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none"
+                      className="w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none"
                     />
                   </div>
                 </>
@@ -609,7 +609,7 @@ export function CashPoolsSection() {
               <div className="flex justify-end gap-2 border-t border-subtle pt-2">
                 <button
                   type="button"
-                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink"
                   onClick={() => setEditDraft(null)}
                 >
                   Cancel
@@ -691,7 +691,7 @@ function PoolCard({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-[15px] font-semibold tracking-tight text-white">
+              <span className="truncate text-[15px] font-semibold tracking-tight text-ink">
                 {title}
               </span>
               <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold", badgeClass)}>
@@ -717,12 +717,12 @@ function PoolCard({
           <span
             className={cn(
               "text-lg font-bold tracking-tight sm:text-xl",
-              balance < 0 ? "text-accent-red" : "text-white"
+              balance < 0 ? "text-accent-red" : "text-ink"
             )}
           >
             {formatHkdDec(balance)}
           </span>
-          <span className="text-[11px] text-[#94a3b8]">{share.toFixed(1)}% of cash</span>
+          <span className="text-[11px] text-ink-secondary">{share.toFixed(1)}% of cash</span>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
           <div
@@ -743,12 +743,12 @@ function PoolCard({
           type="button"
           aria-expanded={logOpen}
           aria-label={`Toggle ${title} transaction log`}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] text-[#94a3b8] transition-colors hover:text-white"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] text-ink-secondary transition-colors hover:text-ink"
           onClick={() => setLogOpen((prev) => !prev)}
         >
           <span className="flex min-w-0 items-center gap-2 font-medium">
             <span>Transaction Log</span>
-            <span className="font-mono text-[10px] text-[#64748b] tabular-nums">
+            <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
               {logEntries.length > 0
                 ? `${logEntries.length} ${logEntries.length === 1 ? "entry" : "entries"} · 1d`
                 : "No entries (1d)"}
@@ -767,15 +767,15 @@ function PoolCard({
                     key={item.id}
                     className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5"
                   >
-                    <span className="font-mono text-[10px] whitespace-nowrap text-[#64748b] tabular-nums">
+                    <span className="font-mono text-[10px] whitespace-nowrap text-ink-subtle tabular-nums">
                       {item.timeHm ? `${item.date} ${item.timeHm}` : item.date}
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[#e2e8f0]" title={item.description}>
+                      <span className="truncate text-ink-body" title={item.description}>
                         {item.description}
                       </span>
                       {item.tag ? (
-                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1 py-0.2 font-mono text-[9px] text-[#94a3b8]">
+                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1 py-0.2 font-mono text-[9px] text-ink-secondary">
                           {item.tag}
                         </span>
                       ) : null}
@@ -792,7 +792,7 @@ function PoolCard({
                 ))}
               </ul>
             ) : (
-              <p className="font-mono text-[10px] text-[#64748b]">
+              <p className="font-mono text-[10px] text-ink-subtle">
                 No transactions for this pool in the last 1 day.
               </p>
             )}

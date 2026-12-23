@@ -126,14 +126,14 @@ export function TransactionModal({
       <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-subtle pb-3">
           <div>
-            <h3 className="text-sm font-semibold text-white">{draft.id ? "Edit Transaction" : "Add Transaction"}</h3>
-            <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">{draft.id ?? "New Entry"}</p>
+            <h3 className="text-sm font-semibold text-ink">{draft.id ? "Edit Transaction" : "Add Transaction"}</h3>
+            <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">{draft.id ?? "New Entry"}</p>
           </div>
-          <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={onClose}>✕</button>
+          <button type="button" className="cursor-pointer font-mono text-ink-secondary hover:text-ink" onClick={onClose}>✕</button>
         </div>
         <form className="mt-4 space-y-3 text-xs" onSubmit={(e) => { e.preventDefault(); onSave() }}>
           <div>
-            <label className="mb-1 block font-medium text-[#94a3b8]">Type</label>
+            <label className="mb-1 block font-medium text-ink-secondary">Type</label>
             <CycleToggle
               value={draft.flow}
               options={[
@@ -167,7 +167,7 @@ export function TransactionModal({
               todayISO={todayISO}
               onChange={(date) => onChange({ ...draft, date })}
             />
-            <label className="mb-1 block font-medium text-[#94a3b8]">
+            <label className="mb-1 block font-medium text-ink-secondary">
               <span className="flex items-center justify-between gap-2">
                 <span>Amount (HK$)</span>
                 {amountIsFormula && amountEvaluated !== null && amountEvaluated > 0 ? (
@@ -188,7 +188,7 @@ export function TransactionModal({
                   }
                 }}
                 className={cn(
-                  "mt-1 w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:outline-none",
+                  "mt-1 w-full rounded-lg border bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:outline-none",
                   amountInvalid ? "border-accent-red/60 focus:border-accent-red" : "border-subtle focus:border-strong"
                 )}
               />
@@ -208,19 +208,19 @@ export function TransactionModal({
             }}
           />
           <div className={cn("grid gap-3", draft.flow === "expense" ? "grid-cols-2" : "grid-cols-1")}>
-            <div className="mb-1 block font-medium text-[#94a3b8]">Category
+            <div className="mb-1 block font-medium text-ink-secondary">Category
               <FilterDropdown
                 value={draft.category}
                 options={TX_MODAL_CATEGORIES.map((c) => ({ value: c, label: c }))}
                 ariaLabel="Category"
                 highlightNonDefault={false}
                 className="mt-1 w-full"
-                buttonClassName="w-full px-3 py-2 text-xs text-white"
+                buttonClassName="w-full px-3 py-2 text-xs text-ink"
                 onChange={(category) => onChange({ ...draft, category })}
               />
             </div>
             {draft.flow === "expense" ? (
-              <div className="mb-1 block font-medium text-[#94a3b8]">Status
+              <div className="mb-1 block font-medium text-ink-secondary">Status
                 <div
                   aria-label={`Status: ${resolvedStatus}`}
                   title={
@@ -238,12 +238,12 @@ export function TransactionModal({
                   >
                     {resolvedStatus}
                   </span>
-                  <span className="font-mono text-[10px] text-[#64748b]">Auto</span>
+                  <span className="font-mono text-[10px] text-ink-subtle">Auto</span>
                 </div>
               </div>
             ) : null}
           </div>
-          <div className="mb-1 block font-medium text-[#94a3b8]">Payment Method
+          <div className="mb-1 block font-medium text-ink-secondary">Payment Method
             <FilterDropdown
               value={draft.source}
               options={methodOptions.map((method) => ({ value: method, label: method }))}
@@ -252,7 +252,7 @@ export function TransactionModal({
               highlightNonDefault={false}
               menuPlacement="top"
               className="mt-1 w-full"
-              buttonClassName="w-full px-3 py-2 text-xs text-white"
+              buttonClassName="w-full px-3 py-2 text-xs text-ink"
               onChange={(source) =>
                 onChange({
                   ...draft,
@@ -272,7 +272,7 @@ export function TransactionModal({
                   Insufficient Real Cash ({formatHkdDec(effectivePoolBalance)} available, need {formatHkdDec(spendAmount)}). Withdraw from Saving Account on Billing first.
                 </div>
               ) : (
-                <div className="mt-1.5 font-mono text-[10px] font-normal text-[#64748b] tabular-nums">
+                <div className="mt-1.5 font-mono text-[10px] font-normal text-ink-subtle tabular-nums">
                   Real Cash available: {formatHkdDec(effectivePoolBalance)}
                 </div>
               )
@@ -311,14 +311,14 @@ export function TransactionModal({
               </button>
             ) : <span />}
             <div className="ml-auto flex items-center gap-2">
-              <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={onClose}>Cancel</button>
+              <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink" onClick={onClose}>Cancel</button>
               <button
                 type="submit"
                 disabled={cashInsufficient}
                 className={cn(
                   "rounded-lg px-3.5 py-1.5 font-semibold",
                   cashInsufficient
-                    ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                    ? "cursor-not-allowed border border-subtle bg-surface text-ink-subtle"
                     : "btn-premium-cta cursor-pointer"
                 )}
               >

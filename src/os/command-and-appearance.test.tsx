@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router"
 import { beforeEach, describe, expect, it } from "vitest"
 import { App } from "@/App.tsx"
-import { setAuraTheme, setVisualFxMode } from "@/os/appearance.ts"
+import { setAuraTheme, setColorMode, setVisualFxMode } from "@/os/appearance.ts"
 
 function renderAt(path: string) {
   return render(
@@ -15,6 +15,7 @@ function renderAt(path: string) {
 
 describe("Command Palette & Appearance Studio", () => {
   beforeEach(() => {
+    setColorMode("light")
     setAuraTheme("sunset")
     setVisualFxMode("dynamic")
   })
@@ -63,5 +64,26 @@ describe("Command Palette & Appearance Studio", () => {
     const fxToggle = screen.getByRole("button", { name: /Visual FX mode:/i })
     await user.click(fxToggle)
     expect(document.documentElement.dataset.fx).toBe("calm")
+  })
+
+  it("switches between Platinum Gold light and Slate Obsidian dark themes via Settings and Header", async () => {
+    const user = userEvent.setup()
+    renderAt("/settings")
+
+    expect(document.documentElement.dataset.theme).toBe("light")
+    expect(document.documentElement.classList.contains("light")).toBe(true)
+
+    const modeGroup = screen.getByRole("radiogroup", { name: "Color Mode" })
+    const darkRadio = within(modeGroup).getByRole("radio", { name: /Slate Obsidian/i })
+    await user.click(darkRadio)
+    expect(document.documentElement.dataset.theme).toBe("dark")
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
+    expect(darkRadio).toHaveAttribute("aria-checked", "true")
+
+    const headerToggle = screen.getByRole("button", { name: "Switch to Platinum Light theme" })
+    await user.click(headerToggle)
+    expect(document.documentElement.dataset.theme).toBe("light")
+    expect(document.documentElement.classList.contains("light")).toBe(true)
+    expect(screen.getByRole("button", { name: "Switch to Dark theme" })).toBeInTheDocument()
   })
 })

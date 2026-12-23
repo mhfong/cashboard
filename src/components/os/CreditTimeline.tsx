@@ -464,10 +464,10 @@ export function CreditTimeline() {
     <section id="timeline-section" className="init-reveal saas-card card-tone-purple p-3.5 sm:p-5" style={{ animationDelay: "0.14s" }}>
       <div className="space-y-3 border-b border-subtle pb-4">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="min-w-0 text-base font-semibold leading-snug text-white">Credit Card Due, Borrow & Income Timeline</h2>
+          <h2 className="min-w-0 text-base font-semibold leading-snug text-ink">Credit Card Due, Borrow & Income Timeline</h2>
           <button
             type="button"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap text-[#cbd5e1] transition-colors hover:border-strong hover:text-white"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-subtle bg-canvas px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap text-ink-soft transition-colors hover:border-strong hover:text-ink"
             onClick={() => setRegularOpen(true)}
           >
             <AlarmClockPlus className="h-3.5 w-3.5 shrink-0" />
@@ -475,21 +475,21 @@ export function CreditTimeline() {
           </button>
         </div>
         <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 font-mono text-[10px] text-[#94a3b8]">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5 font-mono text-[10px] text-ink-secondary">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-3 rounded-[2px] border border-[#64748b]/50 bg-[#64748b]/25" />
+              <span className="h-2 w-3 rounded-[2px] border border-accent-slate/50 bg-accent-slate/25" />
               <span>Past Statement</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-3 rounded-[2px] border border-[#f07178]/45 bg-[#f07178]/20" />
+              <span className="h-2 w-3 rounded-[2px] border border-accent-red/45 bg-accent-red/20" />
               <span>Before Statement</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-3 rounded-[2px] border border-[#76b9f0]/45 bg-[#76b9f0]/20" />
+              <span className="h-2 w-3 rounded-[2px] border border-accent-blue/45 bg-accent-blue/20" />
               <span>After Statement</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-3 rounded-[2px] border border-[#68d391]/45 bg-[#68d391]/20" />
+              <span className="h-2 w-3 rounded-[2px] border border-accent-green/45 bg-accent-green/20" />
               <span>Next Statement</span>
             </span>
             <div ref={incomeMenuRef} className="relative inline-flex items-center">
@@ -501,7 +501,7 @@ export function CreditTimeline() {
                   setIncomeDayDraft(String(os.incomeDay))
                   setIncomeMenuOpen((v) => !v)
                 }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[#94a3b8] transition-colors hover:bg-elevated hover:text-white"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink"
               >
                 <span className="h-2.5 w-0.5 rounded-full bg-accent-green" />
                 <span>Income</span>
@@ -520,7 +520,7 @@ export function CreditTimeline() {
                   }}
                   className="absolute top-full left-0 z-40 mt-1.5 w-52 space-y-2 rounded-xl border border-strong bg-surface p-3 shadow-2xl"
                 >
-                  <label className="block text-[11px] font-medium text-[#94a3b8]">
+                  <label className="block text-[11px] font-medium text-ink-secondary">
                     Income Day (1–31)
                     <input
                       type="number"
@@ -531,21 +531,21 @@ export function CreditTimeline() {
                       aria-label="Income day of month"
                       value={incomeDayDraft}
                       onChange={(e) => setIncomeDayDraft(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-xs text-white focus:border-strong focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink focus:border-strong focus:outline-none"
                     />
                   </label>
-                  <div className="text-[10px] text-[#64748b]">Shifts to previous weekday if weekend</div>
+                  <div className="text-[10px] text-ink-subtle">Shifts to previous weekday if weekend</div>
                   <div className="flex justify-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIncomeMenuOpen(false)}
-                      className="cursor-pointer rounded-md border border-subtle bg-canvas px-2 py-1 text-[10px] text-[#94a3b8] hover:text-white"
+                      className="cursor-pointer rounded-md border border-subtle bg-canvas px-2 py-1 text-[10px] text-ink-secondary hover:text-ink"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="cursor-pointer rounded-md bg-accent-green px-2.5 py-1 text-[10px] font-semibold text-[#13151a] hover:opacity-90"
+                      className="cursor-pointer rounded-md bg-accent-green px-2.5 py-1 text-[10px] font-semibold text-white hover:opacity-90 dark:text-on-accent"
                     >
                       Apply
                     </button>
@@ -557,7 +557,7 @@ export function CreditTimeline() {
               type="button"
               title="Manage scheduled Home & Bills regular expenses"
               onClick={() => setRegularOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[#94a3b8] transition-colors hover:bg-elevated hover:text-white"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink"
             >
               <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
               <span>Regular{os.regularExpenses.length > 0 ? ` (${os.regularExpenses.length})` : ""}</span>
@@ -595,7 +595,7 @@ export function CreditTimeline() {
       >
         <div className="relative" style={{ width: totalW }}>
           <div className="flex items-stretch border-b border-subtle bg-surface/80">
-            <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-2.5 py-2 font-mono text-[10px] tracking-wider text-[#64748b] uppercase sm:px-3">Account</div>
+            <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 items-center border-r border-subtle bg-surface px-2.5 py-2 font-mono text-[10px] tracking-wider text-ink-subtle uppercase sm:px-3">Account</div>
             <div className="flex">
               {Array.from({ length: tlDays }, (_, i) => {
                 const iso = addDaysIso(tlStart, i)
@@ -629,12 +629,12 @@ export function CreditTimeline() {
                       "shrink-0 overflow-hidden border-l border-subtle/80 py-1.5 text-center font-mono sm:py-2",
                       isEventCol ? "text-[9px] sm:text-[10px]" : "px-0 text-[9px]",
                       isToday
-                        ? "bg-[#ecc46b]/15 font-bold text-accent-amber"
+                        ? "bg-accent-amber/15 font-bold text-accent-amber"
                         : isIncome || isPaidDay
-                          ? "bg-[#68d391]/15 font-bold text-accent-green"
+                          ? "bg-accent-green/15 font-bold text-accent-green"
                           : dayRegulars.length > 0
-                            ? "bg-[#f07178]/15 font-bold text-accent-red"
-                            : "text-[#64748b]"
+                            ? "bg-accent-red/15 font-bold text-accent-red"
+                            : "text-ink-subtle"
                     )}
                   >
                     <div className="truncate">{isEventCol ? monthLabel : dt.getDate()}</div>
@@ -642,7 +642,7 @@ export function CreditTimeline() {
                       <div className="truncate text-[8px] uppercase sm:text-[9px]">
                         {headerTags.map((tag, tagIdx) => (
                           <span key={tag.label}>
-                            {tagIdx > 0 ? <span className="text-[#64748b]"> · </span> : null}
+                            {tagIdx > 0 ? <span className="text-ink-subtle"> · </span> : null}
                             <span className={tag.cls}>{tag.label}</span>
                           </span>
                         ))}
@@ -664,8 +664,8 @@ export function CreditTimeline() {
               return (
                 <div key={lane.name} className="flex h-13 items-stretch border-t border-subtle sm:h-14">
                   <div style={{ width: labelW }} className="sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-subtle bg-surface/95 px-2 sm:px-3">
-                    <div className="truncate text-[11px] font-semibold text-white sm:text-xs">{lane.name}</div>
-                    <div className="truncate font-mono text-[9px] text-[#64748b] sm:text-[10px]">{lane.sub}</div>
+                    <div className="truncate text-[11px] font-semibold text-ink sm:text-xs">{lane.name}</div>
+                    <div className="truncate font-mono text-[9px] text-ink-subtle sm:text-[10px]">{lane.sub}</div>
                   </div>
                   <div className="relative flex flex-1">
                     {Array.from({ length: tlDays }, (_, i) => {
@@ -676,25 +676,25 @@ export function CreditTimeline() {
                       const colW = colWidths[i] ?? 0
                       const baseBg = hasStmtCut
                         ? isPastStmt
-                          ? "rgba(82,88,102,0.22)"
+                          ? "var(--tl-past-bg)"
                           : isBeforeStmt
-                            ? "rgba(240,113,120,0.065)"
+                            ? "var(--tl-before-bg)"
                             : isNextStmt
-                              ? "rgba(104,211,145,0.075)"
-                              : "rgba(118,185,240,0.075)"
+                              ? "var(--tl-next-bg)"
+                              : "var(--tl-after-bg)"
                         : undefined
                       const boxShadow = hasStmtCut
                         ? isPastStmt
-                          ? "inset 0 2px 0 rgba(100,116,139,0.28)"
+                          ? "inset 0 2px 0 var(--tl-past-inset)"
                           : isBeforeStmt
-                            ? "inset 0 2px 0 rgba(240,113,120,0.24)"
+                            ? "inset 0 2px 0 var(--tl-before-inset)"
                             : isNextStmt
-                              ? "inset 0 2px 0 rgba(104,211,145,0.28)"
-                              : "inset 0 2px 0 rgba(118,185,240,0.28)"
+                              ? "inset 0 2px 0 var(--tl-next-inset)"
+                              : "inset 0 2px 0 var(--tl-after-inset)"
                         : undefined
                       const cellStyle = {
                         width: colW,
-                        backgroundColor: isTodayCell ? "rgba(236,196,107,0.14)" : baseBg,
+                        backgroundColor: isTodayCell ? "var(--tl-today-bg)" : baseBg,
                         ...(boxShadow ? { boxShadow } : {}),
                       }
                       const cellTitle = hasStmtCut
@@ -719,7 +719,7 @@ export function CreditTimeline() {
                       <div
                         title={`Last Statement Cut: ${lane.lastStatementDate}`}
                         style={{ left: colOffsets[lastStmtIdx + 1] }}
-                        className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0 border-l-[1.5px] border-dashed border-[#64748b]/45"
+                        className="pointer-events-none absolute top-0 bottom-0 z-[5] w-0 border-l-[1.5px] border-dashed border-ink-subtle/45"
                       />
                     ) : null}
                     {hasStmtCut && stmtIdx >= 0 && stmtIdx < tlDays - 1 ? (
@@ -814,10 +814,10 @@ export function CreditTimeline() {
 
       <div aria-label="Coming Events" className="mt-4 border-t border-subtle pt-3.5">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-semibold tracking-wider text-[#94a3b8] uppercase">
+          <span className="font-mono text-[10px] font-semibold tracking-wider text-ink-secondary uppercase">
             Coming Events
           </span>
-          <span className="font-mono text-[10px] text-[#64748b]">
+          <span className="font-mono text-[10px] text-ink-subtle">
             {comingEventCount > 0 ? `Earliest → Latest · ${comingEventCount} upcoming` : "No upcoming events"}
           </span>
         </div>
@@ -831,16 +831,16 @@ export function CreditTimeline() {
                 ? "bg-accent-amber ring-accent-amber/25"
                 : isSoon
                   ? "bg-accent-orange ring-accent-orange/25"
-                  : "bg-[#64748b] ring-white/10"
+                  : "bg-ink-subtle ring-ink/10"
               const countdownClass = isToday
                 ? "text-accent-amber"
                 : isSoon
                   ? "text-accent-orange"
-                  : "text-[#64748b]"
+                  : "text-ink-subtle"
               return (
                 <li key={group.date} className="flex items-stretch gap-3">
                   <div className="w-[74px] shrink-0 pt-2 text-right sm:w-[92px]">
-                    <div className={cn("font-mono text-xs font-semibold leading-tight", isToday ? "text-accent-amber" : "text-white")}>
+                    <div className={cn("font-mono text-xs font-semibold leading-tight", isToday ? "text-accent-amber" : "text-ink")}>
                       {group.dateLabel}
                     </div>
                     <div className={cn("mt-0.5 font-mono text-[10px] leading-tight", countdownClass)}>
@@ -861,7 +861,7 @@ export function CreditTimeline() {
                           <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase", ev.badge)}>
                             {ev.kind}
                           </span>
-                          <span className="min-w-0 break-words font-medium text-white">{ev.title}</span>
+                          <span className="min-w-0 break-words font-medium text-ink">{ev.title}</span>
                         </div>
                         {ev.amount ? (
                           <span className={cn("shrink-0 font-mono text-xs font-semibold tabular-nums", ev.amountClass)}>
@@ -876,7 +876,7 @@ export function CreditTimeline() {
             })}
           </ol>
         ) : (
-          <div className="rounded-lg border border-subtle/70 bg-canvas/50 px-3 py-2.5 font-mono text-[11px] text-[#64748b]">
+          <div className="rounded-lg border border-subtle/70 bg-canvas/50 px-3 py-2.5 font-mono text-[11px] text-ink-subtle">
             No upcoming card due dates, income, or regular expenses in this timeline window.
           </div>
         )}
@@ -896,15 +896,15 @@ export function CreditTimeline() {
           >
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">Regular Expenses</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                <h3 className="text-sm font-semibold text-ink">Regular Expenses</h3>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
                   Shown on Timeline & scheduled to Pending to Confirm each month
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Close Regular Expenses"
-                className="cursor-pointer font-mono text-[#94a3b8] hover:text-white"
+                className="cursor-pointer font-mono text-ink-secondary hover:text-ink"
                 onClick={closeRegularModal}
               >
                 ✕
@@ -938,9 +938,9 @@ export function CreditTimeline() {
                           >
                             {item.category}
                           </span>
-                          <span className="truncate font-medium text-white">{item.description}</span>
+                          <span className="truncate font-medium text-ink">{item.description}</span>
                         </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#64748b]">
+                        <div className="mt-0.5 font-mono text-[10px] text-ink-subtle">
                           Day {item.dayOfMonth} · {item.source}
                         </div>
                       </div>
@@ -952,7 +952,7 @@ export function CreditTimeline() {
                       type="button"
                       aria-label={`Remove ${item.description}`}
                       title={`Remove ${item.description}`}
-                      className="shrink-0 cursor-pointer rounded-lg p-1 text-[#64748b] hover:bg-elevated hover:text-accent-red"
+                      className="shrink-0 cursor-pointer rounded-lg p-1 text-ink-subtle hover:bg-elevated hover:text-accent-red"
                       onClick={() => {
                         os.removeRegularExpense(item.id)
                         if (editingRegularId === item.id) resetRegularForm()
@@ -965,7 +965,7 @@ export function CreditTimeline() {
                 ))}
               </ul>
             ) : (
-              <div className="mt-3 rounded-lg border border-subtle bg-canvas/60 px-3 py-3 text-center font-mono text-[11px] text-[#64748b]">
+              <div className="mt-3 rounded-lg border border-subtle bg-canvas/60 px-3 py-3 text-center font-mono text-[11px] text-ink-subtle">
                 No regular Home or Bill expenses scheduled yet.
               </div>
             )}
@@ -994,7 +994,7 @@ export function CreditTimeline() {
               />
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="block font-medium text-[#94a3b8]">
+                <div className="block font-medium text-ink-secondary">
                   Category
                   <FilterDropdown
                     value={regCategory}
@@ -1005,11 +1005,11 @@ export function CreditTimeline() {
                     ariaLabel="Regular expense category"
                     highlightNonDefault={false}
                     className="mt-1 w-full"
-                    buttonClassName="w-full px-3 py-2 text-xs text-white"
+                    buttonClassName="w-full px-3 py-2 text-xs text-ink"
                     onChange={(value) => setRegCategory(value === "Home" ? "Home" : "Bills")}
                   />
                 </div>
-                <label className="block font-medium text-[#94a3b8]">
+                <label className="block font-medium text-ink-secondary">
                   Day of Month (1–31)
                   <input
                     required
@@ -1020,13 +1020,13 @@ export function CreditTimeline() {
                     aria-label="Regular expense day of month"
                     value={regDay}
                     onChange={(e) => setRegDay(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="block font-medium text-[#94a3b8]">
+                <label className="block font-medium text-ink-secondary">
                   Amount (HK$)
                   <input
                     required
@@ -1037,10 +1037,10 @@ export function CreditTimeline() {
                     aria-label="Regular expense amount"
                     value={regAmount}
                     onChange={(e) => setRegAmount(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:border-strong focus:outline-none"
                   />
                 </label>
-                <div className="block font-medium text-[#94a3b8]">
+                <div className="block font-medium text-ink-secondary">
                   Payment Method
                   <FilterDropdown
                     value={regSource}
@@ -1048,7 +1048,7 @@ export function CreditTimeline() {
                     ariaLabel="Regular expense payment method"
                     highlightNonDefault={false}
                     className="mt-1 w-full"
-                    buttonClassName="w-full px-3 py-2 text-xs text-white"
+                    buttonClassName="w-full px-3 py-2 text-xs text-ink"
                     onChange={setRegSource}
                   />
                 </div>
@@ -1058,7 +1058,7 @@ export function CreditTimeline() {
                 {editingRegularId ? (
                   <button
                     type="button"
-                    className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                    className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink"
                     onClick={resetRegularForm}
                   >
                     Cancel Edit
@@ -1066,14 +1066,14 @@ export function CreditTimeline() {
                 ) : null}
                 <button
                   type="button"
-                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink"
                   onClick={closeRegularModal}
                 >
                   Done
                 </button>
                 <button
                   type="submit"
-                  className="cursor-pointer rounded-lg bg-accent-orange px-3.5 py-1.5 font-semibold text-[#13151a] hover:bg-[#eda772]"
+                  className="btn-premium-cta cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold"
                 >
                   {editingRegularId ? "Save Changes" : "Add Regular Expense"}
                 </button>

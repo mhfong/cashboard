@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 import { GlobalTransactionOverlays } from "@/components/os/GlobalTransactionOverlays.tsx"
 import { MobileFab } from "@/components/os/MobileFab.tsx"
@@ -28,15 +28,32 @@ export function AppShell() {
   } = useOs()
   const [menuOpen, setMenuOpen] = useState(false)
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
+  const [swipeOffset, setSwipeOffset] = useState<number | null>(null)
+  const [settleDurationMs, setSettleDurationMs] = useState(200)
+  const swipeOffsetRef = useRef<number | null>(null)
 
   useEffect(() => {
     const MOBILE_MAX_W = 1023
+    const SIDEBAR_WIDTH = 240
     const EDGE_ZONE_PX = 36
-    const SWIPE_THRESHOLD_PX = 48
-    let gesture: { mode: "open" | "close"; startX: number; startY: number } | null = null
+    const DEADZONE_PX = 8
+    let gesture: {
+      mode: "open" | "close"
+      startX: number
+      startY: number
+      locked: boolean
+      lastX: number
+      lastT: number
+      vx: number
+    } | null = null
 
     function hasOpenOverlay() {
       return Boolean(txDrawerId || cardModal || budgetModal || txModal)
+    }
+
+    function updateOffset(next: number | null) {
+      swipeOffsetRef.current = next
+      setSwipeOffset(next)
     }
 
     function onTouchStart(event: TouchEvent) {
@@ -52,9 +69,25 @@ export function AppShell() {
         return
       }
       if (!menuOpen && touch.clientX <= EDGE_ZONE_PX) {
-        gesture = { mode: "open", startX: touch.clientX, startY: touch.clientY }
+        gesture = {
+          mode: "open",
+          startX: touch.clientX,
+          startY: touch.clientY,
+          locked: false,
+          lastX: touch.clientX,
+          lastT: performance.now(),
+          vx: 0,
+        }
       } else if (menuOpen) {
-        gesture = { mode: "close", startX: touch.clientX, startY: touch.clientY }
+        gesture = {
+          mode: "close",
+          startX: touch.clientX,
+          startY: touch.clientY,
+          locked: false,
+          lastX: touch.clientX,
+          lastT: performance.now(),
+          vx: 0,
+        }
       } else {
         gesture = null
       }
@@ -66,32 +99,70 @@ export function AppShell() {
       if (!touch) return
       const dx = touch.clientX - gesture.startX
       const dy = Math.abs(touch.clientY - gesture.startY)
-      if (dy > 28 && Math.abs(dx) < dy) {
-        gesture = null
-        return
+
+      if (!gesture.locked) {
+        if (Math.abs(dx) < DEADZONE_PX && dy < DEADZONE_PX) return
+        if (dy > Math.abs(dx) * 0.9) {
+          gesture = null
+          updateOffset(null)
+          return
+        }
+        if ((gesture.mode === "open" && dx <= 0) || (gesture.mode === "close" && dx >= 0)) {
+          if (Math.abs(dx) > 12) {
+            gesture = null
+            updateOffset(null)
+          }
+          return
+        }
+        gesture.locked = true
       }
-      if (gesture.mode === "open" && dx >= SWIPE_THRESHOLD_PX && dx > dy * 1.4) {
-        gesture = null
-        setMenuOpen(true)
-      } else if (gesture.mode === "close" && -dx >= SWIPE_THRESHOLD_PX && -dx > dy * 1.4) {
-        gesture = null
-        setMenuOpen(false)
-      }
+
+      const now = performance.now()
+      const dt = Math.max(1, now - gesture.lastT)
+      const instantVx = (touch.clientX - gesture.lastX) / dt
+      gesture.vx = gesture.vx * 0.35 + instantVx * 0.65
+      gesture.lastX = touch.clientX
+      gesture.lastT = now
+
+      const nextTranslateX =
+        gesture.mode === "open"
+          ? Math.max(-SIDEBAR_WIDTH, Math.min(0, -SIDEBAR_WIDTH + Math.max(0, dx)))
+          : Math.max(-SIDEBAR_WIDTH, Math.min(0, dx))
+      updateOffset(nextTranslateX)
     }
 
-    function resetGesture() {
+    function finishGesture() {
+      if (!gesture) return
+      const current = gesture
       gesture = null
+      if (!current.locked) {
+        updateOffset(null)
+        return
+      }
+      const currentOffset =
+        swipeOffsetRef.current ?? (current.mode === "open" ? -SIDEBAR_WIDTH : 0)
+      const progress = (SIDEBAR_WIDTH + currentOffset) / SIDEBAR_WIDTH
+      const shouldOpen =
+        current.mode === "open"
+          ? progress >= 0.45 || current.vx >= 0.35
+          : !(progress <= 0.55 || current.vx <= -0.35)
+      const duration = Math.round(
+        Math.max(110, Math.min(240, 220 - Math.abs(current.vx) * 90))
+      )
+      setSettleDurationMs(duration)
+      updateOffset(null)
+      setMenuOpen(shouldOpen)
     }
 
     window.addEventListener("touchstart", onTouchStart, { passive: true })
     window.addEventListener("touchmove", onTouchMove, { passive: true })
-    window.addEventListener("touchend", resetGesture, { passive: true })
-    window.addEventListener("touchcancel", resetGesture, { passive: true })
+    window.addEventListener("touchend", finishGesture, { passive: true })
+    window.addEventListener("touchcancel", finishGesture, { passive: true })
     return () => {
       window.removeEventListener("touchstart", onTouchStart)
       window.removeEventListener("touchmove", onTouchMove)
-      window.removeEventListener("touchend", resetGesture)
-      window.removeEventListener("touchcancel", resetGesture)
+      window.removeEventListener("touchend", finishGesture)
+      window.removeEventListener("touchcancel", finishGesture)
     }
   }, [budgetModal, cardModal, menuOpen, txDrawerId, txModal])
 
@@ -158,23 +229,44 @@ export function AppShell() {
 
   const routeKey = pathname.replace(/^\//, "").split("/")[0] || "dashboard"
 
+  const backdropProgress =
+    swipeOffset !== null ? Math.max(0, Math.min(1, (240 + swipeOffset) / 240)) : menuOpen ? 1 : 0
+
   return (
     <div
       data-route={routeKey}
-      className="app-shell-ambient flex min-h-screen overflow-x-clip text-[#e2e8f0]"
+      className="app-shell-ambient flex min-h-screen overflow-x-clip text-ink-body"
     >
-      {menuOpen ? (
+      {menuOpen || swipeOffset !== null ? (
         <button
           type="button"
           aria-label="Close navigation"
-          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+          style={{
+            opacity: backdropProgress,
+            transition: swipeOffset !== null ? "none" : `opacity ${settleDurationMs}ms ease-out`,
+          }}
+          className="modal-backdrop fixed inset-0 z-40 lg:hidden"
           onClick={() => setMenuOpen(false)}
         />
       ) : null}
       <Sidebar
         expanded={sidebarExpanded}
         onToggleExpand={() => setSidebarExpanded((prev) => !prev)}
-        className={menuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
+        style={
+          swipeOffset !== null
+            ? { transform: `translateX(${swipeOffset}px)`, transition: "none" }
+            : {
+                transitionDuration: `${settleDurationMs}ms`,
+                transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+              }
+        }
+        className={
+          swipeOffset !== null
+            ? undefined
+            : menuOpen
+              ? "translate-x-0"
+              : "-translate-x-full lg:translate-x-0"
+        }
         onNavigate={() => {
           resetPageFilters()
           setMenuOpen(false)

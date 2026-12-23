@@ -225,10 +225,10 @@ export function BillingPage() {
         <div className="flex items-start justify-between gap-3 border-b border-subtle pb-3.5 sm:items-center">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-white">Credit Cards</h2>
+              <h2 className="text-base font-semibold text-ink">Credit Cards</h2>
               <span className="rounded badge-cyan px-2 py-0.5 font-mono text-[10px]">{os.creditCards.length} Active</span>
             </div>
-            <p className="mt-0.5 text-xs text-[#64748b]">Statement & Due Date edits sync across Timeline & Calendar</p>
+            <p className="mt-0.5 text-xs text-ink-subtle">Statement & Due Date edits sync across Timeline & Calendar</p>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
@@ -266,29 +266,29 @@ export function BillingPage() {
           <div className="saas-card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-subtle pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">{os.cardModal.id ? `Edit ${os.cardModal.name || "Card"}` : "Add Credit Card"}</h3>
-                <p className="mt-0.5 font-mono text-[11px] text-[#64748b]">
+                <h3 className="text-sm font-semibold text-ink">{os.cardModal.id ? `Edit ${os.cardModal.name || "Card"}` : "Add Credit Card"}</h3>
+                <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
                   {os.cardModal.id ? "Updates sync across Timeline & Calendar" : "Adds card to Billing, Timeline & Financial Calendar"}
                 </p>
               </div>
-              <button type="button" className="cursor-pointer font-mono text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>✕</button>
+              <button type="button" className="cursor-pointer font-mono text-ink-secondary hover:text-ink" onClick={() => os.setCardModal(null)}>✕</button>
             </div>
             <form className="mt-4 space-y-3 text-xs" onSubmit={(e) => { e.preventDefault(); saveCard() }}>
-              <label className="mb-1 block font-medium text-[#94a3b8]">Card Name<input required placeholder="e.g., Citi Cash Back" value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-xs text-white placeholder-[#64748b] placeholder:text-xs focus:border-strong focus:outline-none" /></label>
+              <label className="mb-1 block font-medium text-ink-secondary">Card Name<input required placeholder="e.g., Citi Cash Back" value={os.cardModal.name} onChange={(e) => os.setCardModal({ ...os.cardModal!, name: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 text-xs text-ink placeholder-ink-subtle placeholder:text-xs focus:border-strong focus:outline-none" /></label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="mb-1 block font-medium text-[#94a3b8]">Credit Limit (HK$)<input required type="number" step="0.01" min={os.cardModal.id ? 500 : 1000} value={os.cardModal.creditLimit} onChange={(e) => os.setCardModal({ ...os.cardModal!, creditLimit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
-                <label className="mb-1 block font-medium text-[#94a3b8]">Max Borrow (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.maxBorrowCredit} onChange={(e) => os.setCardModal({ ...os.cardModal!, maxBorrowCredit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Credit Limit (HK$)<input required type="number" step="0.01" min={os.cardModal.id ? 500 : 1000} value={os.cardModal.creditLimit} onChange={(e) => os.setCardModal({ ...os.cardModal!, creditLimit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Max Borrow (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.maxBorrowCredit} onChange={(e) => os.setCardModal({ ...os.cardModal!, maxBorrowCredit: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="mb-1 block font-medium text-[#94a3b8]">Statement Due (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.statementBalance} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementBalance: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
-                <label className="mb-1 block font-medium text-[#94a3b8]">Post-Cut Spent (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.postStatementSpent} onChange={(e) => os.setCardModal({ ...os.cardModal!, postStatementSpent: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Statement Due (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.statementBalance} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementBalance: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Post-Cut Spent (HK$)<input required type="number" step="0.01" min="0" value={os.cardModal.postStatementSpent} onChange={(e) => os.setCardModal({ ...os.cardModal!, postStatementSpent: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="mb-1 block font-medium text-[#94a3b8]">Statement Day (1–31)<input required type="number" min={1} max={31} step={1} value={os.cardModal.statementDay} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementDay: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
-                <label className="mb-1 block font-medium text-[#94a3b8]">Due Day (1–31)<input required type="number" min={1} max={31} step={1} value={os.cardModal.dueDay} onChange={(e) => os.setCardModal({ ...os.cardModal!, dueDay: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-white focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Statement Day (1–31)<input required type="number" min={1} max={31} step={1} value={os.cardModal.statementDay} onChange={(e) => os.setCardModal({ ...os.cardModal!, statementDay: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
+                <label className="mb-1 block font-medium text-ink-secondary">Due Day (1–31)<input required type="number" min={1} max={31} step={1} value={os.cardModal.dueDay} onChange={(e) => os.setCardModal({ ...os.cardModal!, dueDay: e.target.value })} className="mt-1 w-full rounded-lg border border-subtle bg-canvas px-3 py-2 font-mono text-ink focus:border-strong focus:outline-none" /></label>
               </div>
               <div className="flex justify-end gap-2 border-t border-subtle pt-2">
-                <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-[#94a3b8] hover:text-white" onClick={() => os.setCardModal(null)}>Cancel</button>
+                <button type="button" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-ink-secondary hover:text-ink" onClick={() => os.setCardModal(null)}>Cancel</button>
                 <button type="submit" className="btn-premium-cta cursor-pointer rounded-lg px-3.5 py-1.5 font-semibold">{os.cardModal.id ? "Update Card" : "Add Card"}</button>
               </div>
             </form>

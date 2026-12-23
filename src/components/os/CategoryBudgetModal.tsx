@@ -440,18 +440,18 @@ export function CategoryBudgetModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-subtle px-4 py-3.5 sm:px-5 sm:py-4">
           <div>
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-white sm:text-base">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink sm:text-base">
               <Target className="h-4 w-4 text-accent-orange" />
               <span>Expense Goals, Limits & Projection Plan</span>
             </h3>
-            <p className="mt-0.5 text-xs text-[#64748b]">
+            <p className="mt-0.5 text-xs text-ink-subtle">
               Set your minimum monthly saving first, then drag bars or type exact HK$ caps per category
             </p>
           </div>
           <button
             type="button"
             aria-label="Close goals modal"
-            className="cursor-pointer rounded-md p-1 font-mono text-xs text-[#94a3b8] hover:bg-elevated hover:text-white"
+            className="cursor-pointer rounded-md p-1 font-mono text-xs text-ink-secondary hover:bg-elevated hover:text-ink"
             onClick={onClose}
           >
             ✕
@@ -462,7 +462,7 @@ export function CategoryBudgetModal({
           {/* Step 1: Income - Fixed = Free Cashflow */}
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-subtle bg-canvas p-2.5">
-              <div className="flex items-center justify-between gap-1 text-[10px] font-medium text-[#94a3b8]">
+              <div className="flex items-center justify-between gap-1 text-[10px] font-medium text-ink-secondary">
                 <span className="truncate">Monthly Income</span>
                 <button
                   type="button"
@@ -495,31 +495,31 @@ export function CategoryBudgetModal({
                     const v = parseOptionalInput(customIncome)
                     if (v !== null) setCustomIncome(String(roundTo100(v)))
                   }}
-                  className="mt-1 w-full rounded-md border border-strong bg-surface px-2 py-1 font-mono text-xs font-semibold text-white focus:border-accent-orange focus:outline-none"
+                  className="mt-1 w-full rounded-md border border-strong bg-surface px-2 py-1 font-mono text-xs font-semibold text-ink focus:border-accent-orange focus:outline-none"
                 />
               ) : (
-                <div className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+                <div className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
                   {formatHkdInt(preview.projectedMonthlyIncome)}
                 </div>
               )}
             </div>
 
             <div className="rounded-xl border border-subtle bg-canvas p-2.5">
-              <div className="text-[10px] font-medium text-[#94a3b8]">Fixed Baseline</div>
-              <div className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+              <div className="text-[10px] font-medium text-ink-secondary">Fixed Baseline</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-ink tabular-nums">
                 −{formatHkdInt(preview.totalFixedExpense)}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[10px] text-[#64748b]">
+              <div className="mt-0.5 truncate font-mono text-[10px] text-ink-subtle">
                 {fixedRows.length} fixed categories
               </div>
             </div>
 
             <div className="rounded-xl border border-subtle bg-canvas p-2.5">
-              <div className="text-[10px] font-medium text-[#94a3b8]">Free Cashflow</div>
+              <div className="text-[10px] font-medium text-ink-secondary">Free Cashflow</div>
               <div className="mt-1 font-mono text-sm font-semibold text-accent-cyan tabular-nums">
                 {formatHkdInt(preview.freeCashflow)}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[10px] text-[#64748b]">
+              <div className="mt-0.5 truncate font-mono text-[10px] text-ink-subtle">
                 Saving + Max Caps
               </div>
             </div>
@@ -533,20 +533,20 @@ export function CategoryBudgetModal({
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                     <span>Min Monthly Saving</span>
                     <span className="rounded badge-green px-1.5 py-0.2 font-mono text-[10px] tabular-nums">
                       {minSavingPct}%
                     </span>
                   </div>
-                  <div className="font-mono text-[10px] text-[#64748b] tabular-nums">
+                  <div className="font-mono text-[10px] text-ink-subtle tabular-nums">
                     {os.budgetPlan.horizonMonths}M guaranteed floor: +{formatHkdInt(roundCents(minSavingSliderVal * os.budgetPlan.horizonMonths))}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] text-[#94a3b8]">HK$</span>
+                <span className="font-mono text-[10px] text-ink-secondary">HK$</span>
                 <input
                   aria-label="Min monthly saving"
                   type="number"
@@ -577,7 +577,7 @@ export function CategoryBudgetModal({
               className="budget-range-slider"
               style={
                 {
-                  "--slider-color": "#68d391",
+                  "--slider-color": "var(--accent-green)",
                   "--slider-pct": `${minSavingFillPct.toFixed(1)}%`,
                   "--slider-avail-pct": "100%",
                 } as CSSProperties
@@ -587,9 +587,9 @@ export function CategoryBudgetModal({
             {/* Step 3: Distributable Max Pool Bar */}
             <div className="space-y-2 border-t border-subtle/80 pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="font-mono text-[11px] text-[#94a3b8] tabular-nums">
+                <div className="font-mono text-[11px] text-ink-secondary tabular-nums">
                   Distributable Max Pool:{" "}
-                  <strong className="text-white">{formatHkdInt(maxFlexPool)}</strong>
+                  <strong className="text-ink">{formatHkdInt(maxFlexPool)}</strong>
                 </div>
                 <span
                   data-testid="pool-remaining-badge"
@@ -669,7 +669,7 @@ export function CategoryBudgetModal({
                 </div>
                 <button
                   type="button"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle bg-surface px-2 py-1 font-mono text-[10px] text-[#64748b] transition-colors hover:border-strong hover:text-white"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-subtle bg-surface px-2 py-1 font-mono text-[10px] text-ink-subtle transition-colors hover:border-strong hover:text-ink"
                   onClick={handleClearFlex}
                 >
                   <RotateCcw className="h-2.5 w-2.5" />
@@ -682,11 +682,11 @@ export function CategoryBudgetModal({
           {/* Step 4: Controllable Category Drag-Bar Allocators */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-white">
+              <div className="text-xs font-semibold text-ink">
                 Distribute Max Caps & Goals{" "}
-                <span className="font-normal text-[#64748b]">(Drag bar or type exact HK$)</span>
+                <span className="font-normal text-ink-subtle">(Drag bar or type exact HK$)</span>
               </div>
-              <span className="font-mono text-[10px] text-[#64748b] tabular-nums">
+              <span className="font-mono text-[10px] text-ink-subtle tabular-nums">
                 Goal Saving: {preview.projectedMonthlySavingGoal >= 0 ? "+" : ""}
                 {formatHkdInt(preview.projectedMonthlySavingGoal)}/mo
               </span>
@@ -732,17 +732,17 @@ export function CategoryBudgetModal({
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-xs font-semibold text-white">{cat.name}</span>
-                            <span className="rounded bg-elevated px-1.5 py-0.2 font-mono text-[9px] text-[#94a3b8] tabular-nums">
+                            <span className="truncate text-xs font-semibold text-ink">{cat.name}</span>
+                            <span className="rounded bg-elevated px-1.5 py-0.2 font-mono text-[9px] text-ink-secondary tabular-nums">
                               {sharePct}%
                             </span>
                             {blockedAtZero ? (
-                              <span className="rounded border border-subtle bg-surface px-1.5 py-0.2 font-mono text-[9px] text-[#64748b]">
+                              <span className="rounded border border-subtle bg-surface px-1.5 py-0.2 font-mono text-[9px] text-ink-subtle">
                                 Pool full
                               </span>
                             ) : null}
                           </div>
-                          <div className="font-mono text-[10px] text-[#64748b] tabular-nums">
+                          <div className="font-mono text-[10px] text-ink-subtle tabular-nums">
                             3M Avg {formatHkdInt(recentAvg)}/mo
                           </div>
                         </div>
@@ -761,7 +761,7 @@ export function CategoryBudgetModal({
                             "shrink-0 cursor-pointer rounded-md border px-2 py-1 font-mono text-[10px] transition-colors",
                             row.rolloverMonths > 0
                               ? "border-accent-green/35 bg-accent-green/10 text-accent-green hover:bg-accent-green/20"
-                              : "border-subtle bg-elevated text-[#64748b] hover:border-strong hover:text-white"
+                              : "border-subtle bg-elevated text-ink-subtle hover:border-strong hover:text-ink"
                           )}
                           onClick={() =>
                             updateRow(key, {
@@ -780,7 +780,7 @@ export function CategoryBudgetModal({
                             "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
                             isLocked
                               ? "badge-orange"
-                              : "border-subtle bg-elevated text-[#64748b] hover:border-strong hover:text-white"
+                              : "border-subtle bg-elevated text-ink-subtle hover:border-strong hover:text-ink"
                           )}
                           onClick={() => toggleLock(key)}
                         >
@@ -789,7 +789,7 @@ export function CategoryBudgetModal({
                         <button
                           type="button"
                           title={`Switch ${cat.name} to Fixed`}
-                          className="shrink-0 cursor-pointer rounded-md border border-subtle bg-elevated px-2 py-1 font-mono text-[10px] text-[#94a3b8] transition-colors hover:border-strong hover:text-white"
+                          className="shrink-0 cursor-pointer rounded-md border border-subtle bg-elevated px-2 py-1 font-mono text-[10px] text-ink-secondary transition-colors hover:border-strong hover:text-ink"
                           onClick={() => updateRow(key, { mode: "fixed" })}
                         >
                           Fixed
@@ -803,7 +803,7 @@ export function CategoryBudgetModal({
                         type="button"
                         aria-label={`Decrease ${cat.name} max by 100`}
                         disabled={!canStepDown}
-                        className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-[#cbd5e1] transition-colors hover:border-strong hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                        className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-ink-soft transition-colors hover:border-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
                         onClick={() => {
                           const nextVal =
                             curMax % STEP_HKD === 0
@@ -849,7 +849,7 @@ export function CategoryBudgetModal({
                             : `Increase ${cat.name} max by HK$ 100`
                         }
                         disabled={!canStepUp}
-                        className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-[#cbd5e1] transition-colors hover:border-strong hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                        className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-subtle bg-elevated text-ink-soft transition-colors hover:border-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
                         onClick={() => {
                           if (remainingPool < STEP_HKD) return
                           const nextVal =
@@ -866,7 +866,7 @@ export function CategoryBudgetModal({
                     {/* Exact Dollar Inputs: Max (Limit) + Optional Goal */}
                     <div className="grid grid-cols-2 gap-2">
                       <label className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[9px] text-[#94a3b8] uppercase">Max / Limit (HK$)</span>
+                        <span className="font-mono text-[9px] text-ink-secondary uppercase">Max / Limit (HK$)</span>
                         <input
                           ref={isFocused ? focusInputRef : undefined}
                           aria-label={`${cat.name} limit`}
@@ -887,7 +887,7 @@ export function CategoryBudgetModal({
                             }
                           }}
                           className={cn(
-                            "w-full rounded-lg border bg-surface px-2.5 py-1.5 font-mono text-xs font-semibold text-white placeholder-[#475569] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                            "w-full rounded-lg border bg-surface px-2.5 py-1.5 font-mono text-xs font-semibold text-ink placeholder-ink-subtle/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                             err
                               ? "border-accent-red/70 focus:border-accent-red"
                               : "border-subtle focus:border-accent-amber"
@@ -895,7 +895,7 @@ export function CategoryBudgetModal({
                         />
                       </label>
                       <label className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[9px] text-[#94a3b8] uppercase">Goal Target (HK$)</span>
+                        <span className="font-mono text-[9px] text-ink-secondary uppercase">Goal Target (HK$)</span>
                         <input
                           aria-label={`${cat.name} goal`}
                           type="number"
@@ -917,7 +917,7 @@ export function CategoryBudgetModal({
                               })
                             }
                           }}
-                          className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#475569] focus:border-accent-green focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                          className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink placeholder-ink-subtle/75 focus:border-accent-green focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                         />
                       </label>
                     </div>
@@ -938,10 +938,10 @@ export function CategoryBudgetModal({
           {/* Step 5: Fixed / Necessary Categories */}
           <div className="space-y-2.5 border-t border-subtle pt-3.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                <Lock className="h-3.5 w-3.5 text-[#94a3b8]" />
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <Lock className="h-3.5 w-3.5 text-ink-secondary" />
                 <span>Fixed / Necessary Categories</span>
-                <span className="font-normal text-[#64748b]">(Deducted before pool)</span>
+                <span className="font-normal text-ink-subtle">(Deducted before pool)</span>
               </div>
             </div>
 
@@ -968,12 +968,12 @@ export function CategoryBudgetModal({
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-xs font-semibold text-white">{cat.name}</span>
-                            <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] text-[#94a3b8]">
+                            <span className="truncate text-xs font-semibold text-ink">{cat.name}</span>
+                            <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[9px] text-ink-secondary">
                               Fixed
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-[#64748b] tabular-nums">
+                          <div className="font-mono text-[10px] text-ink-subtle tabular-nums">
                             {regFloor > 0
                               ? `Scheduled Regular: ${formatHkdInt(regFloor)}`
                               : `Auto Avg: ${formatHkdInt(recentAvg)}/mo`}
@@ -983,7 +983,7 @@ export function CategoryBudgetModal({
 
                       <div className="flex items-center gap-2">
                         <label className="flex flex-1 flex-col gap-0.5 sm:w-36 sm:flex-none">
-                          <span className="font-mono text-[9px] text-[#94a3b8] uppercase">Est. Monthly (HK$)</span>
+                          <span className="font-mono text-[9px] text-ink-secondary uppercase">Est. Monthly (HK$)</span>
                           <input
                             aria-label={`${cat.name} fixed estimate`}
                             type="number"
@@ -998,13 +998,13 @@ export function CategoryBudgetModal({
                               const v = parseOptionalInput(row.fixedEstimate)
                               if (v !== null) updateRow(key, { fixedEstimate: String(roundTo100(v)) })
                             }}
-                            className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-white placeholder-[#475569] focus:border-strong focus:outline-none"
+                            className="w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 font-mono text-xs text-ink placeholder-ink-subtle/75 focus:border-strong focus:outline-none"
                           />
                         </label>
                         <button
                           type="button"
                           title={`Switch ${cat.name} to Goal & Limit`}
-                          className="mt-3.5 shrink-0 cursor-pointer rounded-md border border-subtle bg-elevated px-2 py-1.5 font-mono text-[10px] text-[#94a3b8] transition-colors hover:border-strong hover:text-white"
+                          className="mt-3.5 shrink-0 cursor-pointer rounded-md border border-subtle bg-elevated px-2 py-1.5 font-mono text-[10px] text-ink-secondary transition-colors hover:border-strong hover:text-ink"
                           onClick={() => updateRow(key, { mode: "budget" })}
                         >
                           Set Goal
@@ -1024,7 +1024,7 @@ export function CategoryBudgetModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle bg-surface/90 px-4 py-3 sm:px-5">
-          <span className={cn("font-mono text-[11px] tabular-nums", hasErrors || isOverPool ? "text-accent-red" : "text-[#94a3b8]")}>
+          <span className={cn("font-mono text-[11px] tabular-nums", hasErrors || isOverPool ? "text-accent-red" : "text-ink-secondary")}>
             {hasErrors
               ? "Fix validation errors before saving"
               : isOverPool
@@ -1034,7 +1034,7 @@ export function CategoryBudgetModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-xs text-[#94a3b8] hover:text-white"
+              className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
               onClick={onClose}
             >
               Cancel
@@ -1045,7 +1045,7 @@ export function CategoryBudgetModal({
               className={cn(
                 "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors",
                 hasErrors || isOverPool
-                  ? "cursor-not-allowed border border-subtle bg-surface text-[#64748b]"
+                  ? "cursor-not-allowed border border-subtle bg-surface text-ink-subtle"
                   : "btn-premium-cta cursor-pointer"
               )}
               onClick={handleSave}

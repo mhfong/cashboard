@@ -343,15 +343,15 @@ export function TransactionsPage() {
       />
       <section className="init-reveal saas-card card-tone-blue space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">
-          <h2 className="order-1 truncate text-base font-semibold text-white">Transactions</h2>
+          <h2 className="order-1 truncate text-base font-semibold text-ink">Transactions</h2>
           <div className="order-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:order-2 lg:ml-auto lg:w-auto">
             <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
               <CycleToggle
                 value={os.txRange}
                 options={[
-                  { value: "ALL", label: "All", toneClass: os.txDateStart ? "text-[#94a3b8]" : "font-semibold text-accent-orange" },
-                  { value: "MTD", label: "MTD", toneClass: os.txDateStart ? "text-[#94a3b8]" : "font-semibold text-accent-orange" },
-                  { value: "YTD", label: "YTD", toneClass: os.txDateStart ? "text-[#94a3b8]" : "font-semibold text-accent-orange" },
+                  { value: "ALL", label: "All", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
+                  { value: "MTD", label: "MTD", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
+                  { value: "YTD", label: "YTD", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
                 ]}
                 ariaLabel="Filter by range"
                 className="font-mono"
@@ -363,27 +363,27 @@ export function TransactionsPage() {
               />
               <div ref={pickerRef} className="relative shrink-0">
                 <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas hover:border-strong">
-                  <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] text-[#94a3b8] hover:text-white" onClick={() => setPickerOpen((v) => !v)}>
+                  <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] text-ink-secondary hover:text-ink" onClick={() => setPickerOpen((v) => !v)}>
                     <svg className="h-3.5 w-3.5 shrink-0 text-accent-orange" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
                     <span className="whitespace-nowrap tabular-nums">{os.txDateStart ? (os.txDateEnd ? `${os.txDateStart} → ${os.txDateEnd}` : os.txDateStart) : "Pick date"}</span>
                   </button>
-                  {os.txDateStart ? <button type="button" className="cursor-pointer pr-2 pl-0.5 font-mono text-xs text-[#94a3b8] hover:text-accent-red" aria-label="Clear date filter" onClick={() => { os.setTxDateStart(""); os.setTxDateEnd("") }}>✕</button> : null}
+                  {os.txDateStart ? <button type="button" className="cursor-pointer pr-2 pl-0.5 font-mono text-xs text-ink-secondary hover:text-accent-red" aria-label="Clear date filter" onClick={() => { os.setTxDateStart(""); os.setTxDateEnd("") }}>✕</button> : null}
                 </div>
                 {pickerOpen ? (
                   <div role="dialog" aria-label="Select Transaction Date or Range" className="absolute right-0 z-40 mt-2 w-[276px] space-y-2.5 rounded-xl border border-strong bg-surface p-3 shadow-2xl">
                     <div className="flex items-center justify-between gap-1 border-b border-subtle pb-2 font-mono text-xs">
-                      <button type="button" aria-label="Previous Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1" onClick={() => { const d = new Date(pickerYear, pickerMonth - 1, 1); setPickerYear(d.getFullYear()); setPickerMonth(d.getMonth()) }}>‹</button>
-                      <span className="font-semibold text-white">{formatMonthYear(pickerYear, pickerMonth)}</span>
-                      <button type="button" aria-label="Next Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1" onClick={() => { const d = new Date(pickerYear, pickerMonth + 1, 1); setPickerYear(d.getFullYear()); setPickerMonth(d.getMonth()) }}>›</button>
+                      <button type="button" aria-label="Previous Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink" onClick={() => { const d = new Date(pickerYear, pickerMonth - 1, 1); setPickerYear(d.getFullYear()); setPickerMonth(d.getMonth()) }}>‹</button>
+                      <span className="font-semibold text-ink">{formatMonthYear(pickerYear, pickerMonth)}</span>
+                      <button type="button" aria-label="Next Month" className="cursor-pointer rounded-lg border border-subtle bg-elevated px-2 py-1 text-ink" onClick={() => { const d = new Date(pickerYear, pickerMonth + 1, 1); setPickerYear(d.getFullYear()); setPickerMonth(d.getMonth()) }}>›</button>
                     </div>
-                    <div className="rounded-md border border-subtle bg-canvas px-2 py-1 text-center font-mono text-[10px] text-[#94a3b8]">
+                    <div className="rounded-md border border-subtle bg-canvas px-2 py-1 text-center font-mono text-[10px] text-ink-secondary">
                       {os.txDateStart && os.txDateEnd
                         ? `Selected: ${os.txDateStart} → ${os.txDateEnd}`
                         : os.txDateStart
                           ? `From ${os.txDateStart} · pick end date`
                           : "Select 1 date or 2 dates for a range"}
                     </div>
-                    <div className="grid grid-cols-7 text-center font-mono text-[10px] tracking-wider text-[#64748b] uppercase">{["Su","Mo","Tu","We","Th","Fr","Sa"].map((d) => <div key={d}>{d}</div>)}</div>
+                    <div className="grid grid-cols-7 text-center font-mono text-[10px] tracking-wider text-ink-subtle uppercase">{["Su","Mo","Tu","We","Th","Fr","Sa"].map((d) => <div key={d}>{d}</div>)}</div>
                     <div className="grid grid-cols-7 gap-y-1 font-mono text-[11px]" onMouseLeave={() => setPickerHoverIso("")}>
                       {cells.map((day, i) => {
                         if (!day) return <div key={`e${i}`} />
@@ -419,21 +419,21 @@ export function TransactionsPage() {
                               "h-8 cursor-pointer transition-colors",
                               hasSpan
                                 ? isStart
-                                  ? "rounded-l-md bg-accent-orange font-semibold text-[#13151a] shadow-[0_0_10px_rgba(229,153,96,0.3)]"
+                                  ? "btn-premium-cta rounded-l-md font-semibold"
                                   : isEnd
                                     ? isHoverPreview && pickerHoverIso === iso
-                                      ? "rounded-r-md border border-accent-orange/70 bg-accent-orange/35 font-semibold text-white"
-                                      : "rounded-r-md bg-accent-orange font-semibold text-[#13151a] shadow-[0_0_10px_rgba(229,153,96,0.3)]"
+                                      ? "rounded-r-md border border-accent-orange/70 bg-accent-orange/25 font-semibold text-ink"
+                                      : "btn-premium-cta rounded-r-md font-semibold"
                                     : isBetween
                                       ? cn(
-                                          "bg-accent-orange/20 font-medium text-accent-orange hover:bg-accent-orange/30",
+                                          "bg-accent-orange/18 font-medium text-accent-orange hover:bg-accent-orange/28",
                                           col === 0 && "rounded-l-md",
                                           col === 6 && "rounded-r-md"
                                         )
-                                      : cn("rounded-md", has ? "text-accent-blue hover:bg-elevated" : "text-[#94a3b8] hover:bg-elevated")
+                                      : cn("rounded-md", has ? "text-accent-blue hover:bg-elevated" : "text-ink-secondary hover:bg-elevated")
                                 : isStart
-                                  ? "rounded-md bg-accent-orange font-semibold text-[#13151a] shadow-[0_0_10px_rgba(229,153,96,0.3)]"
-                                  : cn("rounded-md", has ? "text-accent-blue hover:bg-elevated" : "text-[#94a3b8] hover:bg-elevated")
+                                  ? "btn-premium-cta rounded-md font-semibold"
+                                  : cn("rounded-md", has ? "text-accent-blue hover:bg-elevated" : "text-ink-secondary hover:bg-elevated")
                             )}
                             onClick={() => {
                               setPickerHoverIso("")
@@ -446,10 +446,10 @@ export function TransactionsPage() {
                       })}
                     </div>
                     <div className="flex items-center justify-between border-t border-subtle pt-2 font-mono text-[11px]">
-                      <span className="inline-flex items-center gap-1.5 text-[10px] text-[#64748b]"><span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />Has entries</span>
+                      <span className="inline-flex items-center gap-1.5 text-[10px] text-ink-subtle"><span className="h-1.5 w-1.5 rounded-full bg-accent-blue" />Has entries</span>
                       <div className="flex items-center gap-1.5">
                         <button type="button" className="cursor-pointer rounded-md border border-subtle bg-elevated px-2 py-0.5 text-accent-orange" onClick={() => pickDate(os.todayISO)}>Today</button>
-                        <button type="button" className="cursor-pointer rounded-md border border-subtle bg-canvas px-2 py-0.5 text-[#94a3b8]" onClick={() => { os.setTxDateStart(""); os.setTxDateEnd(""); setPickerOpen(false) }}>Clear</button>
+                        <button type="button" className="cursor-pointer rounded-md border border-subtle bg-canvas px-2 py-0.5 text-ink-secondary" onClick={() => { os.setTxDateStart(""); os.setTxDateEnd(""); setPickerOpen(false) }}>Clear</button>
                       </div>
                     </div>
                   </div>
@@ -506,17 +506,17 @@ export function TransactionsPage() {
                   "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                   hasActiveFilters
                     ? "border-accent-orange/40 bg-elevated text-accent-orange hover:border-accent-orange/70"
-                    : "border-subtle bg-canvas text-[#64748b]"
+                    : "border-subtle bg-canvas text-ink-subtle"
                 )}
               >
                 <FilterX className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-[#64748b]">
+            <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-ink-subtle">
               <span>
-                Showing <strong className="text-white">{shown}</strong>
+                Showing <strong className="text-ink">{shown}</strong>
                 {filtered.length > TX_PAGE_SIZE ? (
-                  <> of <strong className="text-white">{filtered.length}</strong></>
+                  <> of <strong className="text-ink">{filtered.length}</strong></>
                 ) : null}{" "}
                 entries
               </span>
@@ -540,7 +540,7 @@ export function TransactionsPage() {
                   className={cn(
                     "tx-cat-icon-btn flex h-9 w-full cursor-pointer items-center justify-center rounded-lg transition-all sm:h-8 sm:w-8",
                     selected
-                      ? `${meta.badge} scale-[1.03] shadow-sm ring-1 ring-white/75 sm:scale-105`
+                      ? `${meta.badge} scale-[1.03] shadow-sm ring-1 ring-ink/75 sm:scale-105`
                       : count > 0
                         ? "border border-subtle bg-canvas hover:border-strong hover:bg-elevated"
                         : "border border-subtle/50 bg-canvas/50 opacity-45 hover:bg-elevated/70 hover:opacity-90"
@@ -563,7 +563,7 @@ export function TransactionsPage() {
             })}
           </div>
           <div className="relative w-full sm:max-w-sm">
-            <svg className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+            <svg className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
             <input
               type="search"
               aria-label="Search transactions"
@@ -580,15 +580,15 @@ export function TransactionsPage() {
                   }
                 }
               }}
-              className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-3 pl-8 text-[11px] text-white placeholder-[#64748b] placeholder:text-[11px] focus:border-strong focus:outline-none"
+              className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-3 pl-8 text-[11px] text-ink placeholder-ink-subtle placeholder:text-[11px] focus:border-strong focus:outline-none"
             />
           </div>
         </div>
 
         {filtered.length === 0 ? (
           <div className="space-y-3 rounded-xl border border-subtle bg-canvas py-12 text-center">
-            <div className="font-mono text-xs text-[#94a3b8]">No transactions match your current date, search, or category filter.</div>
-            <button type="button" className="cursor-pointer rounded-lg border border-strong bg-elevated px-3.5 py-1.5 text-xs font-medium text-white" onClick={os.resetTxFilters}>Reset filters</button>
+            <div className="font-mono text-xs text-ink-secondary">No transactions match your current date, search, or category filter.</div>
+            <button type="button" className="cursor-pointer rounded-lg border border-strong bg-elevated px-3.5 py-1.5 text-xs font-medium text-ink" onClick={os.resetTxFilters}>Reset filters</button>
           </div>
         ) : (
           <>
@@ -601,8 +601,8 @@ export function TransactionsPage() {
                   <div key={date} className="overflow-hidden rounded-xl border border-subtle bg-canvas">
                     <div className="flex items-center justify-between gap-2 border-b border-subtle bg-surface/80 px-3 py-2 font-mono text-[11px]">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-semibold text-white">{formatDayHeader(date)}</span>
-                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8]">{rows.length}</span>
+                        <span className="truncate font-semibold text-ink">{formatDayHeader(date)}</span>
+                        <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 text-ink-secondary">{rows.length}</span>
                       </div>
                       <span className={cn("shrink-0 font-semibold tabular-nums", netAmt < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(netAmt)}</span>
                     </div>
@@ -625,13 +625,13 @@ export function TransactionsPage() {
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                   <div className="flex items-center justify-between gap-2">
                                     <div className="flex min-w-0 items-center gap-1.5">
-                                      <span className="truncate text-[13px] leading-snug font-medium text-white">Transport</span>
-                                      <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-[#94a3b8] tabular-nums">{entry.rows.length}</span>
+                                      <span className="truncate text-[13px] leading-snug font-medium text-ink">Transport</span>
+                                      <span className="shrink-0 rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-ink-secondary tabular-nums">{entry.rows.length}</span>
                                     </div>
-                                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#64748b] transition-transform duration-150", transportExpanded && "rotate-180 text-white")} />
+                                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150", transportExpanded && "rotate-180 text-ink")} />
                                   </div>
                                   <div className="flex items-center justify-between gap-2">
-                                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[11px] text-[#64748b]" />
+                                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[11px] text-ink-subtle" />
                                     <span className="whitespace-nowrap font-mono text-xs font-semibold text-accent-red tabular-nums">{formatSignedHkdDec(entry.total)}</span>
                                   </div>
                                 </div>
@@ -694,14 +694,14 @@ export function TransactionsPage() {
               <div ref={sentinelRef} className="flex justify-center pt-1 pb-2">
                 <button
                   type="button"
-                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3.5 py-1.5 font-mono text-[11px] text-[#94a3b8] hover:border-strong hover:text-white"
+                  className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3.5 py-1.5 font-mono text-[11px] text-ink-secondary hover:border-strong hover:text-ink"
                   onClick={loadMore}
                 >
                   Load more
                 </button>
               </div>
             ) : filtered.length > TX_PAGE_SIZE ? (
-              <div className="pt-1 pb-1 text-center font-mono text-[11px] text-[#64748b]">
+              <div className="pt-1 pb-1 text-center font-mono text-[11px] text-ink-subtle">
                 All {filtered.length} entries loaded
               </div>
             ) : null}
@@ -771,7 +771,7 @@ function MobileTxRow({
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex items-start justify-between gap-2">
-          <div className="text-[13px] leading-snug font-medium break-words text-white">{tx.description}</div>
+          <div className="text-[13px] leading-snug font-medium break-words text-ink">{tx.description}</div>
           <div className="-mt-0.5 -mr-1 flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
             {armedDeleteId === tx.id ? (
               <button
@@ -790,19 +790,19 @@ function MobileTxRow({
                 type="button"
                 title="Delete transaction"
                 aria-label="Delete transaction"
-                className="btn-del-tx cursor-pointer rounded-lg p-1 text-[#7c8ea6] hover:text-accent-red"
+                className="btn-del-tx cursor-pointer rounded-lg p-1 text-ink-muted hover:text-accent-red"
                 onClick={() => onArmDelete(tx.id)}
               >
                 <TrashIcon />
               </button>
             )}
-            <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-[#7c8ea6] hover:text-accent-blue" onClick={() => onCopy(tx)}>
+            <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1 text-ink-muted hover:text-accent-blue" onClick={() => onCopy(tx)}>
               <CopyIcon />
             </button>
           </div>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <TxSourceStatus tx={tx} sourceClass="font-mono text-[11px] text-[#64748b]" />
+          <TxSourceStatus tx={tx} sourceClass="font-mono text-[11px] text-ink-subtle" />
           <span className={cn("whitespace-nowrap font-mono text-xs font-semibold tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</span>
         </div>
       </div>
@@ -836,18 +836,18 @@ function DesktopTxRow({
         </span>
       </td>
       <td className="px-2 py-3">
-        <div className="font-medium text-white">{tx.description}</div>
+        <div className="font-medium text-ink">{tx.description}</div>
         <div className="mt-0.5">
-          <TxSourceStatus tx={tx} sourceClass="font-mono text-[10px] text-[#64748b]" />
+          <TxSourceStatus tx={tx} sourceClass="font-mono text-[10px] text-ink-subtle" />
         </div>
       </td>
       <td className={cn("px-3 py-3 text-right font-mono font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(tx.amount)}</td>
       <td className="w-20 py-3 pr-3 pl-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
         <div className="inline-flex items-center justify-end gap-0.5">
-          <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-red" onClick={() => onDelete(tx.id)}>
+          <button type="button" title="Delete transaction" aria-label="Delete transaction" className="btn-del-tx cursor-pointer rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-elevated hover:text-accent-red" onClick={() => onDelete(tx.id)}>
             <TrashIcon />
           </button>
-          <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-accent-blue" onClick={() => onCopy(tx)}>
+          <button type="button" title="Copy transaction to today" aria-label="Copy transaction to today" className="btn-copy-tx cursor-pointer rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-elevated hover:text-accent-blue" onClick={() => onCopy(tx)}>
             <CopyIcon />
           </button>
         </div>
@@ -882,8 +882,8 @@ function FragmentGroup({
         <td colSpan={4} className="px-3 py-2">
           <div className="flex items-center justify-between font-mono text-[11px]">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-white">{formatDayHeader(date)}</span>
-              <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 text-[#94a3b8]">{rows.length} {rows.length === 1 ? "item" : "items"}</span>
+              <span className="font-semibold text-ink">{formatDayHeader(date)}</span>
+              <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 text-ink-secondary">{rows.length} {rows.length === 1 ? "item" : "items"}</span>
             </div>
             <span className={cn("font-semibold tabular-nums", netAmt < 0 ? "text-accent-red" : "text-accent-green")}>{formatSignedHkdDec(netAmt)}</span>
           </div>
@@ -905,11 +905,11 @@ function FragmentGroup({
                 </td>
                 <td className="px-2 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-white">Transport</span>
-                    <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-[#94a3b8] tabular-nums">{entry.rows.length}</span>
+                    <span className="font-medium text-ink">Transport</span>
+                    <span className="rounded border border-subtle bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-ink-secondary tabular-nums">{entry.rows.length}</span>
                   </div>
                   <div className="mt-0.5">
-                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[10px] text-[#64748b]" />
+                    <TransportGroupSubtitle group={entry} sourceClass="font-mono text-[10px] text-ink-subtle" />
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right font-mono font-semibold whitespace-nowrap text-accent-red tabular-nums">
@@ -921,10 +921,10 @@ function FragmentGroup({
                     aria-expanded={transportExpanded}
                     aria-label={`Toggle Transport group for ${date}`}
                     title={transportExpanded ? "Collapse Transport rides" : "Expand Transport rides"}
-                    className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-[#64748b] transition-colors hover:bg-elevated hover:text-white"
+                    className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-elevated hover:text-ink"
                     onClick={onToggleTransport}
                   >
-                    <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", transportExpanded && "rotate-180 text-white")} />
+                    <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", transportExpanded && "rotate-180 text-ink")} />
                   </button>
                 </td>
               </tr>
