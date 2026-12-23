@@ -35,7 +35,7 @@ const KPI_META: Record<
     label: "Net Balance",
     badge: "badge-slate",
     tone: "card-tone-titanium",
-    iconColor: "text-accent-orange",
+    iconColor: "text-[var(--kpi-net-a)]",
     ringA: "var(--kpi-net-a)",
     ringB: "var(--kpi-net-b)",
     ringGlow: "var(--kpi-net-glow)",
