@@ -508,10 +508,10 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
     dayFromTimestamp(String(row.trans_date ?? "")) ??
     ""
   const abs = Math.abs(asNumber(row.amount))
-  if (!id || !date || abs <= 0) return null
+  const source = canonicalPaymentMethod(String(row.payment_method ?? ""))
+  if (!id || !date || abs < 0 || (abs === 0 && source === "Octopus")) return null
   const isGmail = String(row.source_kind ?? "").trim().toLowerCase() === "gmail"
   const type = String(row.type ?? "").trim().toLowerCase() === "income" ? "income" : "expense"
-  const source = canonicalPaymentMethod(String(row.payment_method ?? ""))
   const rawDescription =
     String(row.description ?? "").trim() || (isGmail ? "Gmail Payment" : "Shortcut Payment")
   const isOctopusTransit =

@@ -315,6 +315,44 @@ describe("supabase mapping", () => {
     })
     expect(
       pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f4",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-23",
+        amount: 0,
+        description: "The Poet",
+        category: "Others",
+        payment_method: "MOX",
+      })
+    ).toEqual({
+      key: "shortcut:00000000-0000-4000-8000-0000000000f4",
+      remoteId: "00000000-0000-4000-8000-0000000000f4",
+      sourceKind: "shortcut",
+      ruleBadge: "iPhone Shortcut",
+      date: "2026-12-23",
+      description: "The Poet",
+      category: "Others",
+      amount: -0,
+      source: "MOX",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f5",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-23",
+        amount: 0,
+        description: "MTR",
+        category: "Transport",
+        payment_method: "Octopus",
+      })
+    ).toBeNull()
+    expect(
+      pendingConfirmationFromRow({
         id: "00000000-0000-4000-8000-0000000000f3",
         owner_id: ownerId,
         source_kind: "gmail",
@@ -420,6 +458,7 @@ describe("supabase mapping", () => {
         trans_date: "2026-12-05",
         amount: 0,
         description: "Zero",
+        payment_method: "Octopus",
       })
     ).toBeNull()
   })
