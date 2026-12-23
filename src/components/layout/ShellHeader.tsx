@@ -1,15 +1,13 @@
-import { Eye, EyeClosed, Moon, Sun } from "lucide-react"
+import { Eye, EyeClosed } from "lucide-react"
 import { Link, useLocation } from "react-router"
-import { BrandMark, GradientAvatar, SovereignCrest } from "@/os/BrandMark.tsx"
+import { BrandMark, GradientAvatar } from "@/os/BrandMark.tsx"
 import { HeaderRedoButton, HeaderUndoButton } from "@/components/layout/HeaderUndoButton.tsx"
 import { PAGE_TITLES } from "@/components/layout/nav.ts"
-import { useAppearance } from "@/os/appearance.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
 export function ShellHeader({ onMenu }: { onMenu: () => void }) {
   const location = useLocation()
-  const { mode, toggleColorMode } = useAppearance()
   const {
     health,
     hideAmounts,
@@ -25,7 +23,6 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
   } = useOs()
   const title = PAGE_TITLES[location.pathname] ?? "Dashboard"
   const isCritical = health.isCritical
-  const isLight = mode === "light"
 
   return (
     <header className="glass-header sticky top-0 z-30 flex h-[62px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -67,20 +64,9 @@ export function ShellHeader({ onMenu }: { onMenu: () => void }) {
           aria-hidden="true"
           className="ice-ribbon-pill hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wider text-ink-secondary uppercase lg:inline-flex"
         >
-          {isLight ? <SovereignCrest className="h-3 w-3" /> : null}
           <span className={cn("h-1.5 w-1.5 rounded-full", supabaseEnabled ? "bg-accent-green" : "bg-accent-cyan")} />
           <span>HKT · {supabaseEnabled ? "SYNCED" : "LOCAL"}</span>
         </div>
-        <button
-          type="button"
-          aria-label={isLight ? "Switch to Dark theme" : "Switch to Platinum Light theme"}
-          aria-pressed={isLight}
-          title={isLight ? "Switch to Slate Obsidian (Dark)" : "Switch to Platinum Gold (Light)"}
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-surface text-accent-orange transition-colors hover:border-strong hover:bg-elevated hover:text-ink"
-          onClick={toggleColorMode}
-        >
-          {isLight ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
         <button
           type="button"
           aria-label={hideAmounts ? "Show $ values" : "Hide $ values"}

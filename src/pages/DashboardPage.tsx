@@ -8,8 +8,6 @@ import { FinancialCalendar } from "@/components/os/FinancialCalendar.tsx"
 import { KpiSparkline } from "@/components/os/KpiSparkline.tsx"
 import { SavingsProjection } from "@/components/os/SavingsProjection.tsx"
 import { CountUp } from "@/os/CountUp.tsx"
-import { useAppearance } from "@/os/appearance.ts"
-import { SovereignCrest } from "@/os/BrandMark.tsx"
 import { comboLabelToYearMonth, formatHkdInt, yearMonthToComboLabel } from "@/os/format.ts"
 import { computeKpiDeltas, currentMonthExpense, pctDelta } from "@/os/logic.ts"
 import { useOs } from "@/os/store.tsx"
@@ -113,7 +111,6 @@ function cumulativeSeries(endValue: number, deltas: readonly number[], scale = 1
 
 export function DashboardPage() {
   const os = useOs()
-  const isLight = useAppearance().mode === "light"
   const selectedComboLabel = yearMonthToComboLabel(os.catMonthlyHistory[os.catMonthIndex]?.key ?? "")
   const kpiDeltas = computeKpiDeltas(os.kpis, os.transactions, os.todayISO)
   const proj = os.projection
@@ -200,7 +197,6 @@ export function DashboardPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  {isLight && id === "net-balance" ? <SovereignCrest className="h-3.5 w-3.5" /> : null}
                   <span className="truncate text-[11px] font-medium text-ink-secondary sm:text-xs">{meta.label}</span>
                 </div>
                 <span

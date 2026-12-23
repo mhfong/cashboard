@@ -9,13 +9,11 @@ import {
   Eye,
   EyeClosed,
   LayoutDashboard,
-  Moon,
   ReceiptText,
   Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
-  Sun,
   TrendingUp,
   Undo2,
   Wallet,
@@ -73,7 +71,7 @@ function CommandPalettePanel({
 }) {
   const os = useOs()
   const navigate = useNavigate()
-  const { mode, aura, toggleColorMode, setAuraTheme } = useAppearance()
+  const { aura, setAuraTheme } = useAppearance()
   const { openEdit } = useTransactionActions()
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
@@ -162,20 +160,6 @@ function CommandPalettePanel({
         onSelect: () => {
           navigate("/dashboard")
           os.setBudgetModal({})
-        },
-      },
-      {
-        id: "act-mode",
-        group: "Quick Actions",
-        title: mode === "light" ? "Switch to Slate Obsidian (Dark)" : "Switch to Platinum Gold (Light)",
-        subtitle: mode === "light" ? "Return to cool-slate dark surfaces" : "Brushed platinum, silver & champagne gold",
-        keywords: "theme light dark platinum silver gold mode appearance",
-        rightBadge: mode === "light" ? "Dark" : "Light",
-        rightClass: "badge-gold",
-        icon: mode === "light" ? <Moon className="h-4 w-4 text-accent-orange" /> : <Sun className="h-4 w-4 text-accent-orange" />,
-        onSelect: () => {
-          toggleColorMode()
-          os.toast("Surface Theme Updated", mode === "light" ? "Slate Obsidian (Dark)" : "Platinum Gold (Light)", "badge-gold")
         },
       },
       {
@@ -342,7 +326,7 @@ function CommandPalettePanel({
     })
 
     return [...actions, ...pages, ...cards, ...categories, ...recentTxs]
-  }, [aura, mode, navigate, openEdit, os, setAuraTheme, toggleColorMode])
+  }, [aura, navigate, openEdit, os, setAuraTheme])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

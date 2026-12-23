@@ -1,9 +1,8 @@
 import { type FormEvent, useState } from "react"
-import { Moon, Sun } from "lucide-react"
 import { Navigate, useNavigate } from "react-router"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AURA_THEMES, useAppearance } from "@/os/appearance.ts"
-import { BrandMark, SovereignCrest } from "@/os/BrandMark.tsx"
+import { BrandMark } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
@@ -24,7 +23,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
-  const { mode, aura, toggleColorMode, setAuraTheme } = useAppearance()
+  const { aura, setAuraTheme } = useAppearance()
   const isDev = !supabaseEnabled && loginMode === "dev"
 
   if (supabaseEnabled && !authReady) {
@@ -86,16 +85,6 @@ export function LoginPage() {
       <div aria-hidden="true" className="arch-grid-bg pointer-events-none absolute inset-0" />
       <PageTitle />
       <div className="saas-card card-tone-orange login-hero-card init-reveal relative z-10 w-full max-w-md p-6 sm:p-8">
-        {mode === "light" ? (
-          <div aria-hidden="true" className="mb-5 flex items-center gap-3">
-            <span className="sovereign-rule-line" />
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/30 bg-surface/90 px-2.5 py-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]">
-              <SovereignCrest className="h-3.5 w-3.5" />
-              <span className="font-mono text-[9px] font-semibold tracking-[0.2em] text-accent-orange uppercase">Platinum OS</span>
-            </span>
-            <span className="sovereign-rule-line-rev" />
-          </div>
-        ) : null}
         <div className="mb-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
             <div className="brand-gradient-ring h-[54px] w-[54px] shrink-0 rounded-[14px]">
@@ -213,15 +202,6 @@ export function LoginPage() {
             })}
           </div>
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={toggleColorMode}
-              aria-label={mode === "light" ? "Switch to Dark theme" : "Switch to Platinum Light theme"}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-subtle bg-canvas px-2.5 py-0.5 text-[10px] font-medium text-ink-secondary transition-colors hover:border-strong hover:text-ink"
-            >
-              {mode === "light" ? <Sun className="h-3 w-3 text-accent-orange" /> : <Moon className="h-3 w-3 text-accent-orange" />}
-              <span>{mode === "light" ? "Platinum" : "Slate Dark"}</span>
-            </button>
             <span>HKT (UTC+8)</span>
           </div>
         </div>
