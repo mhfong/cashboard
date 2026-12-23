@@ -215,13 +215,13 @@ export function TransactionsPage() {
 
   function editPendingItem(item: PendingConfirmation) {
     if (!os.ensureEditable()) return
-    const flow = item.amount < 0 ? "expense" : "income"
+    const flow = item.amount > 0 ? "income" : "expense"
     const source = canonicalPaymentMethod(item.source)
     os.setTxModal({
       id: null,
       flow,
       date: item.date,
-      amount: String(Math.abs(item.amount)),
+      amount: item.amount === 0 ? "" : String(Math.abs(item.amount)),
       description: item.description,
       category: categoryFromLedger(item.category, flow, item.description),
       status: resolveTransactionStatus({
