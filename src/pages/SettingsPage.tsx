@@ -1,17 +1,17 @@
 import { type FormEvent, useState } from "react"
 import { useNavigate } from "react-router"
-import { Check, Moon, Sparkles } from "lucide-react"
+import { Check, Sparkles } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
-import { AURA_THEMES, COLOR_MODES, useAppearance, type VisualFxMode } from "@/os/appearance.ts"
-import { GradientAvatar, SovereignCrest } from "@/os/BrandMark.tsx"
+import { AURA_THEMES, useAppearance, type VisualFxMode } from "@/os/appearance.ts"
+import { GradientAvatar } from "@/os/BrandMark.tsx"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
 
 export function SettingsPage() {
   const os = useOs()
   const navigate = useNavigate()
-  const { mode, aura, fx, setColorMode, setAuraTheme, setVisualFxMode } = useAppearance()
+  const { aura, fx, setAuraTheme, setVisualFxMode } = useAppearance()
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -105,7 +105,7 @@ export function SettingsPage() {
               <h2 className="text-base font-semibold text-ink">Appearance &amp; Visual FX</h2>
             </div>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Switch between Platinum Gold light &amp; Slate Obsidian dark, plus conic accent auras
+              Customize dark mode accent auras and visual effects
             </p>
           </div>
           <CycleToggle
@@ -118,66 +118,6 @@ export function SettingsPage() {
             className="font-mono"
             onChange={(next: VisualFxMode) => setVisualFxMode(next)}
           />
-        </div>
-
-        <div className="space-y-2">
-          <div className="font-mono text-[10px] font-semibold tracking-wider text-ink-subtle uppercase">
-            Surface Theme
-          </div>
-          <div role="radiogroup" aria-label="Color Mode" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {COLOR_MODES.map((item) => {
-              const active = mode === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => {
-                    setColorMode(item.id)
-                    os.toast("Surface Theme Applied", `${item.label} · ${item.subtitle}`, "badge-gold")
-                  }}
-                  className={cn(
-                    "premium-well flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-all",
-                    active
-                      ? "border-accent-orange/70 ring-1 ring-accent-orange/40 shadow-[0_8px_24px_-8px_rgba(181,138,48,0.32)]"
-                      : "border-subtle hover:border-strong"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded-md", item.id === "light" ? "badge-gold" : "badge-slate")}>
-                        {item.id === "light" ? <SovereignCrest className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {item.swatches.map((hex) => (
-                          <span
-                            key={hex}
-                            className="h-3 w-3 rounded-full ring-1 ring-ink/20"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    {active ? (
-                      <span className="badge-orange inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
-                        <Check className="h-2.5 w-2.5" />
-                        Active
-                      </span>
-                    ) : null}
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-ink">{item.label}</div>
-                    <div className="mt-0.5 font-mono text-[10px] text-ink-muted">{item.subtitle}</div>
-                  </div>
-                  <div
-                    className="h-2 w-full rounded-full border border-subtle/60"
-                    style={{ backgroundImage: item.barGradient }}
-                  />
-                </button>
-              )
-            })}
-          </div>
         </div>
 
         <div className="space-y-2">

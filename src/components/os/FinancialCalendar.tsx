@@ -1,6 +1,5 @@
 import { useMemo, type CSSProperties } from "react"
 import { useNavigate } from "react-router"
-import { useAppearance } from "@/os/appearance.ts"
 import { formatCompactCalendarHkd, formatHkdInt, formatMonthYear, formatSignedHkdDec, parseIsoDate, toIsoDate } from "@/os/format.ts"
 import { categoryMeta, getCardBorrowDate, getCardStatementDue, isExcludedKpiCategory, timelineCycleForCard } from "@/os/logic.ts"
 import { CategoryIcon } from "@/os/BrandMark.tsx"
@@ -89,8 +88,6 @@ function buildCalendarMonthData(
 export function FinancialCalendar() {
   const navigate = useNavigate()
   const os = useOs()
-  const { mode } = useAppearance()
-  const isLight = mode === "light"
   const today = parseIsoDate(os.todayISO)
   const selectedIso = toIsoDate(new Date(os.calYear, os.calMonth, os.selectedCalDay))
   const monShort = MONTH_SHORT[os.calMonth] ?? "Nov"
@@ -178,14 +175,10 @@ export function FinancialCalendar() {
             if (spend > 0 && net <= 0) {
               const ratio = maxSpend > 0 ? Math.min(1, spend / maxSpend) : 0.5
               const intensity = Math.pow(ratio, 0.78)
-              const highContrast = isLight ? intensity >= 0.72 : intensity >= 0.55
-              const bgAlpha = (
-                isLight
-                  ? (highContrast ? 0.86 + ((intensity - 0.72) / 0.28) * 0.1 : 0.08 + (intensity / 0.72) * 0.22)
-                  : 0.09 + intensity * 0.68
-              ).toFixed(3)
+              const highContrast = intensity >= 0.55
+              const bgAlpha = (0.09 + intensity * 0.68).toFixed(3)
               const borderAlpha = (0.24 + intensity * 0.66).toFixed(3)
-              const glowAlpha = (intensity * (isLight ? 0.2 : 0.28)).toFixed(3)
+              const glowAlpha = (intensity * 0.28).toFixed(3)
               cellStyle = {
                 backgroundColor: `rgba(var(--heat-red-rgb), ${bgAlpha})`,
                 borderColor: isSelected ? "var(--text-heading)" : `rgba(var(--heat-red-rgb), ${borderAlpha})`,
@@ -205,14 +198,10 @@ export function FinancialCalendar() {
             } else if (income > 0 && net > 0) {
               const ratio = maxIncome > 0 ? Math.min(1, income / maxIncome) : 0.5
               const intensity = Math.pow(ratio, 0.78)
-              const highContrast = isLight ? intensity >= 0.72 : intensity >= 0.55
-              const bgAlpha = (
-                isLight
-                  ? (highContrast ? 0.86 + ((intensity - 0.72) / 0.28) * 0.1 : 0.08 + (intensity / 0.72) * 0.22)
-                  : 0.09 + intensity * 0.66
-              ).toFixed(3)
+              const highContrast = intensity >= 0.55
+              const bgAlpha = (0.09 + intensity * 0.66).toFixed(3)
               const borderAlpha = (0.24 + intensity * 0.66).toFixed(3)
-              const glowAlpha = (intensity * (isLight ? 0.2 : 0.26)).toFixed(3)
+              const glowAlpha = (intensity * 0.26).toFixed(3)
               cellStyle = {
                 backgroundColor: `rgba(var(--heat-green-rgb), ${bgAlpha})`,
                 borderColor: isSelected ? "var(--text-heading)" : `rgba(var(--heat-green-rgb), ${borderAlpha})`,
