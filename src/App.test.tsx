@@ -781,8 +781,11 @@ describe("CashBoard shell", () => {
     expect(screen.queryByRole("heading", { name: /Edit HSBC Red/ })).not.toBeInTheDocument()
 
     const card = toggleBtn.closest(".billing-card-item") as HTMLElement
-    expect(within(card).getByText("Before Statement (≤ 2026-11-20)")).toBeInTheDocument()
-    expect(within(card).getByText("After Statement (> 2026-11-20)")).toBeInTheDocument()
+    const beforeHeading = within(card).getByText("Before Statement (≤ 2026-11-20)")
+    const afterHeading = within(card).getByText("After Statement (> 2026-11-20)")
+    expect(beforeHeading).toBeInTheDocument()
+    expect(afterHeading).toBeInTheDocument()
+    expect(afterHeading.compareDocumentPosition(beforeHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(card).getAllByText("2026-11-22")).toHaveLength(2)
     expect(within(card).getByText("Post-Cut Sushi Bar")).toBeInTheDocument()
     expect(within(card).getByText("-HK$ 320.00")).toBeInTheDocument()

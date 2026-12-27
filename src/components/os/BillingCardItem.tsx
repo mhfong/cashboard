@@ -288,33 +288,6 @@ export function BillingCardItem({
           <div className="max-h-64 space-y-3 overflow-y-auto border-t border-subtle/75 px-3 py-2.5 text-[11px]">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                <span className="flex min-w-0 items-center gap-1.5 font-semibold text-accent-red">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
-                  <span className="truncate">Before Statement (≤ {card.statementDate})</span>
-                </span>
-                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-ink-subtle")}>
-                  {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : formatSignedHkdDec(0)}
-                </span>
-              </div>
-              {cycleTxs.before.length ? (
-                <ul className="divide-y divide-subtle/50 rounded-md border border-subtle/60 bg-canvas/70">
-                  {cycleTxs.before.map((tx) => (
-                    <li key={tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5">
-                      <span className="font-mono text-[10px] whitespace-nowrap text-ink-subtle tabular-nums">{tx.date}</span>
-                      <span className="truncate text-ink-body" title={tx.description}>{tx.description}</span>
-                      <span className={cn("font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>
-                        {formatSignedHkdDec(tx.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="font-mono text-[10px] text-ink-subtle">No pending transactions before statement cut.</p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
                 <span className="flex min-w-0 items-center gap-1.5 font-semibold text-accent-blue">
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-blue" />
                   <span className="truncate">After Statement (&gt; {card.statementDate})</span>
@@ -337,6 +310,33 @@ export function BillingCardItem({
                 </ul>
               ) : (
                 <p className="font-mono text-[10px] text-ink-subtle">No pending transactions after statement cut.</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                <span className="flex min-w-0 items-center gap-1.5 font-semibold text-accent-red">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" />
+                  <span className="truncate">Before Statement (≤ {card.statementDate})</span>
+                </span>
+                <span className={cn("shrink-0 font-semibold whitespace-nowrap tabular-nums", cycleTxs.beforeNet < 0 ? "text-accent-red" : cycleTxs.beforeNet > 0 ? "text-accent-green" : "text-ink-subtle")}>
+                  {cycleTxs.before.length ? formatSignedHkdDec(cycleTxs.beforeNet) : formatSignedHkdDec(0)}
+                </span>
+              </div>
+              {cycleTxs.before.length ? (
+                <ul className="divide-y divide-subtle/50 rounded-md border border-subtle/60 bg-canvas/70">
+                  {cycleTxs.before.map((tx) => (
+                    <li key={tx.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5">
+                      <span className="font-mono text-[10px] whitespace-nowrap text-ink-subtle tabular-nums">{tx.date}</span>
+                      <span className="truncate text-ink-body" title={tx.description}>{tx.description}</span>
+                      <span className={cn("font-mono text-[11px] font-semibold whitespace-nowrap tabular-nums", tx.amount < 0 ? "text-accent-red" : "text-accent-green")}>
+                        {formatSignedHkdDec(tx.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="font-mono text-[10px] text-ink-subtle">No pending transactions before statement cut.</p>
               )}
             </div>
           </div>
