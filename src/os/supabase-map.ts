@@ -500,6 +500,13 @@ export function sameTransaction(a: Transaction, b: Transaction): boolean {
   )
 }
 
+export function stripAddressAfterComma(text: string): string {
+  const trimmed = String(text ?? "").trim()
+  if (!trimmed) return ""
+  const cleaned = trimmed.replace(/\s*(?:,\s+|，).*$/, "").trim()
+  return cleaned || trimmed
+}
+
 export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingConfirmation | null {
   const id = String(row.id ?? "").trim()
   const date =
@@ -513,7 +520,8 @@ export function pendingConfirmationFromRow(row: PendingTransactionRow): PendingC
   const isGmail = String(row.source_kind ?? "").trim().toLowerCase() === "gmail"
   const type = String(row.type ?? "").trim().toLowerCase() === "income" ? "income" : "expense"
   const rawDescription =
-    String(row.description ?? "").trim() || (isGmail ? "Gmail Payment" : "Shortcut Payment")
+    stripAddressAfterComma(String(row.description ?? "")) ||
+    (isGmail ? "Gmail Payment" : "Shortcut Payment")
   const isOctopusTransit =
     source === "Octopus" && (rawDescription === "鐵路" || rawDescription === "巴士")
   const description =
