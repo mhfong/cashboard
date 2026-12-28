@@ -461,6 +461,73 @@ describe("supabase mapping", () => {
         payment_method: "Octopus",
       })
     ).toBeNull()
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f6",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-28",
+        amount: 32,
+        description: "熊茶, 新界葵芳",
+        category: "Food",
+        payment_method: "Octopus",
+      })
+    ).toMatchObject({
+      description: "熊茶",
+      category: "Food",
+      source: "Octopus",
+      amount: -32,
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f7",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-28",
+        amount: 386,
+        description: "Uniqlo，香港銅鑼灣",
+        category: "Entertainment",
+        payment_method: "HSBC Red",
+      })
+    ).toMatchObject({
+      description: "Uniqlo",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f8",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-28",
+        amount: 3110.11,
+        description: "PLAIN-ME CO.,LTD",
+        category: "Entertainment",
+        payment_method: "HSBC Red",
+      })
+    ).toMatchObject({
+      description: "PLAIN-ME CO.,LTD",
+    })
+    expect(
+      pendingConfirmationFromRow({
+        id: "00000000-0000-4000-8000-0000000000f9",
+        owner_id: ownerId,
+        source_kind: "shortcut",
+        status: "pending",
+        type: "expense",
+        trans_date: "2026-12-28",
+        amount: 10,
+        description: ", 新界葵芳",
+        category: "Food",
+        payment_method: "Cash",
+      })
+    ).toMatchObject({
+      description: ", 新界葵芳",
+    })
   })
 
   it("leaves CI builds on dummy data when env is absent", () => {
