@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboLabelToYearMonth, yearMonthToComboLabel } from "@/os/format.ts"
-import { canonicalCategory, categoryFromLedger, comboAxis, computeKpis } from "@/os/logic.ts"
+import { canonicalCategory, categoryFromLedger, comboAxis, computeKpis, monthCategorySpend } from "@/os/logic.ts"
 import { chartsFromTransactions, parseLedgerCsv, parseLedgerDate } from "@/os/ledger-import.ts"
 
 const REMAP_FIXTURE = `Document ID,amount,category,createdAt,date,description,excludeFromChart,paymentMethod,type,userId
@@ -171,5 +171,21 @@ describe("combo month labels", () => {
   it("round-trips combo labels to pie history keys", () => {
     expect(comboLabelToYearMonth("Oct26")).toBe("2026-10")
     expect(yearMonthToComboLabel("2026-10")).toBe("Oct26")
+  })
+})
+
+describe("monthCategorySpend", () => {
+  it("returns 0 for categories with no spend in the selected month instead of leaking latest month totals", () => {
+    const charts = chartsFromTransactions([
+      { id: "oct-food", date: "2026-10-10", description: "Lunch", category: "Food", status: "Paid", amount: -1000, source: "Cash" },
+      { id: "dec-food", date: "2026-12-10", description: "Dinner", category: "Food", status: "Paid", amount: -2000, source: "Cash" },
+      { id: "dec-ent", date: "2026-12-12", description: "Concert", category: "Entertainment", status: "Paid", amount: -4832.71, source: "HSBC Red" },
+    ])
+    const octCats = monthCategorySpend(charts.categories, 0, charts.catHistory)
+    expect(octCats.find((c) => c.id === "cat-food")?.spent).toBe(1000)
+    expect(octCats.find((c) => c.id === "cat-entertainment")?.spent).toBe(0)
+    expect(octCats.find((c) => c.id === "cat-entertainment")?.baseSpent).toBe(0)
+    const octTotal = octCats.reduce((sum, c) => sum + c.spent, 0)
+    expect(octTotal).toBe(charts.monthlySeries[0]?.expense)
   })
 })

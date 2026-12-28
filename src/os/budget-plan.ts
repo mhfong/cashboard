@@ -929,7 +929,7 @@ export function buildProjectionSummary(input: {
 
     const recentAvg = recentAvgByKey[key] ?? cat.monthlyAvg
     const regFloor = regFloors[key] ?? 0
-    const spentMTD = curHist?.spentById[cat.id] ?? cat.spent
+    const spentMTD = curHist ? (curHist.spentById[cat.id] ?? 0) : cat.spent
     spentMTDTotal += spentMTD
 
     const remainingRegular = regularExpenses

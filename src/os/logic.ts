@@ -787,8 +787,8 @@ export function monthCategorySpend(
   const month = history[monthIndex] ?? history[history.length - 1]
   return categories.map((category) => ({
     ...category,
-    spent: month?.spentById[category.id] ?? category.spent,
-    baseSpent: month?.spentById[category.id] ?? category.baseSpent,
+    spent: month ? (month.spentById[category.id] ?? 0) : category.spent,
+    baseSpent: month ? (month.spentById[category.id] ?? 0) : category.baseSpent,
   }))
 }
 
