@@ -95,7 +95,7 @@ export function LoginPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="brand-wordmark text-lg font-semibold tracking-tight">CashBoard</span>
-                <span className="ice-ribbon-pill rounded border px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">v0.0.1</span>
+                <span className="ice-ribbon-pill rounded border px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">ver 1.0</span>
               </div>
               <p className="font-mono text-[11px] tracking-wider text-ink-muted uppercase">Personal Financial Dashboard</p>
             </div>
