@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboXAxisLayout } from "@/os/format.ts"
+import { comboSeries } from "@/os/logic.ts"
 
 const YTD_LABELS = [
   "Jan26",
@@ -59,5 +60,31 @@ describe("comboXAxisLayout", () => {
       { year: "2025", display: "'25", startIndex: 0, count: 1 },
       { year: "2026", display: "2026", startIndex: 1, count: 12 },
     ])
+  })
+})
+
+describe("comboSeries", () => {
+  const fullSeries = ["Nov25", "Dec25", ...YTD_LABELS, "Jan27"].map((label, idx) => ({
+    label,
+    income: 30000 + idx * 100,
+    expense: 15000 + idx * 50,
+  }))
+
+  it("returns the trailing 12 months for 12M even across a year boundary", () => {
+    const res = comboSeries(fullSeries, "12M", "2027-01-01")
+    expect(res).toHaveLength(12)
+    expect(res[0]?.label).toBe("Feb26")
+    expect(res[res.length - 1]?.label).toBe("Jan27")
+  })
+
+  it("returns all points when series has fewer than 12 months for 12M", () => {
+    const shortSeries = fullSeries.slice(-4)
+    expect(comboSeries(shortSeries, "12M", "2027-01-01")).toEqual(shortSeries)
+  })
+
+  it("filters to the current year for YTD and returns everything for ALL", () => {
+    expect(comboSeries(fullSeries, "YTD", "2027-01-01").map((p) => p.label)).toEqual(["Jan27"])
+    expect(comboSeries(fullSeries, "YTD", "2026-12-31").map((p) => p.label)).toEqual(YTD_LABELS)
+    expect(comboSeries(fullSeries, "ALL", "2027-01-01")).toEqual(fullSeries)
   })
 })

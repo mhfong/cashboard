@@ -67,9 +67,10 @@ describe("CashBoard shell", () => {
     expect(screen.queryByText(/Click again to view transactions/)).not.toBeInTheDocument()
 
     const comboSection = screen.getByRole("heading", { name: "Monthly Income vs. Expense" }).closest("section") as HTMLElement
-    const comboRangeToggle = within(comboSection).getByRole("button", { name: "Chart date range: YTD" })
-    expect(comboRangeToggle).toHaveTextContent("YTD")
-    expect(comboRangeToggle).toHaveTextContent("All Time")
+    const comboRangeToggle = within(comboSection).getByRole("group", { name: "Chart date range: Last 12M" })
+    expect(within(comboRangeToggle).getByRole("button", { name: "Last 12M" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(comboRangeToggle).getByRole("button", { name: "YTD" })).toHaveAttribute("aria-pressed", "false")
+    expect(within(comboRangeToggle).getByRole("button", { name: "All Time" })).toHaveAttribute("aria-pressed", "false")
     expect(within(comboSection).queryByRole("button", { name: /6M/ })).not.toBeInTheDocument()
     expect(within(comboSection).queryByRole("button", { name: /This Year/ })).not.toBeInTheDocument()
     expect(within(comboSection).getByRole("button", { name: "Expense" })).toBeInTheDocument()
@@ -1116,10 +1117,13 @@ describe("CashBoard shell", () => {
     await user.click(screen.getByRole("button", { name: "Breakdown view: Income" }))
     expect(screen.getByRole("button", { name: "Breakdown view: Expense" })).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Chart date range: YTD" }))
-    expect(screen.getByRole("button", { name: "Chart date range: All Time" })).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Chart date range: All Time" }))
-    expect(screen.getByRole("button", { name: "Chart date range: YTD" })).toBeInTheDocument()
+    const comboRangeGroup = screen.getByRole("group", { name: "Chart date range: Last 12M" })
+    await user.click(within(comboRangeGroup).getByRole("button", { name: "YTD" }))
+    expect(screen.getByRole("group", { name: "Chart date range: YTD" })).toBeInTheDocument()
+    await user.click(within(comboRangeGroup).getByRole("button", { name: "All Time" }))
+    expect(screen.getByRole("group", { name: "Chart date range: All Time" })).toBeInTheDocument()
+    await user.click(within(comboRangeGroup).getByRole("button", { name: "Last 12M" }))
+    expect(screen.getByRole("group", { name: "Chart date range: Last 12M" })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Chart shape: Donut" }))
     expect(screen.getByRole("button", { name: "Chart shape: Treemap" })).toBeInTheDocument()

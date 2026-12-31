@@ -229,6 +229,7 @@ export function ComboChart({
           <CycleToggle
             value={range}
             options={[
+              { value: "12M", label: "Last 12M", toneClass: "font-semibold text-accent-orange" },
               { value: "YTD", label: "YTD", toneClass: "font-semibold text-accent-orange" },
               { value: "ALL", label: "All Time", toneClass: "font-semibold text-accent-orange" },
             ]}
