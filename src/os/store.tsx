@@ -316,7 +316,7 @@ function useOsState() {
   const [ledgerReady, setLedgerReady] = useState(!supabaseEnabled)
   const [sessionPassword, setSessionPassword] = useState("")
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME)
-  const [comboRange, setComboRange] = useState<ComboRange>("YTD")
+  const [comboRange, setComboRange] = useState<ComboRange>("12M")
   const [cashAccounts, setCashAccountsState] = useState(() =>
     supabaseEnabled ? [] : CASH_ACCOUNTS.map((a) => ({ ...a }))
   )
@@ -1847,7 +1847,7 @@ function useOsState() {
   }, [])
 
   const resetPageFilters = useCallback(() => {
-    setComboRange("YTD")
+    setComboRange("12M")
     setShowComboBars(true)
     setShowComboLine(true)
     setPieView("expense")

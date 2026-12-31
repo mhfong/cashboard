@@ -1,5 +1,5 @@
 export type LoginMode = "dev" | "prod"
-export type ComboRange = "YTD" | "ALL"
+export type ComboRange = "12M" | "YTD" | "ALL"
 export type PieView = "expense" | "income"
 export type PieShape = "donut" | "treemap"
 export type TxRange = "MTD" | "YTD" | "ALL"

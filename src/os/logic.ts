@@ -775,6 +775,7 @@ export function categoryMeta(name: string) {
 
 export function comboSeries(series: MonthlyPoint[], range: ComboRange, todayISO?: string) {
   if (range === "ALL") return series
+  if (range === "12M") return series.slice(-12)
   const yy = /^\d{4}/.test(String(todayISO ?? "")) ? String(todayISO).slice(2, 4) : "26"
   return series.filter((point) => point.label.endsWith(yy))
 }
