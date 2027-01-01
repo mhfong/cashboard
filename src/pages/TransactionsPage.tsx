@@ -13,7 +13,7 @@ import { canonicalPaymentMethod, paymentMethodOptions } from "@/os/payment-metho
 import { useOs } from "@/os/store.tsx"
 import { useTransactionActions } from "@/os/use-transaction-actions.ts"
 import type { PendingConfirmation } from "@/os/pending-confirmations.ts"
-import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, sliceTransactionPage, type TransportDayGroup } from "@/os/tx-list.ts"
+import { TX_PAGE_SIZE, TX_WINDOW_DAYS, groupDayRowsWithTransportFold, sliceTransactionPage, sliceTransactionWindow, type TransportDayGroup } from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
 
@@ -85,10 +85,12 @@ export function TransactionsPage() {
   const [pickerHoverIso, setPickerHoverIso] = useState("")
   const [armedMobileDeleteId, setArmedMobileDeleteId] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const filterKey = [os.txRange, os.txFlow, os.txStatus, os.txPaymentMethod, os.txSearch, os.txCategory, os.txDateStart, os.txDateEnd].join("\0")
-  const [paging, setPaging] = useState({ key: filterKey, count: TX_PAGE_SIZE })
-  if (paging.key !== filterKey) setPaging({ key: filterKey, count: TX_PAGE_SIZE })
+  const filterKey = [os.txFlow, os.txStatus, os.txPaymentMethod, os.txSearch, os.txCategory, os.txDateStart, os.txDateEnd].join("\0")
+  const [paging, setPaging] = useState({ key: filterKey, count: TX_PAGE_SIZE, windowDays: TX_WINDOW_DAYS })
+  if (paging.key !== filterKey) setPaging({ key: filterKey, count: TX_PAGE_SIZE, windowDays: TX_WINDOW_DAYS })
   const visibleCount = paging.key === filterKey ? paging.count : TX_PAGE_SIZE
+  const windowDays = paging.key === filterKey ? paging.windowDays : TX_WINDOW_DAYS
+  const useRollingWindow = !os.txDateStart && !os.txSearch.trim() && os.txCategory === "All"
   const autoExpandTransport =
     canonicalCategory(os.txCategory) === "Transport" || Boolean(os.txSearch.trim())
   const [transportToggleState, setTransportToggleState] = useState<{
@@ -115,8 +117,6 @@ export function TransactionsPage() {
   const baseScoped = useMemo(
     () =>
       filterTransactions(os.transactions, {
-        todayISO: os.todayISO,
-        range: os.txRange,
         flow: os.txFlow,
         status: os.txStatus,
         paymentMethod: os.txPaymentMethod,
@@ -125,7 +125,7 @@ export function TransactionsPage() {
         dateStart: os.txDateStart,
         dateEnd: os.txDateEnd,
       }),
-    [os.transactions, os.todayISO, os.txRange, os.txFlow, os.txStatus, os.txPaymentMethod, os.txSearch, os.txDateStart, os.txDateEnd]
+    [os.transactions, os.txFlow, os.txStatus, os.txPaymentMethod, os.txSearch, os.txDateStart, os.txDateEnd]
   )
   const filtered = useMemo(
     () =>
@@ -161,29 +161,40 @@ export function TransactionsPage() {
     [os.creditCards]
   )
   const hasActiveFilters =
-    os.txRange !== "MTD" ||
     os.txFlow !== "All" ||
     os.txStatus !== "All" ||
     os.txPaymentMethod !== "All" ||
     os.txCategory !== "All" ||
     Boolean(os.txSearch.trim() || os.txDateStart || os.txDateEnd)
+  const windowSlice = useMemo(
+    () => (useRollingWindow ? sliceTransactionWindow(filtered, os.todayISO, windowDays) : null),
+    [filtered, os.todayISO, useRollingWindow, windowDays]
+  )
   const visibleRows = useMemo(
-    () => sliceTransactionPage(filtered, visibleCount),
-    [filtered, visibleCount]
+    () => (windowSlice ? windowSlice.rows : sliceTransactionPage(filtered, visibleCount)),
+    [filtered, visibleCount, windowSlice]
   )
   const grouped = groupByDate(visibleRows)
-  const net = filtered.reduce((s, tx) => s + tx.amount, 0)
+  const net = useMemo(
+    () => (useRollingWindow ? visibleRows : filtered).reduce((s, tx) => s + tx.amount, 0),
+    [filtered, useRollingWindow, visibleRows]
+  )
   const shown = visibleRows.length
-  const hasMore = shown < filtered.length
+  const hasMore = windowSlice ? windowSlice.hasOlder : shown < filtered.length
   const loadMore = useCallback(() => {
     setPaging((prev) => {
       const count = prev.key === filterKey ? prev.count : TX_PAGE_SIZE
-      return { key: filterKey, count: Math.min(filtered.length, count + TX_PAGE_SIZE) }
+      const days = prev.key === filterKey ? prev.windowDays : TX_WINDOW_DAYS
+      if (useRollingWindow) {
+        return { key: filterKey, count, windowDays: days + TX_WINDOW_DAYS }
+      }
+      return { key: filterKey, count: Math.min(filtered.length, count + TX_PAGE_SIZE), windowDays: days }
     })
-  }, [filterKey, filtered.length])
+  }, [filterKey, filtered.length, useRollingWindow])
+  const observerKey = useRollingWindow ? windowDays : shown
 
   useEffect(() => {
-    if (!hasMore) return
+    if (!hasMore || shown === 0) return
     const node = sentinelRef.current
     if (!node || typeof IntersectionObserver === "undefined") return
     const observer = new IntersectionObserver(
@@ -194,7 +205,7 @@ export function TransactionsPage() {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [hasMore, loadMore, shown])
+  }, [hasMore, loadMore, shown, observerKey])
   useEffect(() => {
     if (!armedMobileDeleteId) return
     const timer = window.setTimeout(() => setArmedMobileDeleteId(null), 3000)
@@ -343,24 +354,15 @@ export function TransactionsPage() {
       />
       <section className="init-reveal saas-card card-tone-blue space-y-4 p-4 sm:p-5" style={{ animationDelay: "0.05s" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3.5 sm:pb-4">
-          <h2 className="order-1 truncate text-base font-semibold text-ink">Transactions</h2>
-          <div className="order-3 flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:order-2 lg:ml-auto lg:w-auto">
-            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
-              <CycleToggle
-                value={os.txRange}
-                options={[
-                  { value: "ALL", label: "All", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
-                  { value: "MTD", label: "MTD", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
-                  { value: "YTD", label: "YTD", toneClass: os.txDateStart ? "text-ink-secondary" : "font-semibold text-accent-orange" },
-                ]}
-                ariaLabel="Filter by range"
-                className="font-mono"
-                onChange={(range) => {
-                  os.setTxRange(range)
-                  os.setTxDateStart("")
-                  os.setTxDateEnd("")
-                }}
-              />
+          <div className="order-1 flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-base font-semibold text-ink">Transactions</h2>
+            {useRollingWindow ? (
+              <span className="shrink-0 rounded-md border border-subtle bg-canvas px-2 py-0.5 font-mono text-[10px] text-ink-secondary tabular-nums">
+                Last {windowDays}d
+              </span>
+            ) : null}
+          </div>
+          <div className="order-2 flex items-center gap-2 sm:ml-auto">
               <div ref={pickerRef} className="relative shrink-0">
                 <div className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-canvas hover:border-strong">
                   <button type="button" className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 font-mono text-[11px] text-ink-secondary hover:text-ink" onClick={() => setPickerOpen((v) => !v)}>
@@ -455,7 +457,6 @@ export function TransactionsPage() {
                   </div>
                 ) : null}
               </div>
-            </div>
           </div>
           {os.txReturnContext ? (
             <button type="button" className="order-2 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-strong bg-elevated px-2.5 py-1.5 font-mono text-xs text-accent-orange lg:order-3" onClick={() => { os.prepareReturnToDashboard(); os.resetTxFilters(); navigate("/dashboard") }}>
@@ -515,7 +516,7 @@ export function TransactionsPage() {
             <div className="flex shrink-0 items-center gap-3 font-mono text-xs text-ink-subtle">
               <span>
                 Showing <strong className="text-ink">{shown}</strong>
-                {filtered.length > TX_PAGE_SIZE ? (
+                {hasMore || (!useRollingWindow && filtered.length > TX_PAGE_SIZE) ? (
                   <> of <strong className="text-ink">{filtered.length}</strong></>
                 ) : null}{" "}
                 entries
@@ -548,12 +549,9 @@ export function TransactionsPage() {
                   onClick={() => {
                     const nextCategory = os.txCategory === cat ? "All" : cat
                     os.setTxCategory(nextCategory)
-                    if (nextCategory !== "All") {
-                      if (os.txRange !== "ALL") os.setTxRange("ALL")
-                      if (os.txDateStart || os.txDateEnd) {
-                        os.setTxDateStart("")
-                        os.setTxDateEnd("")
-                      }
+                    if (nextCategory !== "All" && (os.txDateStart || os.txDateEnd)) {
+                      os.setTxDateStart("")
+                      os.setTxDateEnd("")
                     }
                   }}
                 >
@@ -572,12 +570,9 @@ export function TransactionsPage() {
               onChange={(e) => {
                 const nextSearch = e.target.value
                 os.setTxSearch(nextSearch)
-                if (nextSearch.trim()) {
-                  if (os.txRange !== "ALL") os.setTxRange("ALL")
-                  if (os.txDateStart || os.txDateEnd) {
-                    os.setTxDateStart("")
-                    os.setTxDateEnd("")
-                  }
+                if (nextSearch.trim() && (os.txDateStart || os.txDateEnd)) {
+                  os.setTxDateStart("")
+                  os.setTxDateEnd("")
                 }
               }}
               className="w-full rounded-lg border border-subtle bg-canvas py-1.5 pr-3 pl-8 text-[11px] text-ink placeholder-ink-subtle placeholder:text-[11px] focus:border-strong focus:outline-none"
@@ -585,10 +580,27 @@ export function TransactionsPage() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {shown === 0 ? (
           <div className="space-y-3 rounded-xl border border-subtle bg-canvas py-12 text-center">
-            <div className="font-mono text-xs text-ink-secondary">No transactions match your current date, search, or category filter.</div>
-            <button type="button" className="cursor-pointer rounded-lg border border-strong bg-elevated px-3.5 py-1.5 text-xs font-medium text-ink" onClick={os.resetTxFilters}>Reset filters</button>
+            <div className="font-mono text-xs text-ink-secondary">
+              {useRollingWindow && hasMore
+                ? `No transactions in the last ${windowDays} days.`
+                : "No transactions match your current date, search, or category filter."}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {useRollingWindow && hasMore ? (
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-lg border border-strong bg-elevated px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent-orange/60"
+                  onClick={loadMore}
+                >
+                  Load {TX_WINDOW_DAYS} more days
+                </button>
+              ) : null}
+              {hasActiveFilters ? (
+                <button type="button" className="cursor-pointer rounded-lg border border-strong bg-elevated px-3.5 py-1.5 text-xs font-medium text-ink" onClick={os.resetTxFilters}>Reset filters</button>
+              ) : null}
+            </div>
           </div>
         ) : (
           <>
@@ -697,12 +709,12 @@ export function TransactionsPage() {
                   className="cursor-pointer rounded-lg border border-subtle bg-elevated px-3.5 py-1.5 font-mono text-[11px] text-ink-secondary hover:border-strong hover:text-ink"
                   onClick={loadMore}
                 >
-                  Load more
+                  {useRollingWindow ? `Load ${TX_WINDOW_DAYS} more days` : "Load more"}
                 </button>
               </div>
-            ) : filtered.length > TX_PAGE_SIZE ? (
+            ) : (useRollingWindow ? windowDays > TX_WINDOW_DAYS && shown > 0 : filtered.length > TX_PAGE_SIZE) ? (
               <div className="pt-1 pb-1 text-center font-mono text-[11px] text-ink-subtle">
-                All {filtered.length} entries loaded
+                All {shown} entries loaded
               </div>
             ) : null}
           </>

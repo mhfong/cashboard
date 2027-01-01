@@ -17,7 +17,6 @@ import type {
   TimelineAction,
   Transaction,
   TxFlow,
-  TxRange,
   TxStatusFilter,
 } from "@/os/types.ts"
 
@@ -839,8 +838,6 @@ export function comboAxis(peak: number) {
 export function filterTransactions(
   transactions: Transaction[],
   opts: {
-    todayISO: string
-    range: TxRange
     flow: TxFlow
     status?: TxStatusFilter
     paymentMethod?: string
@@ -850,19 +847,12 @@ export function filterTransactions(
     dateEnd: string
   }
 ): Transaction[] {
-  const today = opts.todayISO
   const search = opts.search.trim().toLowerCase()
   const targetMethod = opts.paymentMethod && opts.paymentMethod !== "All" ? canonicalPaymentMethod(opts.paymentMethod) : ""
   return transactions.filter((tx) => {
     if (opts.dateStart) {
       const endBound = opts.dateEnd || opts.dateStart
       if (tx.date < opts.dateStart || tx.date > endBound) return false
-    } else if (opts.range === "MTD") {
-      const monthStart = `${today.slice(0, 7)}-01`
-      if (tx.date < monthStart || tx.date > today) return false
-    } else if (opts.range === "YTD") {
-      const yearStart = `${today.slice(0, 4)}-01-01`
-      if (tx.date < yearStart || tx.date > today) return false
     }
     if (opts.flow === "Expense" && tx.amount >= 0) return false
     if (opts.flow === "Income" && tx.amount <= 0) return false

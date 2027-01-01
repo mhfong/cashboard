@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { suggestTransactionsByDescription } from "@/os/logic.ts"
-import { TX_PAGE_SIZE, groupDayRowsWithTransportFold, orderTransactionsForList, sliceTransactionPage } from "@/os/tx-list.ts"
+import {
+  TX_PAGE_SIZE,
+  TX_WINDOW_DAYS,
+  groupDayRowsWithTransportFold,
+  orderTransactionsForList,
+  sliceTransactionPage,
+  sliceTransactionWindow,
+  transactionWindowStartIso,
+} from "@/os/tx-list.ts"
 import type { Transaction } from "@/os/types.ts"
 
 function fixtureTx(index: number, date: string): Transaction {
@@ -24,6 +32,33 @@ describe("transaction list paging", () => {
     const firstPage = sliceTransactionPage(rows, TX_PAGE_SIZE)
     expect(firstPage).toHaveLength(100)
     expect(sliceTransactionPage(rows, TX_PAGE_SIZE * 2)).toHaveLength(120)
+  })
+
+  it("slices a rolling 30-day window across year boundaries and expands by 30 days", () => {
+    expect(TX_WINDOW_DAYS).toBe(30)
+    expect(transactionWindowStartIso("2027-01-01", 30)).toBe("2026-12-03")
+    expect(transactionWindowStartIso("2027-01-01", 60)).toBe("2026-11-03")
+
+    const rows = [
+      fixtureTx(1, "2027-01-02"), // tomorrow / upcoming entry stays visible
+      fixtureTx(2, "2026-12-31"),
+      fixtureTx(3, "2026-12-03"), // exact lower bound for 30d window
+      fixtureTx(4, "2026-12-02"), // outside 30d, inside 60d
+      fixtureTx(5, "2026-10-15"), // outside 60d
+    ]
+
+    const w30 = sliceTransactionWindow(rows, "2027-01-01", 30)
+    expect(w30.windowStart).toBe("2026-12-03")
+    expect(w30.rows.map((tx) => tx.id)).toEqual(["fixture-1", "fixture-2", "fixture-3"])
+    expect(w30.hasOlder).toBe(true)
+
+    const w60 = sliceTransactionWindow(rows, "2027-01-01", 60)
+    expect(w60.rows.map((tx) => tx.id)).toEqual(["fixture-1", "fixture-2", "fixture-3", "fixture-4"])
+    expect(w60.hasOlder).toBe(true)
+
+    const w90 = sliceTransactionWindow(rows, "2027-01-01", 90)
+    expect(w90.rows).toHaveLength(5)
+    expect(w90.hasOlder).toBe(false)
   })
 
   it("shows newest dates first so scroll-down loads older rows", () => {
