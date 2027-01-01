@@ -299,7 +299,6 @@ function CommandPalettePanel({
         ),
         onSelect: () => {
           os.resetTxFilters()
-          os.setTxRange("ALL")
           os.setTxCategory(cat.categoryKey)
           navigate("/transactions")
         },

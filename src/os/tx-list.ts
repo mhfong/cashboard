@@ -1,8 +1,9 @@
-import { formatTimeHm, parseTimestampMs } from "@/os/format.ts"
+import { addDaysIso, formatTimeHm, parseTimestampMs } from "@/os/format.ts"
 import { canonicalCategory } from "@/os/logic.ts"
 import type { Transaction } from "@/os/types.ts"
 
 export const TX_PAGE_SIZE = 100
+export const TX_WINDOW_DAYS = 30
 
 export type TransportDayGroup = {
   kind: "transport-group"
@@ -44,6 +45,23 @@ export function orderTransactionsForList(rows: Transaction[]): Transaction[] {
 
 export function sliceTransactionPage(rows: Transaction[], visibleCount: number): Transaction[] {
   return orderTransactionsForList(rows).slice(0, Math.max(0, visibleCount))
+}
+
+export function transactionWindowStartIso(todayISO: string, windowDays: number): string {
+  const days = Math.max(1, Math.floor(windowDays))
+  return addDaysIso(todayISO, -(days - 1))
+}
+
+export function sliceTransactionWindow(
+  rows: Transaction[],
+  todayISO: string,
+  windowDays: number
+): { rows: Transaction[]; windowStart: string; hasOlder: boolean } {
+  const windowStart = transactionWindowStartIso(todayISO, windowDays)
+  const ordered = orderTransactionsForList(rows)
+  const visible = ordered.filter((tx) => tx.date >= windowStart)
+  const hasOlder = ordered.length > visible.length
+  return { rows: visible, windowStart, hasOlder }
 }
 
 function isFoldableTransportExpense(tx: Transaction): boolean {

@@ -122,7 +122,6 @@ import type {
   Transaction,
   TxDraft,
   TxFlow,
-  TxRange,
   TxStatusFilter,
 } from "@/os/types.ts"
 
@@ -363,7 +362,6 @@ function useOsState() {
   const [calYear, setCalYear] = useState(2026)
   const [calMonth, setCalMonth] = useState(10)
   const [selectedCalDay, setSelectedCalDay] = useState(23)
-  const [txRange, setTxRange] = useState<TxRange>("MTD")
   const [txFlow, setTxFlow] = useState<TxFlow>("All")
   const [txStatus, setTxStatus] = useState<TxStatusFilter>("All")
   const [txPaymentMethod, setTxPaymentMethod] = useState("All")
@@ -1835,7 +1833,6 @@ function useOsState() {
   }, [])
 
   const resetTxFilters = useCallback(() => {
-    setTxRange("MTD")
     setTxFlow("All")
     setTxStatus("All")
     setTxPaymentMethod("All")
@@ -1938,8 +1935,6 @@ function useOsState() {
     setCalMonth,
     selectedCalDay,
     setSelectedCalDay,
-    txRange,
-    setTxRange,
     txFlow,
     setTxFlow,
     txStatus,
