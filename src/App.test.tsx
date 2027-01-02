@@ -1607,6 +1607,42 @@ describe("CashBoard shell", () => {
     }
   })
 
+  it("interchanges credit card positions via arrows and pointer drag in Billing reorder mode", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+
+    const cardIds = () =>
+      [...document.querySelectorAll("[data-card-id]")].map((el) => el.getAttribute("data-card-id"))
+    expect(cardIds()).toEqual(["cc-hsbc-red", "cc-sc-mc", "cc-mox", "cc-dbs-eminent"])
+
+    await user.click(screen.getByRole("button", { name: "Reorder" }))
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument()
+
+    // Swap first and second card via arrow button
+    await user.click(screen.getByRole("button", { name: "Move HSBC Red later" }))
+    expect(cardIds()).toEqual(["cc-sc-mc", "cc-hsbc-red", "cc-mox", "cc-dbs-eminent"])
+
+    // Swap non-adjacent cards via pointer drag (SC Mastercard onto DBS Eminent)
+    const scCard = document.querySelector('[data-card-id="cc-sc-mc"]') as HTMLElement
+    const dbsCard = document.querySelector('[data-card-id="cc-dbs-eminent"]') as HTMLElement
+    const origElementFromPoint = document.elementFromPoint
+    document.elementFromPoint = vi.fn(() => dbsCard)
+    try {
+      fireEvent.pointerDown(scCard, { button: 0, pointerType: "mouse", clientX: 20, clientY: 20 })
+      fireEvent.pointerMove(window, { pointerType: "mouse", clientX: 20, clientY: 140 })
+      expect(scCard).toHaveClass("card-dragging")
+      expect(dbsCard).toHaveClass("card-drag-over")
+      fireEvent.pointerUp(window)
+    } finally {
+      document.elementFromPoint = origElementFromPoint
+    }
+
+    expect(cardIds()).toEqual(["cc-dbs-eminent", "cc-hsbc-red", "cc-mox", "cc-sc-mc"])
+
+    await user.click(screen.getByRole("button", { name: "Done" }))
+    expect(screen.getByRole("button", { name: "Reorder" })).toBeInTheDocument()
+  })
+
   it("expands and collapses the Max Possible Cash breakdown on Billing", async () => {
     const user = userEvent.setup()
     renderAt("/billing")

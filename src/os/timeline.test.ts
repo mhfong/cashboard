@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { CreditCard } from "@/os/types.ts"
-import { reconcilePaidCardCycles } from "@/os/logic.ts"
+import { reconcilePaidCardCycles, swapCreditCardPositions } from "@/os/logic.ts"
 import { CREDIT_CARDS, TODAY_ISO } from "@/os/dummy.ts"
 import { addDaysIso, addMonthsIso } from "@/os/format.ts"
 import {
@@ -251,5 +251,18 @@ describe("reconcilePaidCardCycles", () => {
     expect(r.cards[0].statementDate).toBe("2027-02-01")
     expect(r.cards[0].dueDate).toBe("2027-02-26")
     expect(addMonthsIso(r.cards[0].statementDate, -1)).toBe("2027-01-01")
+  })
+})
+
+describe("swapCreditCardPositions", () => {
+  it("interchanges two cards directly and normalizes sequential sortOrder", () => {
+    const swapped = swapCreditCardPositions(CREDIT_CARDS, "cc-hsbc-red", "cc-dbs-eminent")
+    expect(swapped.map((c) => c.id)).toEqual(["cc-dbs-eminent", "cc-sc-mc", "cc-mox", "cc-hsbc-red"])
+    expect(swapped.map((c) => c.sortOrder)).toEqual([0, 1, 2, 3])
+  })
+
+  it("returns the original array reference when ids match or are missing", () => {
+    expect(swapCreditCardPositions(CREDIT_CARDS, "cc-mox", "cc-mox")).toBe(CREDIT_CARDS)
+    expect(swapCreditCardPositions(CREDIT_CARDS, "missing", "cc-mox")).toBe(CREDIT_CARDS)
   })
 })

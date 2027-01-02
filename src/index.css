@@ -928,6 +928,26 @@
     0 18px 34px -8px rgba(0, 0, 0, 0.72),
     0 6px 14px -4px rgba(0, 0, 0, 0.48);
 }
+.billing-card-item.is-editing-reorder {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.billing-card-item.is-editing-reorder:active {
+  cursor: grabbing;
+}
+.billing-card-item.card-dragging {
+  opacity: 0.48 !important;
+  transform: scale(0.98) !important;
+  touch-action: none;
+  border-color: var(--accent-orange) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-orange) 55%, transparent);
+}
+.billing-card-item.card-drag-over {
+  border-color: var(--accent-orange) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-orange) 38%, transparent), 0 14px 30px -8px rgba(0, 0, 0, 0.45);
+}
 
 .pool-card-item {
   background-color: #171b23;

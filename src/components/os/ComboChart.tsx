@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
-import { comboAxis, comboSeries, smoothCurvePath } from "@/os/logic.ts"
+import { comboAxis, comboSeriesWindow, smoothCurvePath } from "@/os/logic.ts"
 import { comboMonthTitle, comboXAxisLayout, formatChartAxisTick, formatComboNet, formatHkdInt } from "@/os/format.ts"
 import type { ComboRange, MonthlyPoint } from "@/os/types.ts"
 import { cn } from "@/lib/utils.ts"
@@ -47,10 +48,24 @@ export function ComboChart({
   forecastPoints?: ComboForecastPoint[]
   showForecast?: boolean
 }) {
-  const histData = comboSeries(series, range, todayISO)
+  const [windowState, setWindowState] = useState<{ range: ComboRange; offset: number }>({
+    range,
+    offset: 0,
+  })
+  const rawOffset = windowState.range === range ? windowState.offset : 0
+  const { points: histData, offset: windowOffset, maxOffset } = useMemo(
+    () => comboSeriesWindow(series, range, todayISO, rawOffset),
+    [range, rawOffset, series, todayISO]
+  )
+  const canSlide = maxOffset > 0
+  const setWindowOffset = (next: number) => {
+    const clamped = Math.max(0, Math.min(maxOffset, Math.trunc(next)))
+    setWindowState({ range, offset: clamped })
+  }
+
   const futureData = useMemo(
-    () => (showForecast && forecastPoints?.length ? forecastPoints : []),
-    [forecastPoints, showForecast]
+    () => (showForecast && windowOffset === 0 && forecastPoints?.length ? forecastPoints : []),
+    [forecastPoints, showForecast, windowOffset]
   )
   const currentOverlay = useMemo(
     () =>
@@ -74,6 +89,12 @@ export function ComboChart({
   const plotRef = useRef<HTMLDivElement>(null)
   const [plotWidth, setPlotWidth] = useState(0)
   const [hover, setHover] = useState<{ idx: number; leftPx: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragShiftPx, setDragShiftPx] = useState(0)
+  const suppressClickRef = useRef(false)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => dragCleanupRef.current?.(), [])
   const axis = useMemo(() => {
     const peak = Math.max(
       0,
@@ -178,6 +199,7 @@ export function ComboChart({
   }
 
   function showAt(clientX: number) {
+    if (isDragging) return
     const idx = indexAt(clientX)
     if (idx == null) return
     const container = containerRef.current
@@ -188,13 +210,77 @@ export function ComboChart({
   }
 
   function selectAt(clientX: number) {
+    if (suppressClickRef.current) return
     const idx = indexAt(clientX)
     if (idx == null || idx >= histCount) return
     const label = layout.incPts[idx]?.d.label
     if (label) onSelectMonth?.(label)
   }
 
-  const hovered = hover ? layout.incPts[hover.idx] : null
+  function startDragSlide(startX: number, startY: number) {
+    if (!canSlide) return
+    dragCleanupRef.current?.()
+    const startOffset = windowOffset
+    const stepPx =
+      range === "12M"
+        ? Math.max(24, (plotWidth || 600) / Math.max(1, histCount))
+        : 56
+    let started = false
+    let latestOffset = startOffset
+
+    const onMove = (event: PointerEvent) => {
+      const dx = event.clientX - startX
+      const dy = event.clientY - startY
+      if (!started) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return
+        started = true
+        suppressClickRef.current = true
+        setIsDragging(true)
+        setHover(null)
+      }
+      const deltaSteps = Math.round(dx / stepPx)
+      const nextOffset = Math.max(0, Math.min(maxOffset, startOffset + deltaSteps))
+      if (nextOffset !== latestOffset) {
+        latestOffset = nextOffset
+        setWindowState({ range, offset: nextOffset })
+      }
+      const residual = dx - (latestOffset - startOffset) * stepPx
+      setDragShiftPx(Math.max(-14, Math.min(14, Math.round(residual * 0.28))))
+    }
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onEnd)
+      window.removeEventListener("pointercancel", onEnd)
+      dragCleanupRef.current = null
+    }
+
+    const onEnd = () => {
+      cleanup()
+      setIsDragging(false)
+      setDragShiftPx(0)
+      if (started) {
+        window.setTimeout(() => {
+          suppressClickRef.current = false
+        }, 40)
+      }
+    }
+
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onEnd)
+    window.addEventListener("pointercancel", onEnd)
+    dragCleanupRef.current = cleanup
+  }
+
+  const windowRangeLabel = useMemo(() => {
+    if (!histData.length) return ""
+    const first = histData[0]!.label
+    const last = histData[histData.length - 1]!.label
+    if (first === last) return comboMonthTitle(first)
+    return `${comboMonthTitle(first)} – ${comboMonthTitle(last)}`
+  }, [histData])
+
+  const hovered = !isDragging && hover ? layout.incPts[hover.idx] : null
   const net = hovered ? hovered.d.income - hovered.d.expense : 0
 
   return (
@@ -435,26 +521,41 @@ export function ComboChart({
                   width={layout.plotW}
                   height={layout.plotH}
                   fill="transparent"
-                  className={onSelectMonth ? "cursor-pointer" : "cursor-crosshair"}
+                  className={cn(
+                    canSlide
+                      ? isDragging
+                        ? "cursor-grabbing touch-pan-y"
+                        : "cursor-grab touch-pan-y"
+                      : onSelectMonth
+                        ? "cursor-pointer"
+                        : "cursor-crosshair"
+                  )}
+                  onPointerDown={(e) => {
+                    if (!canSlide || e.button !== 0) return
+                    startDragSlide(e.clientX, e.clientY)
+                  }}
                   onMouseMove={(e) => showAt(e.clientX)}
                   onMouseLeave={() => setHover(null)}
                   onClick={(e) => selectAt(e.clientX)}
                   onTouchStart={(e) => {
                     const touch = e.touches[0]
-                    if (touch) showAt(touch.clientX)
+                    if (touch && !canSlide) showAt(touch.clientX)
                   }}
                   onTouchMove={(e) => {
                     const touch = e.touches[0]
-                    if (touch) showAt(touch.clientX)
+                    if (touch && !canSlide) showAt(touch.clientX)
                   }}
                   onTouchEnd={(e) => {
                     const touch = e.changedTouches[0]
-                    if (touch) selectAt(touch.clientX)
+                    if (touch && !isDragging) selectAt(touch.clientX)
                   }}
                 />
               </svg>
             </div>
-            <div className="relative mt-1.5 h-5 w-full">
+            <div
+              className="relative mt-1.5 h-5 w-full transition-transform duration-100"
+              style={dragShiftPx !== 0 ? { transform: `translateX(${dragShiftPx}px)` } : undefined}
+            >
               {layout.incPts.map((pt, idx) => (
                 <button
                   key={`${pt.isForecast ? "fc" : "hist"}-${pt.d.label}-lbl`}
@@ -480,6 +581,60 @@ export function ComboChart({
                 </button>
               ))}
             </div>
+            {canSlide ? (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-subtle/60 pt-2 font-mono text-[10px] text-ink-secondary">
+                <button
+                  type="button"
+                  disabled={windowOffset >= maxOffset}
+                  aria-label="Older month window"
+                  title="Older months"
+                  onClick={() => setWindowOffset(windowOffset + 1)}
+                  className={cn(
+                    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors",
+                    windowOffset < maxOffset
+                      ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-strong"
+                      : "cursor-not-allowed border-subtle/50 bg-surface text-ink-subtle/40"
+                  )}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  type="range"
+                  aria-label="Slide month window"
+                  min={0}
+                  max={maxOffset}
+                  step={1}
+                  value={maxOffset - windowOffset}
+                  onChange={(e) => setWindowOffset(maxOffset - Number(e.target.value))}
+                  className="h-1.5 min-w-[90px] flex-1 cursor-pointer appearance-none rounded-full bg-elevated accent-[var(--accent-orange)]"
+                />
+                <button
+                  type="button"
+                  disabled={windowOffset <= 0}
+                  aria-label="Newer month window"
+                  title="Newer months"
+                  onClick={() => setWindowOffset(windowOffset - 1)}
+                  className={cn(
+                    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors",
+                    windowOffset > 0
+                      ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-strong"
+                      : "cursor-not-allowed border-subtle/50 bg-surface text-ink-subtle/40"
+                  )}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                <span className="shrink-0 text-[10px] text-ink-subtle tabular-nums">{windowRangeLabel}</span>
+                {windowOffset > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setWindowOffset(0)}
+                    className="shrink-0 cursor-pointer rounded-md border border-accent-orange/45 bg-accent-orange/10 px-2 py-0.5 text-[10px] font-semibold text-accent-orange transition-colors hover:bg-accent-orange/20"
+                  >
+                    Latest
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
         {hovered && hover ? (

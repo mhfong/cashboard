@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { comboXAxisLayout } from "@/os/format.ts"
-import { comboSeries } from "@/os/logic.ts"
+import { comboSeries, comboSeriesWindow } from "@/os/logic.ts"
 
 const YTD_LABELS = [
   "Jan26",
@@ -86,5 +86,30 @@ describe("comboSeries", () => {
     expect(comboSeries(fullSeries, "YTD", "2027-01-01").map((p) => p.label)).toEqual(["Jan27"])
     expect(comboSeries(fullSeries, "YTD", "2026-12-31").map((p) => p.label)).toEqual(YTD_LABELS)
     expect(comboSeries(fullSeries, "ALL", "2027-01-01")).toEqual(fullSeries)
+  })
+
+  it("slides 12M and YTD month windows cleanly with clamping", () => {
+    const latest12 = comboSeriesWindow(fullSeries, "12M", "2027-01-01", 0)
+    expect(latest12.maxOffset).toBe(3)
+    expect(latest12.points[0]?.label).toBe("Feb26")
+    expect(latest12.points[11]?.label).toBe("Jan27")
+
+    const shifted12 = comboSeriesWindow(fullSeries, "12M", "2027-01-01", 2)
+    expect(shifted12.offset).toBe(2)
+    expect(shifted12.points[0]?.label).toBe("Dec25")
+    expect(shifted12.points[11]?.label).toBe("Nov26")
+
+    const clamped12 = comboSeriesWindow(fullSeries, "12M", "2027-01-01", 99)
+    expect(clamped12.offset).toBe(3)
+    expect(clamped12.points[0]?.label).toBe("Nov25")
+    expect(clamped12.points[11]?.label).toBe("Oct26")
+
+    const ytdPrev = comboSeriesWindow(fullSeries, "YTD", "2027-01-01", 1)
+    expect(ytdPrev.maxOffset).toBe(2)
+    expect(ytdPrev.points.map((p) => p.label)).toEqual(YTD_LABELS)
+
+    const allWin = comboSeriesWindow(fullSeries, "ALL", "2027-01-01", 2)
+    expect(allWin.maxOffset).toBe(0)
+    expect(allWin.offset).toBe(0)
   })
 })

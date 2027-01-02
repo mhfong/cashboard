@@ -55,6 +55,7 @@ export type CreditCard = {
   borrowedAmount?: number | null
   currency?: string
   isActive?: boolean
+  sortOrder?: number
 }
 
 export type RegularExpenseCategory = "Home" | "Bills"
