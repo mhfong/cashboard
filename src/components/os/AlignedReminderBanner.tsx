@@ -1,4 +1,6 @@
-import { dueCountdownLabel } from "@/os/logic.ts"
+import { useMemo, useState } from "react"
+import { ChevronDown } from "lucide-react"
+import { dueCountdownLabel, evaluateCardBorrow } from "@/os/logic.ts"
 import { formatHkdInt } from "@/os/format.ts"
 import { useOs } from "@/os/store.tsx"
 import { cn } from "@/lib/utils.ts"
@@ -11,10 +13,18 @@ export function AlignedReminderBanner({
   animationDelay: string
 }) {
   const os = useOs()
+  const [breakdownOpen, setBreakdownOpen] = useState(false)
   const res = os.health
   const isCritical = res.isCritical
   const nextCard = res.nextCard
   const isDashboard = variant === "dashboard"
+
+  const borrowSources = useMemo(() => {
+    if (isDashboard) return []
+    return os.creditCards
+      .map((card) => ({ card, check: evaluateCardBorrow(card, os.transactions, os.todayISO) }))
+      .filter(({ check }) => check.canBorrow && check.maxBorrow > 0)
+  }, [isDashboard, os.creditCards, os.todayISO, os.transactions])
 
   const shellCls = isCritical
     ? "bg-accent-red/[0.09] border-accent-red/40 threshold-row-crit"
@@ -92,29 +102,105 @@ export function AlignedReminderBanner({
         </div>
       </div>
       {isDashboard ? null : (
-        <div className="grid grid-cols-2 gap-3 border-t border-subtle/80 pt-3 font-mono tabular-nums sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle/80">
-          <div className="sm:pr-4">
-            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Latest Due</div>
-            <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.dueAmt > 0 ? "text-accent-red" : "text-accent-green")}>
-              {formatHkdInt(res.dueAmt)}
+        <>
+          <div className="grid grid-cols-2 gap-3 border-t border-subtle/80 pt-3 font-mono tabular-nums sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle/80">
+            <div className="sm:pr-4">
+              <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Latest Due</div>
+              <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.dueAmt > 0 ? "text-accent-red" : "text-accent-green")}>
+                {formatHkdInt(res.dueAmt)}
+              </div>
+              <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
+                {nextCard ? `${nextCard.name} · ${nextCard.dueDate}` : "No upcoming due"}
+              </div>
             </div>
-            <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
-              {nextCard ? `${nextCard.name} · ${nextCard.dueDate}` : "No upcoming due"}
+            <div className="sm:px-4">
+              <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Total Due</div>
+              <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.totalUnpaidDue > 0 ? "text-accent-red" : "text-accent-green")}>{formatHkdInt(res.totalUnpaidDue)}</div>
+              <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
+                {res.unpaidCards.length} {res.unpaidCards.length === 1 ? "unpaid card" : "unpaid cards"}
+              </div>
+            </div>
+            <div className="col-span-2 border-t border-subtle/60 pt-2.5 sm:col-span-1 sm:border-t-0 sm:pt-0 sm:pl-4">
+              <button
+                type="button"
+                aria-expanded={breakdownOpen}
+                aria-controls="max-possible-cash-breakdown"
+                title={cashSubTitle}
+                onClick={() => setBreakdownOpen((v) => !v)}
+                className="group block w-full cursor-pointer rounded-lg text-left transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-green"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] tracking-wider text-ink-subtle uppercase">Max Possible Cash</span>
+                  <span className="inline-flex items-center gap-0.5 text-[10px] text-ink-subtle transition-colors group-hover:text-ink">
+                    <span>{breakdownOpen ? "Hide" : "Breakdown"}</span>
+                    <ChevronDown className={cn("h-3 w-3 transition-transform duration-200", breakdownOpen && "rotate-180")} />
+                  </span>
+                </div>
+                <div className="mt-0.5 text-sm font-semibold text-accent-green sm:text-[15px]">{formatHkdInt(res.effectiveCash)}</div>
+                <div className="mt-0.5 truncate text-[10px] text-ink-secondary">{cashSub}</div>
+              </button>
             </div>
           </div>
-          <div className="sm:px-4">
-            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Total Due</div>
-            <div className={cn("mt-0.5 text-sm font-semibold sm:text-[15px]", res.totalUnpaidDue > 0 ? "text-accent-red" : "text-accent-green")}>{formatHkdInt(res.totalUnpaidDue)}</div>
-            <div className="mt-0.5 truncate text-[10px] text-ink-secondary">
-              {res.unpaidCards.length} {res.unpaidCards.length === 1 ? "unpaid card" : "unpaid cards"}
+
+          {breakdownOpen ? (
+            <div
+              id="max-possible-cash-breakdown"
+              className="grid grid-cols-1 gap-3 rounded-lg border border-subtle/70 bg-canvas/55 p-3 font-mono text-[11px] tabular-nums sm:grid-cols-3"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 border-b border-subtle/60 pb-1">
+                  <span className="text-[10px] tracking-wider text-ink-subtle uppercase">Cash Pools</span>
+                  <span className="font-semibold text-ink">{formatHkdInt(res.totalCash)}</span>
+                </div>
+                <div className="space-y-1">
+                  {os.cashAccounts.map((acc) => (
+                    <div key={acc.id} className="flex items-center justify-between gap-2 text-[10px] text-ink-secondary">
+                      <span className="truncate">{acc.name}</span>
+                      <span className="shrink-0 text-ink-soft">{formatHkdInt(acc.balance)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-subtle/60 pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+                <div className="flex items-center justify-between gap-2 border-b border-subtle/60 pb-1">
+                  <span className="text-[10px] tracking-wider text-ink-subtle uppercase">Expected Income</span>
+                  <span className={cn("font-semibold", res.expectedIncome > 0 ? "text-accent-green" : "text-ink-subtle")}>
+                    {res.expectedIncome > 0 ? `+${formatHkdInt(res.expectedIncome)}` : formatHkdInt(0)}
+                  </span>
+                </div>
+                <div className="text-[10px] text-ink-secondary">
+                  {res.expectedIncome > 0 && nextCard
+                    ? `Estimated salary before ${nextCard.dueDate}`
+                    : nextCard
+                      ? `No income expected before ${nextCard.dueDate}`
+                      : "No upcoming card due"}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-subtle/60 pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+                <div className="flex items-center justify-between gap-2 border-b border-subtle/60 pb-1">
+                  <span className="text-[10px] tracking-wider text-ink-subtle uppercase">Available Borrow</span>
+                  <span className={cn("font-semibold", res.availableBorrow > 0 ? "text-accent-blue" : "text-ink-subtle")}>
+                    {res.availableBorrow > 0 ? `+${formatHkdInt(res.availableBorrow)}` : formatHkdInt(0)}
+                  </span>
+                </div>
+                {borrowSources.length > 0 ? (
+                  <div className="space-y-1">
+                    {borrowSources.map(({ card, check }) => (
+                      <div key={card.id} className="flex items-center justify-between gap-2 text-[10px] text-ink-secondary">
+                        <span className="truncate">{card.name}</span>
+                        <span className="shrink-0 text-accent-blue">+{formatHkdInt(check.maxBorrow)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-ink-secondary">No cards available to borrow</div>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="col-span-2 border-t border-subtle/60 pt-2.5 sm:col-span-1 sm:border-t-0 sm:pt-0 sm:pl-4">
-            <div className="text-[10px] tracking-wider text-ink-subtle uppercase">Max Possible Cash</div>
-            <div className="mt-0.5 text-sm font-semibold text-accent-green sm:text-[15px]">{formatHkdInt(res.effectiveCash)}</div>
-            <div title={cashSubTitle} className="mt-0.5 truncate text-[10px] text-ink-secondary">{cashSub}</div>
-          </div>
-        </div>
+          ) : null}
+        </>
       )}
     </section>
   )
