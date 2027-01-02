@@ -102,6 +102,15 @@ export function CreditTimeline() {
   }, [os.incomeDay, os.regularExpenses, os.todayISO])
   const incomeDateSet = useMemo(() => new Set(incomeDates), [incomeDates])
   const regularDateEntries = useMemo(() => [...regularByDate.entries()], [regularByDate])
+  const totalRegularExpense = useMemo(
+    () =>
+      Math.round(
+        (os.regularExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) +
+          Number.EPSILON) *
+          100
+      ) / 100,
+    [os.regularExpenses]
+  )
 
   const resetRegularForm = useCallback(() => {
     setEditingRegularId(null)
@@ -555,12 +564,26 @@ export function CreditTimeline() {
             </div>
             <button
               type="button"
-              title="Manage scheduled Home & Bills regular expenses"
+              title={
+                os.regularExpenses.length > 0
+                  ? `Manage scheduled Home & Bills regular expenses · Monthly total ${formatHkdDec(totalRegularExpense)}`
+                  : "Manage scheduled Home & Bills regular expenses"
+              }
               onClick={() => setRegularOpen(true)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-ink-secondary transition-colors hover:bg-elevated hover:text-ink"
             >
               <span className="h-2.5 w-0.5 rounded-full bg-accent-red" />
-              <span>Regular{os.regularExpenses.length > 0 ? ` (${os.regularExpenses.length})` : ""}</span>
+              <span>
+                Regular
+                {os.regularExpenses.length > 0 ? (
+                  <>
+                    {` (${os.regularExpenses.length}) · `}
+                    <span className="font-semibold text-accent-red tabular-nums">
+                      {formatHkdDec(totalRegularExpense)}/mo
+                    </span>
+                  </>
+                ) : null}
+              </span>
             </button>
           </div>
           <button
@@ -912,58 +935,71 @@ export function CreditTimeline() {
             </div>
 
             {os.regularExpenses.length > 0 ? (
-              <ul className="mt-3 divide-y divide-subtle/60 rounded-lg border border-subtle bg-canvas/80 text-xs">
-                {os.regularExpenses.map((item) => (
-                  <li
-                    key={item.id}
-                    className={cn(
-                      "flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-elevated/45",
-                      editingRegularId === item.id && "bg-elevated/60"
-                    )}
+              <div className="mt-3 overflow-hidden rounded-lg border border-subtle bg-canvas/80 text-xs">
+                <ul className="divide-y divide-subtle/60">
+                  {os.regularExpenses.map((item) => (
+                    <li
+                      key={item.id}
+                      className={cn(
+                        "flex items-center justify-between gap-2 px-3 py-2 transition-colors hover:bg-elevated/45",
+                        editingRegularId === item.id && "bg-elevated/60"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Edit ${item.description}`}
+                        title={`Click to edit ${item.description}`}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                        onClick={() => startEditRegularExpense(item)}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold",
+                                item.category === "Home" ? "badge-purple" : "badge-red"
+                              )}
+                            >
+                              {item.category}
+                            </span>
+                            <span className="truncate font-medium text-ink">{item.description}</span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[10px] text-ink-subtle">
+                            Day {item.dayOfMonth} · {item.source}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono font-semibold text-accent-red tabular-nums">
+                          {formatHkdDec(-item.amount)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${item.description}`}
+                        title={`Remove ${item.description}`}
+                        className="shrink-0 cursor-pointer rounded-lg p-1 text-ink-subtle hover:bg-elevated hover:text-accent-red"
+                        onClick={() => {
+                          os.removeRegularExpense(item.id)
+                          if (editingRegularId === item.id) resetRegularForm()
+                          os.toast("Regular Expense Removed", item.description, "badge-amber")
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex items-center justify-between gap-2 border-t border-subtle bg-elevated/35 px-3 py-2 font-mono">
+                  <span className="text-[11px] font-medium text-ink-secondary">
+                    Monthly Total ({os.regularExpenses.length})
+                  </span>
+                  <span
+                    data-testid="regular-expenses-total"
+                    className="font-semibold text-accent-red tabular-nums"
                   >
-                    <button
-                      type="button"
-                      aria-label={`Edit ${item.description}`}
-                      title={`Click to edit ${item.description}`}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
-                      onClick={() => startEditRegularExpense(item)}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold",
-                              item.category === "Home" ? "badge-purple" : "badge-red"
-                            )}
-                          >
-                            {item.category}
-                          </span>
-                          <span className="truncate font-medium text-ink">{item.description}</span>
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-ink-subtle">
-                          Day {item.dayOfMonth} · {item.source}
-                        </div>
-                      </div>
-                      <span className="shrink-0 font-mono font-semibold text-accent-red tabular-nums">
-                        {formatHkdDec(-item.amount)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${item.description}`}
-                      title={`Remove ${item.description}`}
-                      className="shrink-0 cursor-pointer rounded-lg p-1 text-ink-subtle hover:bg-elevated hover:text-accent-red"
-                      onClick={() => {
-                        os.removeRegularExpense(item.id)
-                        if (editingRegularId === item.id) resetRegularForm()
-                        os.toast("Regular Expense Removed", item.description, "badge-amber")
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                    {formatHkdDec(totalRegularExpense)}/mo
+                  </span>
+                </div>
+              </div>
             ) : (
               <div className="mt-3 rounded-lg border border-subtle bg-canvas/60 px-3 py-3 text-center font-mono text-[11px] text-ink-subtle">
                 No regular Home or Bill expenses scheduled yet.
