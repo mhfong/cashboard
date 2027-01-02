@@ -1606,4 +1606,29 @@ describe("CashBoard shell", () => {
       Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: origWidth })
     }
   })
+
+  it("expands and collapses the Max Possible Cash breakdown on Billing", async () => {
+    const user = userEvent.setup()
+    renderAt("/billing")
+
+    const banner = document.getElementById("billing-due-reminder") as HTMLElement
+    expect(banner).toBeInTheDocument()
+    const toggle = within(banner).getByRole("button", { name: /Max Possible Cash/i })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(document.getElementById("max-possible-cash-breakdown")).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    const breakdown = document.getElementById("max-possible-cash-breakdown") as HTMLElement
+    expect(breakdown).toBeInTheDocument()
+    expect(within(breakdown).getByText("Cash Pools")).toBeInTheDocument()
+    expect(within(breakdown).getByText("Saving Account")).toBeInTheDocument()
+    expect(within(breakdown).getByText("Expected Income")).toBeInTheDocument()
+    expect(within(breakdown).getByText("Available Borrow")).toBeInTheDocument()
+    expect(within(breakdown).getByText("HSBC Red")).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(document.getElementById("max-possible-cash-breakdown")).not.toBeInTheDocument()
+  })
 })
