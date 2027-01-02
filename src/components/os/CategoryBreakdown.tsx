@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { Check, Eye, EyeOff, SquarePen, Target } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, SquarePen, Target } from "lucide-react"
 import { CycleToggle } from "@/components/os/CycleToggle.tsx"
 import {
   computeCategoryRollover,
@@ -587,7 +587,7 @@ export function CategoryBreakdown() {
         </div>
         <div className="lg:col-span-8">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {items.map((item) => {
+            {items.map((item, itemIdx) => {
               const isHidden = hidden.has(item.id)
               if (!editing && isHidden) return null
               const isHovered = os.pieHoveredId === item.id
@@ -676,8 +676,8 @@ export function CategoryBreakdown() {
                           role="button"
                           tabIndex={-1}
                           aria-label={`Drag to reorder ${item.name}`}
-                          title="Drag to reorder"
-                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-subtle/60 bg-elevated/50 text-ink-secondary active:cursor-grabbing"
+                          title="Drag to swap position"
+                          className="cat-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-accent-orange/40 bg-accent-orange/10 !opacity-100 text-accent-orange active:cursor-grabbing"
                           onClick={(event) => event.stopPropagation()}
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
@@ -732,22 +732,67 @@ export function CategoryBreakdown() {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums">
-                      {isExpense ? (
-                        !isFixed && ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
-                          <span className={cn(
-                            "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                            isCrit ? "badge-red" : isWarn ? "badge-amber" : item.value > 0 ? "badge-green" : "bg-elevated text-ink-subtle"
-                          )}>{ev.ratioPct}%</span>
-                        ) : null
+                      {editing && isExpense ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={itemIdx === 0}
+                            aria-label={`Move ${item.name} earlier`}
+                            title="Swap with previous category"
+                            className={cn(
+                              "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors",
+                              itemIdx > 0
+                                ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-accent-orange/60 hover:text-accent-orange"
+                                : "cursor-not-allowed border-subtle/60 bg-surface text-ink-subtle/40"
+                            )}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              if (itemIdx > 0) os.reorderCats(item.id, items[itemIdx - 1]!.id)
+                            }}
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={itemIdx >= items.length - 1}
+                            aria-label={`Move ${item.name} later`}
+                            title="Swap with next category"
+                            className={cn(
+                              "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors",
+                              itemIdx < items.length - 1
+                                ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-accent-orange/60 hover:text-accent-orange"
+                                : "cursor-not-allowed border-subtle/60 bg-surface text-ink-subtle/40"
+                            )}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              if (itemIdx < items.length - 1) os.reorderCats(item.id, items[itemIdx + 1]!.id)
+                            }}
+                          >
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </>
                       ) : (
-                        <span className={cn(
-                          "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                          incomeRatio >= 100 ? "badge-green" : incomeRatio >= 80 ? "badge-amber" : "bg-elevated text-ink-subtle"
-                        )}>{incomeRatio}%</span>
+                        <>
+                          {isExpense ? (
+                            !isFixed && ev?.ratioPct !== null && ev?.ratioPct !== undefined ? (
+                              <span className={cn(
+                                "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                isCrit ? "badge-red" : isWarn ? "badge-amber" : item.value > 0 ? "badge-green" : "bg-elevated text-ink-subtle"
+                              )}>{ev.ratioPct}%</span>
+                            ) : null
+                          ) : (
+                            <span className={cn(
+                              "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                              incomeRatio >= 100 ? "badge-green" : incomeRatio >= 80 ? "badge-amber" : "bg-elevated text-ink-subtle"
+                            )}>{incomeRatio}%</span>
+                          )}
+                          <span className="whitespace-nowrap text-xs font-semibold text-ink">
+                            {formatHkdInt(item.value)}
+                          </span>
+                        </>
                       )}
-                      <span className="whitespace-nowrap text-xs font-semibold text-ink">
-                        {formatHkdInt(item.value)}
-                      </span>
                     </div>
                   </div>
                   <div className="relative mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
@@ -814,7 +859,7 @@ export function CategoryBreakdown() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-subtle pt-3 text-xs">
           {editing ? (
             <span className="text-ink-subtle">
-              Toggle visibility · drag cards to reorder · at least one stays visible
+              Toggle visibility · drag or use arrows to interchange positions · at least one stays visible
             </span>
           ) : (
             <span />

@@ -1763,9 +1763,9 @@ function useOsState() {
       const from = next.findIndex((cat) => cat.id === fromId)
       const to = next.findIndex((cat) => cat.id === toId)
       if (from < 0 || to < 0 || from === to) return prev
-      const [moved] = next.splice(from, 1)
-      if (!moved) return prev
-      next.splice(to, 0, moved)
+      const first = next[from]!
+      next[from] = next[to]!
+      next[to] = first
       try {
         localStorage.setItem(CAT_ORDER_KEY, JSON.stringify(next.map((cat) => cat.id)))
       } catch {
