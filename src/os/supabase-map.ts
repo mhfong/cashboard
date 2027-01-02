@@ -60,6 +60,8 @@ export type CreditCardRow = {
   statement_day: number | null
   due_day: number | null
   paid_this_cycle: boolean
+  last_paid_date?: string | null
+  last_paid_amount?: number | null
   max_borrow_credit: number | null
   borrowed_this_cycle: number | null
   currency: string
@@ -323,6 +325,10 @@ export function cardFromRow(row: CreditCardRow, todayISO: string = hongKongToday
   const statementBalance = asNumber(row.statement_balance)
   const postStatementSpent = asNumber(row.post_statement_spent)
   const borrowedAmount = asNullableNumber(row.borrowed_this_cycle)
+  const lastPaidDate = isoOrNull(row.last_paid_date) ?? undefined
+  const lastPaidAmountRaw = asNullableNumber(row.last_paid_amount)
+  const lastPaidAmount =
+    lastPaidAmountRaw != null && lastPaidAmountRaw > 0 ? lastPaidAmountRaw : undefined
   return {
     id,
     accountId,
@@ -337,6 +343,8 @@ export function cardFromRow(row: CreditCardRow, todayISO: string = hongKongToday
     dueDay,
     maxBorrowCredit: asNumber(row.max_borrow_credit),
     paidThisCycle,
+    ...(lastPaidDate ? { lastPaidDate } : {}),
+    ...(lastPaidAmount != null ? { lastPaidAmount } : {}),
     borrowedAmount,
     borrowScheduled: false,
     borrowedThisCycle: (borrowedAmount ?? 0) > 0,
@@ -360,6 +368,11 @@ export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardR
     statement_day: clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1),
     due_day: clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15),
     paid_this_cycle: card.paidThisCycle,
+    last_paid_date: isoOrNull(card.lastPaidDate),
+    last_paid_amount:
+      card.lastPaidAmount != null && Number.isFinite(card.lastPaidAmount) && card.lastPaidAmount > 0
+        ? card.lastPaidAmount
+        : null,
     max_borrow_credit: card.maxBorrowCredit,
     borrowed_this_cycle: cycleAmount(card.borrowedThisCycle, card.borrowedAmount, card.maxBorrowCredit),
     currency: card.currency || CURRENCY,
@@ -566,6 +579,8 @@ export function sameCreditCard(a: CreditCard, b: CreditCard): boolean {
     (a.dueDay ?? dayOfMonthFromIso(a.dueDate, 15)) === (b.dueDay ?? dayOfMonthFromIso(b.dueDate, 15)) &&
     a.maxBorrowCredit === b.maxBorrowCredit &&
     a.paidThisCycle === b.paidThisCycle &&
+    (a.lastPaidDate ?? "") === (b.lastPaidDate ?? "") &&
+    (a.lastPaidAmount ?? 0) === (b.lastPaidAmount ?? 0) &&
     a.borrowScheduled === b.borrowScheduled &&
     a.borrowedThisCycle === b.borrowedThisCycle &&
     (a.borrowedAmount ?? 0) === (b.borrowedAmount ?? 0)

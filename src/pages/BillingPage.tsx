@@ -4,7 +4,7 @@ import { BillingCardItem } from "@/components/os/BillingCardItem.tsx"
 import { CashPoolsSection } from "@/components/os/CashPoolsSection.tsx"
 import { CreditTimeline } from "@/components/os/CreditTimeline.tsx"
 import { applyCashPoolDeltas, getCashPoolBalance } from "@/os/cash-pools.ts"
-import { addMonthsIso, formatHkdInt } from "@/os/format.ts"
+import { formatHkdInt } from "@/os/format.ts"
 import {
   borrowDescriptionForCard,
   clampDayOfMonth,
@@ -44,6 +44,9 @@ export function BillingPage() {
       if (cutDate && tx.date > cutDate) continue
       settledIds.add(tx.id)
     }
+    const statementDay = clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1)
+    const dueDay = clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15)
+    const { statementDate, dueDate } = resolveCardCycleDates(statementDay, dueDay, true, os.todayISO)
     const nextStmtBalance = getCardPostSpent(card)
     const nextCard: CreditCard = {
       ...card,
@@ -51,8 +54,10 @@ export function BillingPage() {
       postStatementSpent: 0,
       unpaidBalance: nextStmtBalance,
       paidThisCycle: true,
-      statementDate: addMonthsIso(card.statementDate, 1),
-      dueDate: addMonthsIso(card.dueDate, 1),
+      statementDay,
+      dueDay,
+      statementDate,
+      dueDate,
       lastPaidDate: os.todayISO,
       lastPaidAmount: due,
     }

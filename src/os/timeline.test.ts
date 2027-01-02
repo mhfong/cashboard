@@ -209,4 +209,47 @@ describe("reconcilePaidCardCycles", () => {
     expect(r.changed).toBe(false)
     expect(r.cards[0]).toBe(manual)
   })
+  it("resets stale paidThisCycle using pending transactions when lastPaidDate and actionHistory are missing", () => {
+    const staleCard = {
+      id: "c-mox",
+      name: "MOX",
+      statementDay: 1,
+      dueDay: 26,
+      statementDate: "2027-02-01",
+      dueDate: "2027-02-26",
+      statementBalance: 2500,
+      postStatementSpent: 0,
+      unpaidBalance: 2500,
+      paidThisCycle: true,
+    } as unknown as CreditCard
+    const txs = [
+      { id: "t1", date: "2026-12-31", status: "Pending", amount: -2500, source: "MOX" },
+    ] as unknown as import("@/os/types.ts").Transaction[]
+    const r = reconcilePaidCardCycles([staleCard], "2027-01-02", { transactions: txs })
+    expect(r.changed).toBe(true)
+    expect(r.cards[0].paidThisCycle).toBe(false)
+    expect(r.cards[0].statementDate).toBe("2027-01-01")
+    expect(r.cards[0].dueDate).toBe("2027-01-26")
+  })
+  it("snaps double-shifted paid card cycle dates back to the canonical cycle so today never falls in Past Statement", () => {
+    const driftedMox = {
+      id: "c-mox",
+      name: "MOX",
+      statementDay: 1,
+      dueDay: 26,
+      statementDate: "2027-03-01",
+      dueDate: "2027-03-26",
+      statementBalance: 0,
+      postStatementSpent: 0,
+      unpaidBalance: 0,
+      paidThisCycle: true,
+      lastPaidDate: "2027-01-02",
+    } as unknown as CreditCard
+    const r = reconcilePaidCardCycles([driftedMox], "2027-01-02")
+    expect(r.changed).toBe(true)
+    expect(r.cards[0].paidThisCycle).toBe(true)
+    expect(r.cards[0].statementDate).toBe("2027-02-01")
+    expect(r.cards[0].dueDate).toBe("2027-02-26")
+    expect(addMonthsIso(r.cards[0].statementDate, -1)).toBe("2027-01-01")
+  })
 })
