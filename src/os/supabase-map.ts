@@ -66,6 +66,7 @@ export type CreditCardRow = {
   borrowed_this_cycle: number | null
   currency: string
   is_active: boolean
+  sort_order?: number | null
 }
 
 export type TransactionRow = {
@@ -329,6 +330,8 @@ export function cardFromRow(row: CreditCardRow, todayISO: string = hongKongToday
   const lastPaidAmountRaw = asNullableNumber(row.last_paid_amount)
   const lastPaidAmount =
     lastPaidAmountRaw != null && lastPaidAmountRaw > 0 ? lastPaidAmountRaw : undefined
+  const sortOrderRaw = asNullableNumber(row.sort_order)
+  const sortOrder = sortOrderRaw != null ? Math.trunc(sortOrderRaw) : undefined
   return {
     id,
     accountId,
@@ -345,6 +348,7 @@ export function cardFromRow(row: CreditCardRow, todayISO: string = hongKongToday
     paidThisCycle,
     ...(lastPaidDate ? { lastPaidDate } : {}),
     ...(lastPaidAmount != null ? { lastPaidAmount } : {}),
+    ...(sortOrder != null ? { sortOrder } : {}),
     borrowedAmount,
     borrowScheduled: false,
     borrowedThisCycle: (borrowedAmount ?? 0) > 0,
@@ -377,6 +381,10 @@ export function rowFromCard(card: CreditCard, ownerId: string): Omit<CreditCardR
     borrowed_this_cycle: cycleAmount(card.borrowedThisCycle, card.borrowedAmount, card.maxBorrowCredit),
     currency: card.currency || CURRENCY,
     is_active: card.isActive !== false,
+    sort_order:
+      typeof card.sortOrder === "number" && Number.isFinite(card.sortOrder)
+        ? Math.trunc(card.sortOrder)
+        : null,
   }
 }
 
@@ -583,6 +591,7 @@ export function sameCreditCard(a: CreditCard, b: CreditCard): boolean {
     (a.lastPaidAmount ?? 0) === (b.lastPaidAmount ?? 0) &&
     a.borrowScheduled === b.borrowScheduled &&
     a.borrowedThisCycle === b.borrowedThisCycle &&
-    (a.borrowedAmount ?? 0) === (b.borrowedAmount ?? 0)
+    (a.borrowedAmount ?? 0) === (b.borrowedAmount ?? 0) &&
+    (a.sortOrder ?? null) === (b.sortOrder ?? null)
   )
 }

@@ -37,6 +37,21 @@ export function getCardBorrowDate(card: CreditCard): string | null {
   return addDaysIso(card.statementDate, 1)
 }
 
+export function swapCreditCardPositions(
+  cards: CreditCard[],
+  fromId: string,
+  toId: string
+): CreditCard[] {
+  const from = cards.findIndex((card) => card.id === fromId)
+  const to = cards.findIndex((card) => card.id === toId)
+  if (from < 0 || to < 0 || from === to) return cards
+  const swapped = [...cards]
+  const first = swapped[from]!
+  swapped[from] = swapped[to]!
+  swapped[to] = first
+  return swapped.map((card, index) => (card.sortOrder === index ? card : { ...card, sortOrder: index }))
+}
+
 export type BorrowCheckResult = {
   canBorrow: boolean
   maxBorrow: number

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react"
 import { DisabledPreviewTooltip } from "@/components/os/DisabledPreviewTooltip.tsx"
 import { daysBetweenIso, formatHkdInt, formatSignedHkdDec } from "@/os/format.ts"
 import {
@@ -79,6 +79,14 @@ export function BillingCardItem({
   onBorrow,
   onPay,
   todayISO,
+  reordering = false,
+  isDragging = false,
+  isDragOver = false,
+  canMovePrev = false,
+  canMoveNext = false,
+  onStartDrag,
+  onMovePrev,
+  onMoveNext,
 }: {
   card: CreditCard
   availableCash: number
@@ -88,6 +96,14 @@ export function BillingCardItem({
   onBorrow: () => void
   onPay: () => void
   todayISO: string
+  reordering?: boolean
+  isDragging?: boolean
+  isDragOver?: boolean
+  canMovePrev?: boolean
+  canMoveNext?: boolean
+  onStartDrag?: (clientX: number, clientY: number, immediate: boolean) => void
+  onMovePrev?: () => void
+  onMoveNext?: () => void
 }) {
   const down = useRef({ x: 0, y: 0, hadSelection: false })
   const editTimer = useRef<number | null>(null)
@@ -134,7 +150,8 @@ export function BillingCardItem({
 
   return (
     <div
-      title="Click card to edit details"
+      data-card-id={card.id}
+      title={reordering ? "Drag onto another card to swap positions" : "Click card to edit details"}
       style={{
         ["--metal-rim" as string]: isCriticalDue
           ? "rgba(240, 113, 120, 0.55)"
@@ -149,9 +166,23 @@ export function BillingCardItem({
       }}
       className={cn(
         "billing-card-item cursor-pointer space-y-3.5 rounded-xl border p-4 sm:p-5",
-        isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60"
+        isCriticalDue ? "border-accent-red/50 threshold-row-crit" : "border-subtle hover:border-accent-orange/60",
+        reordering && "is-editing-reorder",
+        isDragging && "card-dragging",
+        isDragOver && "card-drag-over"
       )}
       onPointerDown={(e) => {
+        if (reordering) {
+          if (e.button !== 0) return
+          const target = e.target as HTMLElement | null
+          if (target?.closest("button")) return
+          const isGrip = Boolean(target?.closest(".card-grip"))
+          if (isGrip || e.pointerType === "mouse") {
+            if (isGrip) e.preventDefault()
+            onStartDrag?.(e.clientX, e.clientY, isGrip)
+          }
+          return
+        }
         const sel = window.getSelection()
         down.current = {
           x: e.clientX,
@@ -160,6 +191,7 @@ export function BillingCardItem({
         }
       }}
       onClick={(e) => {
+        if (reordering) return
         if ((e.target as HTMLElement).closest("button")) return
         const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 4
         const sel = window.getSelection()
@@ -184,42 +216,95 @@ export function BillingCardItem({
       <div className="flex items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
+            {reordering ? (
+              <span
+                role="button"
+                tabIndex={-1}
+                aria-label={`Drag to swap ${card.name}`}
+                title="Drag to swap position"
+                className="card-grip inline-flex h-7 w-7 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg border border-accent-orange/40 bg-accent-orange/10 text-accent-orange active:cursor-grabbing"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+                  <circle cx="5" cy="3.5" r="1.2" /><circle cx="11" cy="3.5" r="1.2" /><circle cx="5" cy="8" r="1.2" /><circle cx="11" cy="8" r="1.2" /><circle cx="5" cy="12.5" r="1.2" /><circle cx="11" cy="12.5" r="1.2" />
+                </svg>
+              </span>
+            ) : null}
             <EmvSmartChip />
             <span className="billing-card-text truncate text-[15px] font-semibold tracking-tight text-ink">{card.name}</span>
-            <button
-              type="button"
-              title="Edit card details"
-              className="billing-card-edit-hint inline-flex shrink-0 cursor-pointer items-center gap-1 font-mono text-[10px] text-accent-orange hover:underline"
-              onClick={(e) => { e.stopPropagation(); onEdit() }}
-            >
-              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-              <span>Edit</span>
-            </button>
+            {!reordering ? (
+              <button
+                type="button"
+                title="Edit card details"
+                className="billing-card-edit-hint inline-flex shrink-0 cursor-pointer items-center gap-1 font-mono text-[10px] text-accent-orange hover:underline"
+                onClick={(e) => { e.stopPropagation(); onEdit() }}
+              >
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+                <span>Edit</span>
+              </button>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <DisabledPreviewTooltip disabled={!canBorrow} heading="Borrow Locked" reasons={borrowCheck.reasons}>
-            <button
-              type="button"
-              title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : undefined}
-              disabled={!canBorrow}
-              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-red cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
-              onClick={(e) => { e.stopPropagation(); onBorrow() }}
-            >
-              {borrowLabel}
-            </button>
-          </DisabledPreviewTooltip>
-          <DisabledPreviewTooltip disabled={!canPay} heading={stmtDue <= 0 ? "Paid" : "Insufficient Cash"} reasons={payDisabledReasons}>
-            <button
-              type="button"
-              title={canPay ? `Pay statement due (${formatHkdInt(stmtDue)})` : undefined}
-              disabled={!canPay}
-              className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canPay ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
-              onClick={(e) => { e.stopPropagation(); onPay() }}
-            >
-              {stmtDue > 0 ? "Pay Due" : "Paid"}
-            </button>
-          </DisabledPreviewTooltip>
+          {reordering ? (
+            <>
+              <button
+                type="button"
+                disabled={!canMovePrev}
+                aria-label={`Move ${card.name} earlier`}
+                title="Swap with previous card"
+                className={cn(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors",
+                  canMovePrev
+                    ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-accent-orange/60 hover:text-accent-orange"
+                    : "cursor-not-allowed border-subtle/60 bg-surface text-ink-subtle/40"
+                )}
+                onClick={(e) => { e.stopPropagation(); onMovePrev?.() }}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canMoveNext}
+                aria-label={`Move ${card.name} later`}
+                title="Swap with next card"
+                className={cn(
+                  "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors",
+                  canMoveNext
+                    ? "cursor-pointer border-subtle bg-elevated text-ink hover:border-accent-orange/60 hover:text-accent-orange"
+                    : "cursor-not-allowed border-subtle/60 bg-surface text-ink-subtle/40"
+                )}
+                onClick={(e) => { e.stopPropagation(); onMoveNext?.() }}
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </>
+          ) : (
+            <>
+              <DisabledPreviewTooltip disabled={!canBorrow} heading="Borrow Locked" reasons={borrowCheck.reasons}>
+                <button
+                  type="button"
+                  title={canBorrow ? `1-time borrow max limit (${formatHkdInt(maxBorrow)}) this month` : undefined}
+                  disabled={!canBorrow}
+                  className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canBorrow ? "badge-red cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
+                  onClick={(e) => { e.stopPropagation(); onBorrow() }}
+                >
+                  {borrowLabel}
+                </button>
+              </DisabledPreviewTooltip>
+              <DisabledPreviewTooltip disabled={!canPay} heading={stmtDue <= 0 ? "Paid" : "Insufficient Cash"} reasons={payDisabledReasons}>
+                <button
+                  type="button"
+                  title={canPay ? `Pay statement due (${formatHkdInt(stmtDue)})` : undefined}
+                  disabled={!canPay}
+                  className={cn("rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold", canPay ? "badge-green cursor-pointer hover:opacity-90" : "cursor-not-allowed border border-subtle bg-surface text-ink-subtle")}
+                  onClick={(e) => { e.stopPropagation(); onPay() }}
+                >
+                  {stmtDue > 0 ? "Pay Due" : "Paid"}
+                </button>
+              </DisabledPreviewTooltip>
+            </>
+          )}
         </div>
       </div>
 

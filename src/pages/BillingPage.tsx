@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react"
+import { ArrowUpDown, Check } from "lucide-react"
 import { PageTitle } from "@/components/layout/PageTitle.tsx"
 import { AlignedReminderBanner } from "@/components/os/AlignedReminderBanner.tsx"
 import { BillingCardItem } from "@/components/os/BillingCardItem.tsx"
@@ -15,17 +17,75 @@ import {
   nextTxId,
   reconcilePaidCardCycles,
   resolveCardCycleDates,
+  swapCreditCardPositions,
 } from "@/os/logic.ts"
 import { canonicalPaymentMethod } from "@/os/payment-methods.ts"
 import { newRecordId } from "@/os/supabase.ts"
 import { useOs } from "@/os/store.tsx"
 import type { CreditCard } from "@/os/types.ts"
+import { cn } from "@/lib/utils.ts"
 import { useBackdropClose } from "@/lib/use-backdrop-close.ts"
 
 export function BillingPage() {
   const os = useOs()
   const savingBalance = getCashPoolBalance(os.cashAccounts, "saving")
   const cardBackdrop = useBackdropClose(() => os.setCardModal(null))
+  const [reordering, setReordering] = useState(false)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => dragCleanupRef.current?.(), [])
+
+  function swapCards(fromId: string, toId: string) {
+    if (!os.ensureEditable()) return
+    if (fromId === toId) return
+    os.setCreditCards((prev) => swapCreditCardPositions(prev, fromId, toId))
+  }
+
+  function startPointerDrag(sourceId: string, startX: number, startY: number, immediate = false) {
+    dragCleanupRef.current?.()
+    let started = immediate
+    let latestOverId: string | null = null
+
+    if (started) setDragId(sourceId)
+
+    const onMove = (event: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return
+        started = true
+        setDragId(sourceId)
+      }
+      const targetEl = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-card-id]")
+      const targetId = targetEl?.dataset.cardId ?? null
+      const nextOver = targetId && targetId !== sourceId ? targetId : null
+      if (nextOver !== latestOverId) {
+        latestOverId = nextOver
+        setOverId(nextOver)
+      }
+    }
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onEnd)
+      window.removeEventListener("pointercancel", onEnd)
+      dragCleanupRef.current = null
+    }
+
+    const onEnd = (event: PointerEvent) => {
+      cleanup()
+      if (started && event.type === "pointerup" && latestOverId && latestOverId !== sourceId) {
+        swapCards(sourceId, latestOverId)
+      }
+      setDragId(null)
+      setOverId(null)
+    }
+
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onEnd)
+    window.addEventListener("pointercancel", onEnd)
+    dragCleanupRef.current = cleanup
+  }
 
   function payCard(card: CreditCard) {
     if (!os.ensureEditable()) return
@@ -198,6 +258,7 @@ export function BillingPage() {
         paidThisCycle: false,
         borrowScheduled: false,
         borrowedThisCycle: false,
+        sortOrder: prev.reduce((max, c, idx) => Math.max(max, c.sortOrder ?? idx), -1) + 1,
       },
     ])
     os.afterPersist(pending, () => {
@@ -219,6 +280,9 @@ export function BillingPage() {
     })
   }
 
+  const canReorder = os.creditCards.length > 1
+  const isReordering = reordering && canReorder
+
   return (
     <main className="mx-auto w-full max-w-[1540px] flex-1 space-y-5 p-4 pb-24 sm:p-6 lg:pb-6">
       <PageTitle />
@@ -233,9 +297,34 @@ export function BillingPage() {
               <h2 className="text-base font-semibold text-ink">Credit Cards</h2>
               <span className="rounded badge-cyan px-2 py-0.5 font-mono text-[10px]">{os.creditCards.length} Active</span>
             </div>
-            <p className="mt-0.5 text-xs text-ink-subtle">Statement & Due Date edits sync across Timeline & Calendar</p>
+            <p className="mt-0.5 text-xs text-ink-subtle">
+              {isReordering
+                ? "Drag a card onto another or use arrows to interchange positions · syncs to Timeline"
+                : "Statement & Due Date edits sync across Timeline & Calendar"}
+            </p>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            {canReorder ? (
+              <button
+                type="button"
+                aria-pressed={isReordering}
+                title={isReordering ? "Finish reordering credit cards" : "Interchange credit card positions"}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3",
+                  isReordering
+                    ? "border-accent-orange/60 bg-accent-orange/15 text-accent-orange hover:bg-accent-orange/25"
+                    : "border-subtle bg-canvas text-ink-secondary hover:border-strong hover:text-ink"
+                )}
+                onClick={() => {
+                  setReordering((v) => !v)
+                  setDragId(null)
+                  setOverId(null)
+                }}
+              >
+                {isReordering ? <Check className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5" />}
+                <span>{isReordering ? "Done" : "Reorder"}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn-premium-cta inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap sm:px-3.5"
@@ -248,7 +337,7 @@ export function BillingPage() {
           </div>
         </div>
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-          {os.creditCards.map((card) => (
+          {os.creditCards.map((card, index) => (
             <BillingCardItem
               key={card.id}
               card={card}
@@ -259,6 +348,14 @@ export function BillingPage() {
               onBorrow={() => borrowCard(card)}
               onPay={() => payCard(card)}
               todayISO={os.todayISO}
+              reordering={isReordering}
+              isDragging={dragId === card.id}
+              isDragOver={overId === card.id}
+              canMovePrev={index > 0}
+              canMoveNext={index < os.creditCards.length - 1}
+              onStartDrag={(clientX, clientY, immediate) => startPointerDrag(card.id, clientX, clientY, immediate)}
+              onMovePrev={index > 0 ? () => swapCards(card.id, os.creditCards[index - 1]!.id) : undefined}
+              onMoveNext={index < os.creditCards.length - 1 ? () => swapCards(card.id, os.creditCards[index + 1]!.id) : undefined}
             />
           ))}
         </div>

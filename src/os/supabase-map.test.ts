@@ -192,6 +192,16 @@ describe("supabase mapping", () => {
     expect(sameCreditCard(card, { ...card, lastPaidAmount: 100 })).toBe(false)
   })
 
+  it("round-trips sortOrder on credit cards and detects order changes in sameCreditCard", () => {
+    const card = fixtureCard()
+    card.sortOrder = 2
+    const row = rowFromCard(card, ownerId)
+    expect(row.sort_order).toBe(2)
+    expect(cardFromRow(row, "1999-07-10")?.sortOrder).toBe(2)
+    expect(sameCreditCard(card, { ...card, sortOrder: 1 })).toBe(false)
+    expect(sameCreditCard(card, { ...card, sortOrder: 2 })).toBe(true)
+  })
+
   it("creates a credit account when a card does not already have one", () => {
     const card = fixtureCard()
     delete card.accountId

@@ -113,6 +113,12 @@ export async function loadLedger(userId: string): Promise<LedgerSnapshot> {
   const creditCards = (cardRows as CreditCardRow[])
     .map((row) => cardFromRow(row))
     .filter((card): card is CreditCard => Boolean(card))
+    .sort((a, b) => {
+      const ao = a.sortOrder ?? Number.MAX_SAFE_INTEGER
+      const bo = b.sortOrder ?? Number.MAX_SAFE_INTEGER
+      if (ao !== bo) return ao - bo
+      return a.id.localeCompare(b.id)
+    })
   const transactions = (txRows as TransactionRow[])
     .map((row) => transactionFromRow(row))
     .filter((tx): tx is Transaction => Boolean(tx))
