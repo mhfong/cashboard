@@ -1667,4 +1667,33 @@ describe("CashBoard shell", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false")
     expect(document.getElementById("max-possible-cash-breakdown")).not.toBeInTheDocument()
   })
+
+  it("shows the sum of all scheduled regular expenses on CreditTimeline and in the Regular Expenses modal", async () => {
+    const user = userEvent.setup()
+    window.localStorage.removeItem("cashboard_regular_expenses_v1:local")
+    renderAt("/billing")
+
+    const timeline = document.getElementById("timeline-section") as HTMLElement
+    await user.click(within(timeline).getByRole("button", { name: "Schedule Expense" }))
+    const dialog = screen.getByRole("dialog", { name: "Regular Expenses" })
+
+    await user.clear(within(dialog).getByLabelText("Regular expense day of month"))
+    await user.type(within(dialog).getByLabelText("Regular expense day of month"), "10")
+    await user.type(within(dialog).getByLabelText("Description"), "Netflix")
+    await user.type(within(dialog).getByLabelText("Regular expense amount"), "118")
+    await user.click(within(dialog).getByRole("button", { name: "Add Regular Expense" }))
+
+    await user.clear(within(dialog).getByLabelText("Regular expense day of month"))
+    await user.type(within(dialog).getByLabelText("Regular expense day of month"), "29")
+    await user.type(within(dialog).getByLabelText("Description"), "Family Allowance")
+    await user.type(within(dialog).getByLabelText("Regular expense amount"), "5000.5")
+    await user.click(within(dialog).getByRole("button", { name: "Add Regular Expense" }))
+
+    expect(within(dialog).getByTestId("regular-expenses-total")).toHaveTextContent(/HK\$\s*5,118\.50\/mo/)
+    await user.click(within(dialog).getByRole("button", { name: "Done" }))
+
+    expect(
+      within(timeline).getByRole("button", { name: /Regular \(2\).*HK\$\s*5,118\.50\/mo/ })
+    ).toBeInTheDocument()
+  })
 })
