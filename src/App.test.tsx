@@ -1466,10 +1466,19 @@ describe("CashBoard shell", () => {
       const orderedIds = [...document.querySelectorAll("[data-cat-id]")].map((el) =>
         el.getAttribute("data-cat-id")
       )
-      expect(orderedIds.indexOf("cat-food")).toBeGreaterThan(orderedIds.indexOf("cat-cards"))
+      // Direct interchange: Food (index 0) and Travel (index 2) swap places while Card Collecting stays at index 1
+      expect(orderedIds.slice(0, 3)).toEqual(["cat-travel", "cat-cards", "cat-food"])
     } finally {
       document.elementFromPoint = origElementFromPoint
     }
+
+    // Arrow buttons interchange adjacent categories while Hide/Unhide stays available
+    await user.click(screen.getByRole("button", { name: "Move Travel later" }))
+    const afterArrow = [...document.querySelectorAll("[data-cat-id]")].map((el) =>
+      el.getAttribute("data-cat-id")
+    )
+    expect(afterArrow.slice(0, 3)).toEqual(["cat-cards", "cat-travel", "cat-food"])
+    expect(screen.getByRole("button", { name: "Hide Food from pie chart" })).toBeInTheDocument()
   })
 
   it("opens the transaction detail drawer from Dashboard Financial Calendar and allows quick-add globally", async () => {
