@@ -59,6 +59,17 @@ type GmailScriptExports = {
     },
     options?: { cardLast4Map?: Record<string, string> }
   ) => ParsedEmailResult
+  parseMoxEmail: (
+    msg: {
+      id: string
+      from: string
+      subject: string
+      htmlBody?: string
+      plainBody?: string
+      dateIso?: string
+    },
+    options?: { moxSelfRecipients?: string[] }
+  ) => ParsedEmailResult
   parseManualImportEmail: (
     msg: {
       id: string
@@ -68,7 +79,7 @@ type GmailScriptExports = {
       plainBody?: string
       dateIso?: string
     },
-    options?: { cardLast4Map?: Record<string, string>; defaultPaymentMethod?: string }
+    options?: { cardLast4Map?: Record<string, string>; moxSelfRecipients?: string[]; defaultPaymentMethod?: string }
   ) => ParsedEmailResult
   parseGenericReceiptEmail: (
     msg: {
@@ -100,7 +111,7 @@ type GmailScriptExports = {
 
 function loadGmailScript(): GmailScriptExports {
   const loader = new Function(
-    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, parseManualImportEmail, parseGenericReceiptEmail, parseLearnedSenderEmail, extractSenderEmail_, rememberLearnedSender_, buildLearnedSenderQueries_, htmlToLines };`
+    `${gmailScriptSource}\nreturn { parsePayMeEmail, parsePayPalEmail, parseAppleReceiptEmail, parseMcDonaldsEmail, parseMoxEmail, parseManualImportEmail, parseGenericReceiptEmail, parseLearnedSenderEmail, extractSenderEmail_, rememberLearnedSender_, buildLearnedSenderQueries_, htmlToLines };`
   ) as () => GmailScriptExports
   return loader()
 }
@@ -110,6 +121,7 @@ const {
   parsePayPalEmail,
   parseAppleReceiptEmail,
   parseMcDonaldsEmail,
+  parseMoxEmail,
   parseManualImportEmail,
   parseGenericReceiptEmail,
   parseLearnedSenderEmail,
@@ -821,4 +833,130 @@ describe("scripts/gmail-sync.gs auto-learn senders", () => {
   })
 })
 
+describe("parseMoxEmail", () => {
+  it("parses outgoing HKD FPS transfer emails with HKT timestamp and reference", () => {
+    const result = parseMoxEmail({
+      id: "mox-out-1",
+      from: "Mox <no-reply@mox.com>",
+      subject: "轉數成功",
+      htmlBody:
+        "<p>轉數成功 💸 你已成功在 02 Jan 2027 16:42HKT 向 Alex Chan (004-123*********) 付款 HKD143.71。「轉數快」參考號碼：FRN20270102SAMPLE0001 如你沒有授權此交易...</p>",
+      dateIso: "2027-01-02T16:45:00+08:00",
+    })
+    expect(result).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:mox-out-1",
+        p_amount: "143.71",
+        p_merchant: "Alex Chan",
+        p_payment_method: "FPS",
+        p_date: "2027-01-02T16:42:00+08:00",
+        p_type: "expense",
+        p_source_provider: "mox",
+        p_raw_text: "Mox | 轉數成功 | Alex Chan (004-123*********) | Ref: FRN20270102SAMPLE0001",
+      },
+    })
+  })
 
+  it("classifies outgoing self-transfers matching MOX_SELF_RECIPIENTS as income", () => {
+    const result = parseMoxEmail(
+      {
+        id: "mox-self-1",
+        from: "no-reply@mail.mox.com",
+        subject: "轉數成功",
+        plainBody:
+          "你已成功在 02 Jan 2027 16:42HKT 向 Alex Chan (004-123*********) 付款 HKD1,250.50。「轉數快」參考號碼：FRN20270102SELF0002",
+        dateIso: "2027-01-02",
+      },
+      { moxSelfRecipients: ["alex chan", "004-123"] }
+    )
+    expect(result).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:mox-self-1",
+        p_amount: "1250.50",
+        p_merchant: "Mox FPS Transfer",
+        p_payment_method: "FPS",
+        p_date: "2027-01-02T16:42:00+08:00",
+        p_type: "income",
+        p_source_provider: "mox",
+        p_raw_text: "Mox | 轉數成功 | Alex Chan (004-123*********) | Ref: FRN20270102SELF0002",
+      },
+    })
+  })
+
+  it("parses incoming HKD FPS transfers", () => {
+    const result = parseMoxEmail({
+      id: "mox-in-1",
+      from: "no-reply@mox.com",
+      subject: "轉數成功",
+      plainBody:
+        "你已收到來自 Sam Lee 的 HKD500.00。03 Jan 2027 09:15 HKT。「轉數快」參考號碼：FRN20270103IN0003",
+      dateIso: "2027-01-03",
+    })
+    expect(result).toEqual({
+      action: "ingest",
+      payload: {
+        p_external_ref: "gmail:mox-in-1",
+        p_amount: "500.00",
+        p_merchant: "Sam Lee",
+        p_payment_method: "FPS",
+        p_date: "2027-01-03T09:15:00+08:00",
+        p_type: "income",
+        p_source_provider: "mox",
+        p_raw_text: "Mox | 轉數成功 | Sam Lee | Ref: FRN20270103IN0003",
+      },
+    })
+  })
+
+  it("ignores non-transfer Mox alerts and skips spoofed senders", () => {
+    expect(
+      parseMoxEmail({
+        id: "mox-promo-1",
+        from: "care@mox.com",
+        subject: "最新迎新優惠及定期存款利率",
+        plainBody: "立即開立定期存款賺取高息！",
+      })
+    ).toEqual({ action: "ignore", reason: "excluded_mox_event" })
+
+    expect(
+      parseMoxEmail({
+        id: "mox-spoof-1",
+        from: "no-reply@mox.com.evil.com",
+        subject: "轉數成功",
+        plainBody: "你已成功在 02 Jan 2027 16:42HKT 向 Alex Chan 付款 HKD100.00。",
+      })
+    ).toEqual({ action: "skip", reason: "sender" })
+
+    expect(
+      parseMoxEmail({
+        id: "mox-spoof-2",
+        from: "no-reply@fake-mox.com",
+        subject: "轉數成功",
+        plainBody: "你已成功在 02 Jan 2027 16:42HKT 向 Alex Chan 付款 HKD100.00。",
+      })
+    ).toEqual({ action: "skip", reason: "sender" })
+  })
+
+  it("routes Mox emails through parseManualImportEmail and excludes them from learned senders", () => {
+    const manual = parseManualImportEmail(
+      {
+        id: "mox-manual-1",
+        from: "Mox Bank <no-reply@mox.com>",
+        subject: "轉數成功",
+        plainBody: "你已成功在 02 Jan 2027 16:42HKT 向 Alex Chan (004-123***) 付款 HKD88.00。",
+      },
+      { moxSelfRecipients: ["004-123"] }
+    )
+    expect(manual.action).toBe("ingest")
+    if (manual.action === "ingest") {
+      expect(manual.payload.p_source_provider).toBe("mox")
+      expect(manual.payload.p_type).toBe("income")
+    }
+
+    const learned: string[] = []
+    const set: Record<string, boolean> = {}
+    expect(rememberLearnedSender_(learned, set, "no-reply@mox.com")).toBe(false)
+    expect(learned).toEqual([])
+  })
+})

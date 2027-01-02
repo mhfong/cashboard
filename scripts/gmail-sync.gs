@@ -13,6 +13,9 @@
  *   - Maps billed card last-4 digits via `CARD_LAST4_MAP`.
  * - McDonald's App Mobile Orders (DoNotReply@mcdonalds.com)
  *   - Ignores PayMe-funded orders (already handled by PayMe parser) and maps card last-4 via `CARD_LAST4_MAP`.
+ * - Mox Bank FPS Transfers (@mox.com)
+ *   - Parses HKD FPS transfer confirmations (`轉數成功`) and ignores non-transfer alerts/marketing/statements.
+ *   - Optionally treats transfers matching `MOX_SELF_RECIPIENTS` (comma-separated name/account fragments) as `income` (`Mox FPS Transfer`).
  * - Manual Label Import + Auto-Learn Senders (`CashBoard/Import`, zero AI)
  *   - Apply the `CashBoard/Import` label once to any rare/unseen HKD receipt email (e.g. Cinema.com.hk, 01 Space, MCL, Google Play, online bookings).
  *   - Uses dedicated parsers first for known senders, otherwise extracts HKD total, merchant, card/method, and payment date via generic rules.
@@ -27,6 +30,7 @@
  *     GMAIL_LABEL                   default "CashBoard/Synced"
  *     IMPORT_LABEL                  default "CashBoard/Import"
  *     CARD_LAST4_MAP                JSON object mapping card last-4 to CashBoard method, e.g. {"1234":"HSBC Red"}
+ *     MOX_SELF_RECIPIENTS           optional comma-separated substrings matching your own name/account for self-transfers (classified as FPS income)
  *     IMPORT_DEFAULT_PAYMENT_METHOD optional fallback payment method for CashBoard/Import receipts without card last-4 (leave empty to cross-check any method)
  */
 
@@ -66,6 +70,8 @@ var APPLE_IGNORE_SUBJECT_REGEX =
 
 var MCDONALDS_SENDER_REGEX = /donotreply@mcdonalds\.com\b/i;
 
+var MOX_SENDER_REGEX = /@(?:[a-z0-9-]+\.)*mox\.com(?:>|\s|$)/i;
+
 var EMAIL_PARSERS = [
   {
     name: "payme",
@@ -86,6 +92,11 @@ var EMAIL_PARSERS = [
     name: "mcdonalds",
     query: "from:DoNotReply@mcdonalds.com",
     parse: parseMcDonaldsEmail,
+  },
+  {
+    name: "mox",
+    query: "from:mox.com",
+    parse: parseMoxEmail,
   },
 ];
 
@@ -152,10 +163,15 @@ function runGmailSync_(dryRun) {
   var labelName = (props.getProperty("GMAIL_LABEL") || DEFAULT_GMAIL_LABEL).trim();
   var importLabelName = (props.getProperty("IMPORT_LABEL") || DEFAULT_IMPORT_LABEL).trim();
   var cardLast4Map = parseJsonMap_(props.getProperty("CARD_LAST4_MAP"));
+  var moxSelfRecipients = parseCsvList_(props.getProperty("MOX_SELF_RECIPIENTS"));
   var importDefaultPaymentMethod = (props.getProperty("IMPORT_DEFAULT_PAYMENT_METHOD") || "").trim();
-  var parseOptions = { cardLast4Map: cardLast4Map };
+  var parseOptions = {
+    cardLast4Map: cardLast4Map,
+    moxSelfRecipients: moxSelfRecipients,
+  };
   var importOptions = {
     cardLast4Map: cardLast4Map,
+    moxSelfRecipients: moxSelfRecipients,
     defaultPaymentMethod: importDefaultPaymentMethod,
   };
   var label = dryRun || !labelName ? null : getOrCreateLabel_(labelName);
@@ -1052,6 +1068,142 @@ function resolveMcDonaldsPaymentMethod_(issuer, cardMask, cardLast4Map) {
   return "McDonald's App";
 }
 
+/**
+ * Pure Mox Bank FPS transfer email parser.
+ * Input: { id, from, subject, htmlBody, plainBody, dateIso }, optional { moxSelfRecipients }
+ */
+function parseMoxEmail(msg, options) {
+  var from = String(msg.from || "").toLowerCase();
+  if (!MOX_SENDER_REGEX.test(from)) {
+    return { action: "skip", reason: "sender" };
+  }
+
+  var subject = collapseSpaces_(String(msg.subject || ""));
+  var lines = msg.htmlBody
+    ? htmlToLines(msg.htmlBody)
+    : splitPlainLines_(String(msg.plainBody || ""));
+  var joined = subject + "\n" + lines.join("\n");
+
+  var isTransfer =
+    /轉數成功|「轉數快」參考號碼|FPS\s+reference/i.test(joined) ||
+    /向.+?付款\s*(?:HK\$|HKD)/i.test(joined) ||
+    /收到(?:\s*來自)?.+?(?:HK\$|HKD)/i.test(joined);
+  if (!isTransfer) {
+    return { action: "ignore", reason: "excluded_mox_event" };
+  }
+
+  var outgoingMatch = joined.match(
+    /向\s*(.+?)(?:\s*[\(（]([^\)）]*)[\)）])?\s*付款\s*(?:HK\$|HKD)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i
+  );
+  var incomingMatch = outgoingMatch
+    ? null
+    : joined.match(
+        /收到(?:\s*來自)?\s*(.+?)(?:\s*[\(（]([^\)）]*)[\)）])?\s*(?:轉賬|轉帳|過數|付款|的)?\s*(?:HK\$|HKD)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i
+      );
+  var match = outgoingMatch || incomingMatch;
+  if (!match) {
+    if (/付款\s*(?:USD|EUR|GBP|JPY|TWD|CNY|RMB|AUD|CAD|SGD)/i.test(joined)) {
+      return { action: "skip", reason: "non_hkd_currency" };
+    }
+    return { action: "skip", reason: "missing_amount" };
+  }
+
+  var recipient = cleanMerchant_(match[1]);
+  var acctMask = collapseSpaces_(match[2] || "");
+  var amount = match[3].replace(/,/g, "");
+  if (parseFloat(amount) <= 0) {
+    return { action: "ignore", reason: "zero_amount" };
+  }
+  if (!recipient) {
+    return { action: "skip", reason: "missing_merchant" };
+  }
+
+  var selfRecipients = (options && options.moxSelfRecipients) || [];
+  var isSelf = Boolean(outgoingMatch && isMoxSelfRecipient_(recipient, acctMask, selfRecipients));
+  var type = incomingMatch || isSelf ? "income" : "expense";
+  var merchant = isSelf ? "Mox FPS Transfer" : recipient;
+  var transDate = parseMoxDateTime_(joined) || String(msg.dateIso || "");
+  var refMatch = joined.match(/(?:「轉數快」參考號碼|參考號碼|FPS\s+Ref(?:erence)?)[:：\s]*([A-Z0-9-]+)/i);
+
+  var rawParts = ["Mox", subject || "轉數成功"];
+  rawParts.push(acctMask ? recipient + " (" + acctMask + ")" : recipient);
+  if (refMatch && refMatch[1]) {
+    rawParts.push("Ref: " + refMatch[1]);
+  }
+
+  return {
+    action: "ingest",
+    payload: {
+      p_external_ref: "gmail:" + String(msg.id || ""),
+      p_amount: amount,
+      p_merchant: merchant,
+      p_payment_method: "FPS",
+      p_date: transDate || null,
+      p_type: type,
+      p_source_provider: "mox",
+      p_raw_text: rawParts.join(" | ").slice(0, 500),
+    },
+  };
+}
+
+function parseMoxDateTime_(text) {
+  var m = String(text || "").match(
+    /(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:HKT)?/i
+  );
+  if (!m) return "";
+  var months = {
+    jan: 1,
+    feb: 2,
+    mar: 3,
+    apr: 4,
+    may: 5,
+    jun: 6,
+    jul: 7,
+    aug: 8,
+    sep: 9,
+    oct: 10,
+    nov: 11,
+    dec: 12,
+  };
+  var day = parseInt(m[1], 10);
+  var month = months[m[2].toLowerCase().slice(0, 3)];
+  var year = parseInt(m[3], 10);
+  var hour = parseInt(m[4], 10);
+  var minute = parseInt(m[5], 10);
+  var datePart = formatYmd_(year, month, day);
+  if (!datePart || hour < 0 || hour > 23 || minute < 0 || minute > 59) return "";
+  return (
+    datePart +
+    "T" +
+    (hour < 10 ? "0" + hour : String(hour)) +
+    ":" +
+    (minute < 10 ? "0" + minute : String(minute)) +
+    ":00+08:00"
+  );
+}
+
+function isMoxSelfRecipient_(recipient, acctMask, selfList) {
+  if (!selfList || !selfList.length) return false;
+  var hay = (String(recipient || "") + " " + String(acctMask || "")).toLowerCase();
+  for (var i = 0; i < selfList.length; i++) {
+    var token = String(selfList[i] || "").trim().toLowerCase();
+    if (token && hay.indexOf(token) !== -1) return true;
+  }
+  return false;
+}
+
+function parseCsvList_(raw) {
+  var text = String(raw || "").trim();
+  if (!text) return [];
+  var parts = text.split(",");
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var item = parts[i].trim();
+    if (item) out.push(item);
+  }
+  return out;
+}
+
 function resolveCardPaymentMethod_(label, cardLast4Map, fallback) {
   var text = collapseSpaces_(label || "");
   if (text && cardLast4Map) {
@@ -1281,6 +1433,8 @@ function parseManualImportEmail(msg, options) {
     dedicated = parseAppleReceiptEmail(msg, options);
   } else if (MCDONALDS_SENDER_REGEX.test(from)) {
     dedicated = parseMcDonaldsEmail(msg, options);
+  } else if (MOX_SENDER_REGEX.test(from)) {
+    dedicated = parseMoxEmail(msg, options);
   }
 
   if (dedicated && (dedicated.action === "ingest" || dedicated.action === "ignore")) {
@@ -1784,7 +1938,8 @@ function isBuiltInParserSender_(fromOrEmail) {
     s.indexOf(PAYME_SENDER) !== -1 ||
     PAYPAL_SENDER_REGEX.test(s) ||
     APPLE_SENDER_REGEX.test(s) ||
-    MCDONALDS_SENDER_REGEX.test(s)
+    MCDONALDS_SENDER_REGEX.test(s) ||
+    MOX_SENDER_REGEX.test(s)
   );
 }
 
