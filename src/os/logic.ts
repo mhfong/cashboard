@@ -817,6 +817,51 @@ export function comboSeries(series: MonthlyPoint[], range: ComboRange, todayISO?
   return series.filter((point) => point.label.endsWith(yy))
 }
 
+export function comboSeriesWindow(
+  series: MonthlyPoint[],
+  range: ComboRange,
+  todayISO?: string,
+  offset = 0
+): {
+  points: MonthlyPoint[]
+  offset: number
+  maxOffset: number
+} {
+  if (range === "ALL") {
+    return { points: series, offset: 0, maxOffset: 0 }
+  }
+  if (range === "12M") {
+    const maxOffset = Math.max(0, series.length - 12)
+    const clamped = Math.max(0, Math.min(maxOffset, Math.trunc(Number(offset) || 0)))
+    const end = series.length - clamped
+    const start = Math.max(0, end - 12)
+    return {
+      points: series.slice(start, end),
+      offset: clamped,
+      maxOffset,
+    }
+  }
+  const todayYY = /^\d{4}/.test(String(todayISO ?? "")) ? String(todayISO).slice(2, 4) : "26"
+  const years: string[] = []
+  for (const point of series) {
+    const match = /(\d{2})$/.exec(point.label)
+    const yy = match?.[1]
+    if (!yy || yy > todayYY) continue
+    if (!years.includes(yy)) years.push(yy)
+  }
+  if (!years.length) {
+    return { points: [], offset: 0, maxOffset: 0 }
+  }
+  const maxOffset = Math.max(0, years.length - 1)
+  const clamped = Math.max(0, Math.min(maxOffset, Math.trunc(Number(offset) || 0)))
+  const targetYY = years[years.length - 1 - clamped] ?? todayYY
+  return {
+    points: series.filter((point) => point.label.endsWith(targetYY)),
+    offset: clamped,
+    maxOffset,
+  }
+}
+
 export function monthCategorySpend(
   categories: ExpenseCategory[],
   monthIndex: number,
