@@ -177,6 +177,21 @@ describe("supabase mapping", () => {
     expect(cardFromRow(row)?.borrowedAmount).toBe(250)
   })
 
+  it("round-trips lastPaidDate and lastPaidAmount and compares them in sameCreditCard", () => {
+    const card = fixtureCard()
+    card.paidThisCycle = true
+    card.lastPaidDate = "2027-01-02"
+    card.lastPaidAmount = 1234.5
+    const row = rowFromCard(card, ownerId)
+    expect(row.last_paid_date).toBe("2027-01-02")
+    expect(row.last_paid_amount).toBe(1234.5)
+    const back = cardFromRow(row, "2027-01-02")
+    expect(back?.lastPaidDate).toBe("2027-01-02")
+    expect(back?.lastPaidAmount).toBe(1234.5)
+    expect(sameCreditCard(card, { ...card, lastPaidDate: "2027-01-03" })).toBe(false)
+    expect(sameCreditCard(card, { ...card, lastPaidAmount: 100 })).toBe(false)
+  })
+
   it("creates a credit account when a card does not already have one", () => {
     const card = fixtureCard()
     delete card.accountId

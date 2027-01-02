@@ -216,12 +216,25 @@ export function reconcilePaidCardCycles(
     let cardChanged = false
 
     const paidDate = latestPaidDateForCard(card, actionHistory)
-    if (card.paidThisCycle && paidDate) {
+    if (card.paidThisCycle) {
       const sDay = clampDayOfMonth(card.statementDay ?? dayOfMonthFromIso(card.statementDate, 1), 1)
       const dDay = clampDayOfMonth(card.dueDay ?? dayOfMonthFromIso(card.dueDate, 15), 15)
-      const cutAtPay = resolveCardCycleDates(sDay, dDay, false, paidDate).statementDate
       const cutNow = resolveCardCycleDates(sDay, dDay, false, todayISO)
-      if (cutNow.statementDate > cutAtPay) {
+      let shouldResetPaid = false
+      if (paidDate) {
+        const cutAtPay = resolveCardCycleDates(sDay, dDay, false, paidDate).statementDate
+        shouldResetPaid = cutNow.statementDate > cutAtPay
+      } else if (transactions?.length) {
+        const cardKey = canonicalPaymentMethod(card.name).toLowerCase()
+        shouldResetPaid = transactions.some((tx) => {
+          if (String(tx.status ?? "").trim().toLowerCase() !== "pending") return false
+          const sameCard =
+            (card.accountId && tx.accountId && tx.accountId === card.accountId) ||
+            canonicalPaymentMethod(tx.source).toLowerCase() === cardKey
+          return sameCard && Boolean(tx.date) && tx.date <= cutNow.statementDate
+        })
+      }
+      if (shouldResetPaid) {
         current = {
           ...current,
           paidThisCycle: false,
@@ -229,6 +242,16 @@ export function reconcilePaidCardCycles(
           dueDate: cutNow.dueDate,
         }
         cardChanged = true
+      } else {
+        const expected = resolveCardCycleDates(sDay, dDay, true, todayISO)
+        if (current.statementDate !== expected.statementDate || current.dueDate !== expected.dueDate) {
+          current = {
+            ...current,
+            statementDate: expected.statementDate,
+            dueDate: expected.dueDate,
+          }
+          cardChanged = true
+        }
       }
     }
 
