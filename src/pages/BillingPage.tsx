@@ -307,10 +307,11 @@ export function BillingPage() {
             {canReorder ? (
               <button
                 type="button"
+                aria-label={isReordering ? "Done" : "Reorder"}
                 aria-pressed={isReordering}
                 title={isReordering ? "Finish reordering credit cards" : "Interchange credit card positions"}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3",
+                  "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors",
                   isReordering
                     ? "border-accent-orange/60 bg-accent-orange/15 text-accent-orange hover:bg-accent-orange/25"
                     : "border-subtle bg-canvas text-ink-secondary hover:border-strong hover:text-ink"
@@ -322,7 +323,6 @@ export function BillingPage() {
                 }}
               >
                 {isReordering ? <Check className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5" />}
-                <span>{isReordering ? "Done" : "Reorder"}</span>
               </button>
             ) : null}
             <button
